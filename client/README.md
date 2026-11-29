@@ -24,7 +24,6 @@ account.
 | `setupDatabase(request)` | `people db create --setup ...` or `people db verify ...` |
 | `sealInvitation(databaseId, nodeKey)` | `people invite DATABASE PERSON` (consent code) |
 | `acceptInvitation(consent, publisherKey, name?)` | `people db accept`, with the consent code on standard input |
-| `revokeAccess(database, nodeKey)` | `people grant revoke --apply DATABASE PERSON` |
 | `inviteReader(database, recipient)` | `people invite --name ... DATABASE PERSON` |
 
 A failed command throws `PeopleError` with `code: 'command_failed'` and
@@ -96,8 +95,8 @@ or `not_accepted` (final). `POST /v1/write` to a received database is refused
 for every member, whatever its role.
 
 Use the same id in the `database` field when another app reads this share on
-Ana's device. The owner can manage access in People or revoke a recipient with
-`await people.revokeAccess(database.id, anaVerifiedKey)`.
+Ana's device. The owner manages access in People. Grants only add: there is
+no revoke, and access ends only when a grant's end passes.
 
 ## Propose circle sharing
 
@@ -132,8 +131,8 @@ owner review.
 
 The row `acceptInvitation` returns, and `listDatabases` in the app SDK, expose
 the receiving node's `selfAccess` when available. After LastDB #1805 that object
-is `{ role: "read" | "submit" | "write" }` (no `state` / `stale`). A revoked
-key omits `selfAccess`. Use `role` to guide which proposals the app offers.
+is `{ role: "read" | "submit" | "write" }` (no `state` / `stale`). A key
+whose grants have all ended omits `selfAccess`. Use `role` to guide which proposals the app offers.
 Every change from a member is a proposal. A `write` member may propose any
 change. A `submit` member may create records and change its own. The
 publisher decides each proposal and may sign `not_accepted`.
@@ -158,7 +157,7 @@ albums.rememberDefinition('social/Album', verified.definitions['social/Album']!)
 ```
 
 Access comes from publisher-signed grant entries on the LastDB chain. The
-member role is `read`, `submit`, or `write` (plus `revoked`). There is no
+member role is `read`, `submit`, or `write`. There is no
 database-wide write map.
 
 Verification by ID also works on a received share once it has synced its

@@ -7,7 +7,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from people_app import sdk, people
-from share_node import chain_grants, owner_grant, owner_revoke
+from share_node import chain_grants, owner_grant
 from support import OperationError, require, summary
 
 
@@ -100,8 +100,7 @@ def roster(node, database):
     reply = chain_grants(node, database)
     members = []
     for row in reply.get("members") or []:
-        members.append({"nodeKey": row["nodeKey"], "role": row["role"],
-                        "state": "revoked" if row["role"] == "revoked" else "active"})
+        members.append({"nodeKey": row["nodeKey"], "role": row["role"], "state": "active"})
     return {"databaseId": database, "members": members,
             "entryHash": reply.get("entryHash"), "writerSeq": reply.get("writerSeq")}
 
@@ -118,13 +117,14 @@ def external_changes(publisher, circle, database, reader):
     current = roster(publisher, database)
     require(any(row["nodeKey"] == person and row["state"] == "active" for row in current["members"]),
             "external_grant_preserved")
-    outside = {"nodeKey": reader, "state": "active", "role": "read"}
-    owner_grant(publisher, database, reader, "read")
+    # Grants only add, so the outside change is a stronger grant than People's.
+    outside = {"nodeKey": reader, "state": "active", "role": "write"}
+    owner_grant(publisher, database, reader, "write")
     request_id = propose(publisher, "photo-journal", {**change, "preset": "viewer"})["requestId"]
     review = preview_request(publisher, request_id)
     conflict = review["databases"][0]["conflicts"]
     require(len(conflict) == 1 and conflict[0]["nodeKey"] == reader
-            and conflict[0]["current"]["role"] == "read", "outside_scope_requires_review")
+            and conflict[0]["current"]["role"] == "write", "outside_scope_requires_review")
     approve(publisher, request_id, review, refusal=b"grants changed outside People")
     require(outside in roster(publisher, database)["members"], "outside_scope_preserved_before_review")
     choices = {database: {reader: "keep"}}
@@ -140,11 +140,9 @@ def external_changes(publisher, circle, database, reader):
 
 def person_requests(publisher, database, reader, separate):
     target = {"databaseId": database, "nodeKey": reader}
-    # The roster is the signed chain: a revoked person's role is `revoked`.
+    # Grants only add: a weaker direct grant writes no entry, and the writer stays a writer.
     for operation, extra, state, role in (
-        ("revokePerson", {}, "revoked", "revoked"),
-        ("restorePerson", {"preset": "viewer"}, "active", "read"),
-        ("setPersonGrant", {"preset": "viewer"}, "active", "read"),
+        ("setPersonGrant", {"preset": "viewer"}, "active", "write"),
     ):
         request = propose(publisher, "photo-journal", {**target, "operation": operation, **extra})
         request_id = request["requestId"]
@@ -157,14 +155,15 @@ def person_requests(publisher, database, reader, separate):
                 "operation=%s result=%s state=%s role=%s want=%s.%s separate_kept=%s" % (
                     operation, result.get("status"), grant["state"], grant["role"], state, role,
                     "1" if kept else "0"), ""))
-    summary("The app requested an explicit revoke and restore for one person, and the publisher kept "
-            "the other independent grant in place.")
+    summary("The app requested a weaker direct grant for one person. The stronger grant stayed, and the "
+            "publisher kept the other independent grant in place.")
 
 
-def independent_update(publisher, circle_id, first, second, reader, schema):
-    owner_grant(publisher, first, reader, "submit")
+def independent_update(publisher, circle_id, first, second, reader, scope):
+    # Grants only add, so the outside change on the first database is a stronger grant.
+    owner_grant(publisher, first, reader, "write")
     first_before = roster(publisher, first)
-    edit = ("circle", "set", circle_id, "--link", f"{first}={schema}")
+    edit = ("circle", "set", circle_id, "--link", f"{first}={scope}")
     preview = people(publisher, *edit)
     require(preview["databases"][0]["conflicts"][0]["nodeKey"] == reader,
             "app_overlapping_owner_edit_needs_review")
@@ -178,7 +177,7 @@ def independent_update(publisher, circle_id, first, second, reader, schema):
     people(publisher, "request", "decline", overlap["requestId"])
 
     request_id = propose(publisher, "album-viewer", {
-        "operation": "restorePerson", "databaseId": second, "nodeKey": reader, "preset": "viewer",
+        "operation": "setPersonGrant", "databaseId": second, "nodeKey": reader, "preset": "viewer",
     })["requestId"]
     result = approve(publisher, request_id, preview_request(publisher, request_id))
     active = next(row for row in roster(publisher, second)["members"] if row["nodeKey"] == reader)
@@ -197,12 +196,3 @@ def independent_update(publisher, circle_id, first, second, reader, schema):
 
 def member_rows(config):
     return sorted((row["nodeKey"], row["role"], row["state"]) for row in config["members"])
-
-
-def revoke_roster(node, database):
-    current = roster(node, database)
-    for row in current["members"]:
-        if row["state"] == "active":
-            owner_revoke(node, database, row["nodeKey"])
-    require(all(row["state"] == "revoked" for row in roster(node, database)["members"]),
-            "circle_cleanup_revoked")

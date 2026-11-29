@@ -15,7 +15,7 @@ import sys
 
 from direct_report import attach, watch_rows
 from people_app import ROOT, install, people, sdk, write_owned
-from people_direct import create, enroll, fail, grant, handoff, refuse_write, revoke, wait_role
+from people_direct import create, enroll, fail, grant, handoff, refuse_write, wait_role
 from share_node import (
     SCHEMA, await_decisions, await_empty_grants, connect, declare, ensure_relay, keyed,
     local_node, no_cloud_account, note, report, until,
@@ -91,21 +91,15 @@ def reader_refused(cam, publisher, database):
     report("The reader's change was refused (PermissionDeniedError) and left no record.")
 
 
-def leave_org(publisher, ana, database, keys, everyone, granted):
-    """Reduce the writer to submit. Its change to the publisher's record is not accepted."""
+def weaker_grant_kept(publisher, ana, database, keys, granted):
+    """Grants only add. A weaker grant for the writer writes no entry, and it stays a writer."""
     grant(publisher, database, keys["Ana"], "all", granted)
-    wait_role(ana, database, "submit", None, "org_reduced", "Ana")
-    shown_text(ana, publisher, database, "submit")
-    seed = keyed(ana, database, ["seed"])[0]
-    proposed(ana, database, "seed", "After the reduction", seed["revision"], "org_submit_seed", "not_accepted")
-    for name, node in everyone:
-        if keyed(node, database, ["seed"])[0]["fields"].get("text") != "Changed by the writer":
-            fail("org_submit_seed_changed", "node=%s" % name)
-    proposed(ana, database, "org-2", "After the reduction", None, "org_submit_create", "published")
-    watch_rows(everyone, database, "org-2", "org_submit_create_visible",
-               text_is("After the reduction", keys["Ana"], keys["Ana"]))
-    report("After the writer was reduced to submit, its change to the publisher's record was "
-           "not accepted, and its new record was accepted.")
+    wait_role(ana, database, "write", None, "org_weaker_grant", "Ana")
+    roles = {row.get("nodeKey"): row.get("role")
+             for row in (people(publisher, "db", "show", database).get("sharing") or {}).get("members") or []}
+    if roles.get(keys["Ana"]) != "write":
+        fail("org_weaker_grant_roster", "role=%s" % (roles.get(keys["Ana"]) or "-"))
+    report("A weaker grant for the writer changed nothing: grants only add.")
 
 
 def share(programs, root, publisher, ana, cam, database, granted):
@@ -126,7 +120,7 @@ def share(programs, root, publisher, ana, cam, database, granted):
     refuse_write(ana, "Ana", database, "org-direct", "org_writer_write")
     report("The writer's /v1/write to the received database was refused with 403.")
     reader_refused(cam, publisher, database)
-    leave_org(publisher, ana, database, keys, everyone, granted)
+    weaker_grant_kept(publisher, ana, database, keys, granted)
 
 
 def operation(programs, root, publisher, recipient):
@@ -147,20 +141,10 @@ def operation(programs, root, publisher, recipient):
         attach(error, roster, database, evidence=True)
         raise
     roster = [("publisher", publisher), ("Ana", recipient), ("Cam", reader)]
-    granted, failed = [], False
-    try:
-        with running(reader):
-            try:
-                share(programs, root, publisher, recipient, reader, database, granted)
-            except OperationError as error:
-                attach(error, roster, database, evidence=True)
-                raise
-    except Exception:
-        failed = True
-        raise
-    finally:
+    # Grants only add, and these grants have no end. The run's database is not reused.
+    with running(reader):
         try:
-            revoke(publisher, database, list(dict.fromkeys(granted)), failed)
+            share(programs, root, publisher, recipient, reader, database, [])
         except OperationError as error:
             attach(error, roster, database, evidence=True)
             raise

@@ -66,9 +66,6 @@ COMMANDS = {
         "list": ("List active grants", (flag("database", nargs="?", help="Database name or ID. Default: all"),)),
         "set": ("Give one person their own grant on a whole-database share", (
             DATABASE, PERSON, WRITE, RESOLVE, *APPLY)),
-        "restore": ("Restore a revoked person on a whole-database share", (
-            DATABASE, PERSON, WRITE, RESOLVE, *APPLY)),
-        "revoke": ("Revoke a person's access", (DATABASE, PERSON, APPLY[0])),
     }),
     "invite": ("Mint a hand-off consent code after a chain grant", (
         DATABASE, flag("person", nargs="?", help="Saved contact name, or node key"),

@@ -126,16 +126,6 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
       }
       return database;
     },
-
-    /** Revoke a person's grant and return the signed chain entry hash. */
-    async revokeAccess(database, nodeKey) {
-      const result = await run(['grant', 'revoke'], ['--apply', '--', database, nodeKey]);
-      if (!isObject(result) || typeof result.entryHash !== 'string' || result.state !== 'revoked'
-        || result.nodeKey !== nodeKey || !isHex32(result.databaseId)) {
-        throw invalid('People returned an invalid revoke receipt');
-      }
-      return result.entryHash;
-    },
   };
 }
 

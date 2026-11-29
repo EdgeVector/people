@@ -13,7 +13,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   a `RELAY_URL` (ExeMem DEV origin for `/relay/v1`) and defaults
   `lastdb_source_sha` to the #1805 merge on LastDB main until a post-#1805
   nightly is selected. `selfAccess` is `{role}` only. `relays` is read-only;
-  nodes also get `LASTDB_RELAY_URL`. Public `any` cannot be revoked.
+  nodes also get `LASTDB_RELAY_URL`. There is no revoke: grants only add,
+  and access ends only when a grant's `until_ms` passes.
   `people-share` writes a `social/Photo` with a full `file` and a ≤64 KiB
   `inline_file` thumbnail after accept; that step needs LastDB shared file
   sync and app API v48 (EdgeVector/lastdb#1956 squash
@@ -31,7 +32,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 - `setups/shared-albums-v1/` holds the schema definitions of the
   `shared-albums` version 1 setup. This is the only copy of the
   definitions. Shared databases are whole-database shares. Member access
-  is the per-member chain role (`read`, `submit`, `write`, or `revoked`)
+  is the per-member chain role (`read`, `submit`, or `write`)
   from publisher-signed grant entries. There is no database-wide write map.
 
 ## Rules
@@ -73,7 +74,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   change `client/` in the same commit; `ci/people_sdk.mjs` exercises it.
   Keep `client/package.json`'s version equal to `lastdb-app.json`'s.
 - Preserve whole-database sharing on the signed-history model: publisher-signed
-  grant/revoke chain entries, signed heads for comparison only, and relay
+  grant chain entries, signed heads for comparison only, and relay
   bootstrap from a publisher-signed `relays` entry. People must never treat a
   People-only grant as authoritative. Read
   [cloud-api.md](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/cloud-api.md)

@@ -96,25 +96,8 @@ def circle_remove(app, selector, *, review=None, apply=False, token=None, defer=
     return {**result, "circle": circle}
 
 
-def grant_revoke(app, database, person, *, apply=False):
-    """Revoke one person on an owned whole-database share via a signed chain entry."""
-    database = app.sharing.owned(database)
-    key = app.resolve_people([person], known=False)[0]
-    if not apply:
-        app.sharing.resume_pending(database["id"])
-        members = app.sharing.configuration(database["id"])["members"]
-        member = next((row for row in members if row["nodeKey"] == key), None)
-        if member is None:
-            raise PeopleError("the recipient has never been granted access to this database")
-        return {"applied": False, "databaseId": database["id"], "name": database["name"], "nodeKey": key,
-                "before": member, "after": {**member, "state": "revoked", "role": "revoked"}}
-    receipt = app.sharing.update_member(database["id"], key, False)
-    return {"applied": True, "databaseId": database["id"], "entryHash": receipt.get("entryHash"),
-            "writerSeq": receipt.get("writerSeq"), "nodeKey": key, "state": "revoked"}
-
-
 def grant_direct(app, operation, database, person, scope, *, review=None, apply=False, token=None):
-    """Set or restore one person's own grant on an owned whole-database share."""
+    """Give one person their own grant on an owned whole-database share. Grants only add."""
     change = {"operation": operation, "databaseId": app.owned_whole(database)["id"],
               "nodeKey": app.resolve_people([person])[0], "writeSchemas": parse_scope(scope)}
     return app.sharing_requests.owner_change(change, review, apply=apply, token=token)

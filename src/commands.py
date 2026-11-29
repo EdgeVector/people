@@ -83,17 +83,8 @@ def grant_list(app, args):
     return app.grants(args.database)
 
 
-def grant_revoke(app, args):
-    return changes.grant_revoke(app, args.database, args.person, apply=args.apply)
-
-
 def grant_set(app, args):
     return changes.grant_direct(app, "setPersonGrant", args.database, args.person, args.write,
-                                **change_options(app, args))
-
-
-def grant_restore(app, args):
-    return changes.grant_direct(app, "restorePerson", args.database, args.person, args.write,
                                 **change_options(app, args))
 
 
@@ -152,8 +143,7 @@ HANDLERS = {
     "circle remove": circle_remove,
     "db create": db_create, "db verify": db_verify, "db list": db_list, "db show": db_show,
     "db accept": db_accept, "db retry": db_retry,
-    "grant list": grant_list, "grant set": grant_set, "grant restore": grant_restore,
-    "grant revoke": grant_revoke,
+    "grant list": grant_list, "grant set": grant_set,
     "invite": invite,
     "request submit": request_submit, "request status": request_status, "request list": request_list,
     "request show": request_show, "request approve": request_approve, "request decline": request_decline,

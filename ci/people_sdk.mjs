@@ -42,9 +42,6 @@ try {
     case 'accept':
       result = await people.acceptInvitation(input.receipt, input.publisher, input.name);
       break;
-    case 'revoke':
-      result = await people.revokeAccess(input.database, input.nodeKey);
-      break;
     case 'read': {
       const root = await connect({ appId: input.appId ?? 'people-dev-sdk', socketPath: join(dataDir, 'data', 'folddb.sock') });
       const [page] = await root.read([{

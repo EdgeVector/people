@@ -123,7 +123,7 @@ class SharingRequests:
             return self.review(request_id, review, preview["token"])
 
     def owner_change(self, change, review=None, *, apply=False, token=None):
-        """Preview or apply a direct grant, revoke or restore that the owner asked for."""
+        """Preview or apply a direct grant that the owner asked for."""
         change = parse_change(change)
         request = {"requestId": str(uuid5(OWNER_CHANGES, encoded(change))), "change": change}
         with self.reusable.circles.lock():
@@ -208,7 +208,7 @@ def parse_change(change):
     database = database_key(change["databaseId"])
     if operation in ("setCircleBinding", "removeCircleBinding"):
         target = {"circleId": uuid_key(change["circleId"])}
-    elif operation in ("setPersonGrant", "revokePerson", "restorePerson"):
+    elif operation == "setPersonGrant":
         node = change["nodeKey"]
         if not isinstance(node, str) or not DIGEST.fullmatch(node):
             raise PeopleError("choose a verified person")
@@ -216,10 +216,10 @@ def parse_change(change):
     else:
         raise PeopleError("choose a sharing declaration operation")
     result = {"operation": operation, "databaseId": database, **target}
-    if operation in ("setCircleBinding", "setPersonGrant", "restorePerson"):
+    if operation in ("setCircleBinding", "setPersonGrant"):
         return {**result, "writeSchemas": parse_scope(change, result.keys())}
     if change.keys() != result.keys():
-        raise PeopleError("remove a circle or revoke a person without a write scope")
+        raise PeopleError("remove a circle without a write scope")
     return result
 
 

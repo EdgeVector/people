@@ -61,7 +61,7 @@ class PeopleApp:
         active = [config["name"] for config in configs for member in config["members"]
                   if member["nodeKey"] == node_key and member["state"] == "active"]
         if active:
-            raise PeopleError(f"revoke this person's access first on: {', '.join(active)}")
+            raise PeopleError(f"this person has access until their grant ends on: {', '.join(active)}")
         self.people.remove(node_key)
         return {**public_person(person), "removed": True}
 

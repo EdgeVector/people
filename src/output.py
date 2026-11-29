@@ -31,7 +31,7 @@ def scope(writes):
 
 
 def grant(member):
-    if not member or member.get("state") == "revoked" or member.get("role") == "revoked":
+    if not member:
         return "no access"
     if member.get("role") == "write":
         return "can propose a change to any record"
@@ -115,6 +115,4 @@ def change(value):
                                                 if "requestId" in value else "Rerun with --apply to make this change."))
         if "token" in value:
             lines.append(f"token: {value['token']}")
-    elif "entryHash" in value and "databases" not in value and "status" not in value:
-        lines.append(f"revoked at entry {value['entryHash']}")
     return "\n".join(lines)

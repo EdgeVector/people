@@ -1,6 +1,6 @@
 """Owner-socket steps the People command does not provide.
 
-People grants, revokes, and mints consent codes on the signed chain. These
+People grants and mints consent codes on the signed chain. These
 helpers cover proposals, their decisions, and the refused /v1/write on the owner socket. They
 never print a key or a credential. ExeMem share_link / share-config paths are
 gone; open hand-off is a People consent code.
@@ -134,25 +134,9 @@ def owner_grant(node, database, grantee, role):
     return ack
 
 
-def owner_revoke(node, database, grantee):
-    ack = owner_databases(node, "revoke", database=database, grantee=grantee)
-    require(ack.get("databaseId") == database and ack.get("role") == "revoked"
-            and isinstance(ack.get("entryHash"), str), "owner_revoke_ack")
-    return ack
-
-
 def grant_public_read(node, database):
     """Deliver mode: grant#any read on the signed chain."""
     return owner_grant(node, database, "any", "read")
-
-
-def revoke_public_read(node, database):
-    """LastDB #1805 refuses revoke of `any` (`public read cannot be revoked`)."""
-    status, raw = exchange(node, "POST", "/v1/x/databases",
-                           {"action": "revoke", "database": database, "grantee": "any"})
-    if status == 400 and b"public read cannot be revoked" in raw:
-        return
-    pinned("revoke_any_refused", status, raw)
 
 
 def declare(node, database):

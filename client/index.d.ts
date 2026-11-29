@@ -66,8 +66,7 @@ type PeopleGrantScope =
 export type PeopleSharingChange =
   | ({ operation: 'setCircleBinding'; databaseId: string; circleId: string } & PeopleGrantScope)
   | { operation: 'removeCircleBinding'; databaseId: string; circleId: string }
-  | ({ operation: 'setPersonGrant' | 'restorePerson'; databaseId: string; nodeKey: string } & PeopleGrantScope)
-  | { operation: 'revokePerson'; databaseId: string; nodeKey: string };
+  | ({ operation: 'setPersonGrant'; databaseId: string; nodeKey: string } & PeopleGrantScope);
 
 export interface PeopleSharingRequest {
   requestId: string;
@@ -106,8 +105,6 @@ export interface PeopleClient {
   sealInvitation(databaseId: string, nodeKey: string): Promise<PeopleInvitation>;
   /** Accept a consent code (or receipt containing `consent`) using the independently verified publisher key. */
   acceptInvitation(invitation: PeopleInvitation | string, publisherKey: string, name?: string): Promise<PeopleDatabase>;
-  /** Revoke a person's grant and return the signed chain entry hash. */
-  revokeAccess(database: string, nodeKey: string): Promise<string>;
 }
 
 /** Share contacts and databases through People. Use `connect` from `@lastdb/app-sdk` for content. */

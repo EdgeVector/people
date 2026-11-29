@@ -4,7 +4,7 @@ Signed history grants one publisher-signed entry per member. This recipe
 shares a database with one real recipient, then adds 3,000 generated reader
 keys through the owner grant action. It checks that the recipient still
 receives new records, that changing one member costs about the same at 10
-members and at 3,000, and that a revoke still stops the real recipient.
+members and at 3,000. Grants only add: there is no revoke.
 """
 
 import json
@@ -14,8 +14,8 @@ import uuid
 
 from grant_probe import uploaded_count
 from people_app import SETUP, observe_access, sdk, people
-from people_share import album, wait_for_album, write_album
-from share_node import await_empty_grants, connect, ensure_relay, hex32_id, owner_grant, owner_revoke
+from people_share import wait_for_album, write_album
+from share_node import await_empty_grants, connect, ensure_relay, hex32_id, owner_grant
 from support import require, retry, run_operation, summary
 
 
@@ -49,9 +49,9 @@ def add_readers(node, database, keys):
         owner_grant(node, database, key, "read")
 
 
-def timed_revoke(node, database, key):
+def timed_grant(node, database, key):
     started = time.monotonic()
-    owner_revoke(node, database, key)
+    owner_grant(node, database, key, "submit")
     return time.monotonic() - started
 
 
@@ -81,60 +81,46 @@ def scale(programs, root, publisher, recipient):
     ])["recipient_public_key"]
     await_empty_grants(publisher, database)
     people(publisher, "person", "add", "Ana", "--node-key", reader_key, "--contact", str(contact))
-    invited = revoked = False
-    try:
-        # Address the contact by node key. After personal-DB sync, the fixed DEV
-        # publisher may hold several people named Ana from earlier legs.
-        preview = people(publisher, "grant", "set", database, reader_key, "--write", "read")
-        require(preview.get("applied") is False and isinstance(preview.get("token"), str),
-                "people_scale_grant_preview")
-        people(publisher, "grant", "set", database, reader_key, "--write", "read",
-               "--apply", "--token", preview["token"])
-        receipt = sdk(publisher, "invite", database=name, recipient={"name": "Ana", "nodeKey": reader_key})
-        invited = True
-        require(isinstance(receipt.get("consent"), str)
-                and receipt["consent"].startswith("people-consent-v1."), "people_scale_consent")
-        received = sdk(recipient, "accept", publisher=publisher_key, name="scale",
-                       receipt={"consent": receipt["consent"], "databaseId": receipt["databaseId"]})
-        require(received.get("id") == database and received.get("sharingMode") == "whole_database",
-                "people_scale_received")
-        wait_for_album(recipient, database, 0)
+    # Address the contact by node key. After personal-DB sync, the fixed DEV
+    # publisher may hold several people named Ana from earlier legs.
+    preview = people(publisher, "grant", "set", database, reader_key, "--write", "read")
+    require(preview.get("applied") is False and isinstance(preview.get("token"), str),
+            "people_scale_grant_preview")
+    people(publisher, "grant", "set", database, reader_key, "--write", "read",
+           "--apply", "--token", preview["token"])
+    receipt = sdk(publisher, "invite", database=name, recipient={"name": "Ana", "nodeKey": reader_key})
+    require(isinstance(receipt.get("consent"), str)
+            and receipt["consent"].startswith("people-consent-v1."), "people_scale_consent")
+    received = sdk(recipient, "accept", publisher=publisher_key, name="scale",
+                   receipt={"consent": receipt["consent"], "databaseId": receipt["databaseId"]})
+    require(received.get("id") == database and received.get("sharingMode") == "whole_database",
+            "people_scale_received")
+    wait_for_album(recipient, database, 0)
 
-        generated = [os.urandom(32).hex() for _ in range(MEMBERS)]
-        require(len(set(generated)) == MEMBERS and reader_key not in generated
-                and publisher_key not in generated, "people_scale_generated_keys")
-        add_readers(publisher, database, generated[:SMALL])
-        small_seconds = timed_revoke(publisher, database, generated[0])
+    generated = [os.urandom(32).hex() for _ in range(MEMBERS)]
+    require(len(set(generated)) == MEMBERS and reader_key not in generated
+            and publisher_key not in generated, "people_scale_generated_keys")
+    add_readers(publisher, database, generated[:SMALL])
+    small_seconds = timed_grant(publisher, database, generated[0])
 
-        for start in range(SMALL, MEMBERS, STEP):
-            add_readers(publisher, database, generated[start:start + STEP])
-            print(f"Signed grants now cover {min(start + STEP, MEMBERS)} generated readers.", flush=True)
+    for start in range(SMALL, MEMBERS, STEP):
+        add_readers(publisher, database, generated[start:start + STEP])
+        print(f"Signed grants now cover {min(start + STEP, MEMBERS)} generated readers.", flush=True)
 
-        large_seconds = timed_revoke(publisher, database, generated[1])
-        require(large_seconds < max(5.0, small_seconds * 20), "people_scale_revoke_cost")
+    large_seconds = timed_grant(publisher, database, generated[1])
+    require(large_seconds < max(5.0, small_seconds * 20), "people_scale_grant_cost")
 
-        before = uploaded_count(publisher, database)
-        floor = int(before) if isinstance(before, str) and before.isdigit() else -1
-        write_album(publisher, database, 1)
-        # 3,000 grants leave a long upload queue. Wait for uploaded.json to pass
-        # the pre-album cursor (authored.json is too large for the probe limit),
-        # then give the recipient longer than the old 150s deadline.
-        wait_uploaded_past(publisher, database, floor, seconds=300)
-        wait_for_album(recipient, database, 1, seconds=300)
-        observe_access(recipient, database, "active")
-
-        people(publisher, "grant", "revoke", database, reader_key, "--apply")
-        revoked = True
-        write_album(publisher, database, 2)
-        for _ in range(12):
-            require(album(recipient, database, 2) == [], "people_scale_revoked_read")
-            time.sleep(1)
-        observe_access(recipient, database, "revoked")
-    finally:
-        if invited and not revoked:
-            people(publisher, "grant", "revoke", database, reader_key, "--apply")
+    before = uploaded_count(publisher, database)
+    floor = int(before) if isinstance(before, str) and before.isdigit() else -1
+    write_album(publisher, database, 1)
+    # 3,000 grants leave a long upload queue. Wait for uploaded.json to pass
+    # the pre-album cursor (authored.json is too large for the probe limit),
+    # then give the recipient longer than the old 150s deadline.
+    wait_uploaded_past(publisher, database, floor, seconds=300)
+    wait_for_album(recipient, database, 1, seconds=300)
+    observe_access(recipient, database, "active")
     message = ("People granted one real reader on the signed chain, added 3,000 generated "
-               "reader grants, kept O(1)-ish revoke cost, and stopped the real recipient after revoke.")
+               "reader grants, kept O(1)-ish cost for one member change, and the real recipient still received new records.")
     print(message, flush=True)
     summary(message)
 

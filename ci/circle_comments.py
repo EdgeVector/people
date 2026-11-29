@@ -155,19 +155,6 @@ def exercise_upgrade(publisher, recipient, database, previous):
     return new
 
 
-def exercise_reader(publisher, recipient, database, definitions):
-    recipe = _recipe()
-    observe_access(recipient, database, "active", role="read")
-    recipe.wait_text("Ana", recipient, database, recipe.COMMENT, "allowed", "From Ana",
-                     "circle_reader_retains_access")
-    update = recipe.mutation(recipe.COMMENT, definitions[recipe.COMMENT], "reader", "Reader submission")
-    recipe.refuse_submission(recipient, database, update)
-    for name, node in (("publisher", publisher), ("Ana", recipient)):
-        require_absent(name, recipe.query(node, database, recipe.COMMENT, "reader"),
-                       "circle_reader_write_absent", "text")
-    recipe.report("Ana's read role was refused with 403. Neither node has the reader record.")
-
-
 def verify_results(recipient, database, queued):
     results = sdk(recipient, "submission-status", database=database, ids=[*queued, str(uuid.uuid4())])
     found = _statuses(results)

@@ -34,10 +34,11 @@ from org import MEMBER_TEXT  # noqa: E402
 
 # Key-only members beside the three real ones: 63 signed grants in all. Every member
 # that may propose (`submit` or `write`) costs each node one relay listing in each sync
-# turn, because a node lists the streams of one writer per call. With 38 such members a
-# proposal took about 50 seconds from `pending` to its decision on the member, so the
-# recipe keeps 26 and reports how long its proposals took.
-KEY_ONLY = {"read": 36, "submit": 12, "write": 12}
+# turn, because a node lists the streams of one writer per call. Measured on the DEV
+# relay, from `pending` to the decision on the member's node: about 10 seconds with 2
+# such members, 13 with 4, 42 with 26 and 50 with 38. The recipe keeps 18, inside its
+# 150 second waits, and reports how long its proposals took.
+KEY_ONLY = {"read": 44, "submit": 8, "write": 8}
 DECISIONS = []
 
 
@@ -149,9 +150,11 @@ def differences(names, keys, found):
         if any(row is None for row in rows):
             notes.append("%s absent on %s" % (key, ",".join(name for name, row in zip(names, rows) if row is None)))
             continue
+        # A revision is a token of one node. It names the same winning write on every node,
+        # but it is not the same string, so it is not compared.
         values = [{"text": row["fields"].get("text"), "created_by": row.get("created_by"),
-                   "updated_by": row.get("updated_by"), "revision": row.get("revision")} for row in rows]
-        for field in ("text", "created_by", "updated_by", "revision"):
+                   "updated_by": row.get("updated_by")} for row in rows]
+        for field in ("text", "created_by", "updated_by"):
             seen = [str(value[field])[:8] for value in values]
             if len(set(seen)) != 1:
                 # Spaces keep the failure redaction from reading the list as one long token.
@@ -160,7 +163,7 @@ def differences(names, keys, found):
 
 
 def converged(everyone, database):
-    """Every real node holds the same records: text, creator, last author and revision."""
+    """Every real node holds the same records: text, creator and last author."""
     keys = ["seed", "org-1", "org-bo"]
     names = [name for name, _node in everyone]
     state = {}
@@ -178,7 +181,7 @@ def converged(everyone, database):
     if any(row is not None for rows in state["found"] for row in rows[3:]):
         fail("org_refused_record_kept", "a refused change left a record on a node")
     report("The publisher, the writer, the contributor and the reader hold the same records, with the "
-           "same creator, last author and revision. Its %d proposals took %.0fs to %.0fs each from pending "
+           "same creator and last author. The %d proposals took %.0fs to %.0fs each from pending "
            "to the decision on the member's node." % (len(DECISIONS), min(DECISIONS), max(DECISIONS)))
 
 

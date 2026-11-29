@@ -199,8 +199,8 @@ def snapshot_and_sweep(programs, publisher, database, floor=0):
             or type(swept.get("entries")) is not int:
         fail("lifecycle_sweep_report", "snapshot_seq=%s expected=%s missing_files=%s entries=%s" % (
             swept.get("snapshot_seq"), seq, swept.get("missing_files"), swept.get("entries")))
-    text = ("snapshot %d over %d streams (%s files); after the sweep the relay holds that snapshot, "
-            "%s entries after it and %s stored files, with %s files dropped, in %.0fs"
+    text = ("snapshot %d over %d streams (%s files); after the sweep the relay holds that snapshot, what "
+            "follows it (entries read: %s) and %s stored files, with %s files dropped, in %.0fs"
             % (seq, taken["streams"], taken.get("files"), swept.get("entries"), swept.get("cloud_files"),
                swept.get("dropped_files"), time.monotonic() - started))
     return seq, text

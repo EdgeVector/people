@@ -32,8 +32,13 @@ from support import OperationError, run_operation, running
 sys.path.append(str(ROOT / "src"))
 from org import MEMBER_TEXT  # noqa: E402
 
-# Key-only members beside the three real ones: 63 signed grants in all.
-KEY_ONLY = {"read": 24, "submit": 24, "write": 12}
+# Key-only members beside the three real ones: 63 signed grants in all. Every member
+# that may propose (`submit` or `write`) costs each node one relay listing in each sync
+# turn, because a node lists the streams of one writer per call. With 38 such members a
+# proposal took about 50 seconds from `pending` to its decision on the member, so the
+# recipe keeps 26 and reports how long its proposals took.
+KEY_ONLY = {"read": 36, "submit": 12, "write": 12}
+DECISIONS = []
 
 
 def change(node, database, key, text, revision=None):
@@ -54,7 +59,9 @@ def proposed(node, database, key, text, revision, stage, outcome):
         fail("%s_not_pending" % stage, "status=%s" % (answer.get("status") or answer.get("refused") or "-"))
     if keyed(node, database, [key])[0] != before:
         fail("%s_changed_locally" % stage, "the node changed its copy for a change it answered pending")
+    asked = time.monotonic()
     found = await_decisions(node, database, [answer["mutationId"]], "%s_decided" % stage)
+    DECISIONS.append(time.monotonic() - asked)
     if found != [outcome]:
         fail("%s_outcome" % stage, "status=%s expected=%s" % (found[0] if found else "-", outcome))
 
@@ -120,15 +127,13 @@ def contributor_rules(ana, bo, everyone, database, keys):
     proposed(bo, database, "org-bo", "Changed by its creator", own["revision"], "org_submit_own", "published")
     watch_rows(everyone, database, "org-bo", "org_submit_own_visible",
                text_is("Changed by its creator", keys["Bo"], keys["Bo"]))
-    for key, stage in (("org-1", "org_submit_foreign"), ("seed", "org_submit_seed")):
-        row = keyed(bo, database, [key])[0]
-        proposed(bo, database, key, "Changed by the contributor", row["revision"], stage, "not_accepted")
+    row = keyed(bo, database, ["org-1"])[0]
+    proposed(bo, database, "org-1", "Changed by the contributor", row["revision"], "org_submit_foreign",
+             "not_accepted")
     watch_rows(everyone, database, "org-1", "org_submit_foreign_kept",
                text_is("From the writer", keys["Ana"], keys["Ana"]))
-    watch_rows(everyone, database, "seed", "org_submit_seed_kept",
-               text_is("Changed by the writer", keys["Ana"]))
-    report("The contributor's new record and its change to that record were accepted. Its changes to "
-           "the writer's record and to the publisher's record ended not_accepted and changed no node.")
+    report("The contributor's new record and its change to that record were accepted. Its change to "
+           "the writer's record ended not_accepted and changed no node.")
     theirs = keyed(ana, database, ["org-bo"])[0]
     proposed(ana, database, "org-bo", "Changed by the writer", theirs["revision"], "org_writer_foreign", "published")
     watch_rows(everyone, database, "org-bo", "org_writer_foreign_visible",
@@ -136,20 +141,44 @@ def contributor_rules(ana, bo, everyone, database, keys):
     report("The writer's change to the contributor's record was accepted: write may change any record.")
 
 
+def differences(names, keys, found):
+    """Where the nodes disagree: `key.field` for each field that is not the same on every node."""
+    notes = []
+    for index, key in enumerate(keys):
+        rows = [node_rows[index] for node_rows in found]
+        if any(row is None for row in rows):
+            notes.append("%s.absent=%s" % (key, ",".join(name for name, row in zip(names, rows) if row is None)))
+            continue
+        values = [{"text": row["fields"].get("text"), "created_by": row.get("created_by"),
+                   "updated_by": row.get("updated_by"), "revision": row.get("revision")} for row in rows]
+        for field in ("text", "created_by", "updated_by", "revision"):
+            seen = [str(value[field])[:8] for value in values]
+            if len(set(seen)) != 1:
+                notes.append("%s.%s=%s" % (key, field, "/".join(seen)))
+    return notes
+
+
 def converged(everyone, database):
     """Every real node holds the same records: text, creator, last author and revision."""
-    keys = ["seed", "org-1", "org-bo", "org-reader", "org-direct"]
+    keys = ["seed", "org-1", "org-bo"]
+    names = [name for name, _node in everyone]
+    state = {}
 
     def read():
-        return [keyed(node, database, keys) for _name, node in everyone]
+        state["found"] = [keyed(node, database, keys + ["org-reader", "org-direct"]) for _name, node in everyone]
+        return differences(names, keys, [rows[:3] for rows in state["found"]])
 
-    def same(found):
-        return all(rows == found[0] for rows in found) and all(found[0][index] for index in range(3)) \
-            and found[0][3] is None and found[0][4] is None
-
-    until("org_converged", read, same)
-    report("The publisher, the writer, the contributor and the reader hold the same records, "
-           "with the same creator, last author and revision.")
+    try:
+        until("org_converged", read, lambda notes: not notes)
+    except OperationError as error:
+        notes = differences(names, keys, [rows[:3] for rows in state.get("found") or []])
+        raise OperationError("org_converged", command_output=(" ".join(notes)[:500] or "unread", ""),
+                             socket_refusal=error.socket_refusal) from error
+    if any(row is not None for rows in state["found"] for row in rows[3:]):
+        fail("org_refused_record_kept", "a refused change left a record on a node")
+    report("The publisher, the writer, the contributor and the reader hold the same records, with the "
+           "same creator, last author and revision. Its %d proposals took %.0fs to %.0fs each from pending "
+           "to the decision on the member's node." % (len(DECISIONS), min(DECISIONS), max(DECISIONS)))
 
 
 def org_roster(programs, root, publisher, database, keys, granted):

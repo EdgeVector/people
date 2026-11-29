@@ -19,6 +19,9 @@ SCHEMA = "people/DatabaseSetup"
 LABEL = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 DEFINITION_ID = re.compile(r"[0-9a-f]{64}\Z")
 CONTRACT_FIELDS = ("descriptive_name", "purpose_statement", "schema_type")
+# A setup record whose database_id starts with this holds the create's retry
+# key: the create did not return an id yet.
+PENDING = "pending-key:"
 
 
 class Setups:
@@ -67,21 +70,24 @@ class Setups:
         return row
 
     def provision(self, name, definitions, *, existing=None):
-        # Reserve the ID before issuing the create request so a lost reply is retryable.
+        # Save a retry key before the create request so a lost reply is retryable.
         key = f"{SHARED_ALBUMS}:{VERSION}:{name}"
         saved = self.node.get_record(SCHEMA, key)
         if saved is None:
             saved = self.reserve(name, key, existing)
-        database_id = saved["fields"]["database_id"]
-        if existing and existing["id"] != database_id:
+        stored = saved["fields"]["database_id"]
+        pending = stored.startswith(PENDING)
+        if existing and not pending and existing["id"] != stored:
             raise PeopleError("this setup is already bound to a different database")
-        if existing or saved["fields"]["ready"]:
-            database = existing or self.database(database_id)
+        if not pending and (existing or saved["fields"]["ready"]):
+            database = existing or self.database(stored)
         else:
-            database = self.sharing.create(name, request_id=database_id)
-        if database["id"] != database_id or database["kind"] != "shareable":
+            database = self.created(name, stored)
+        if (existing and database["id"] != existing["id"]) or database["kind"] != "shareable":
             raise PeopleError("this setup belongs to an owned database")
         database_id = database["id"]
+        if database_id != stored:
+            saved = self.bind(key, saved, database_id)
         if saved["fields"]["ready"]:
             return database, self.verify(database_id, definitions)
         installed = self.verify(database_id, definitions, allow_missing=True)
@@ -90,20 +96,51 @@ class Setups:
             with ThreadPoolExecutor(max_workers=len(missing)) as pool:
                 list(pool.map(lambda request: self.install(database_id, request), missing))
         verified = self.verify(database_id, definitions)
-        fields = {"database_id": database_id, "ready": True}
-        try:
-            self.node.write_record(SCHEMA, key, fields, saved)
-        except LastDBError as error:
-            if error.status != 409 or (self.node.get_record(SCHEMA, key) or {}).get("fields") != fields:
-                raise
+        self.save(key, saved, {"database_id": database_id, "ready": True})
         return database, verified
+
+    def created(self, name, stored):
+        """Create the database with the saved retry key. LastDB derives the
+        database from the key, so a retry returns the same database. An older
+        LastDB used the key as the id; read the id from the reply either way.
+
+        A record saved by an older People holds a bare id that was also the
+        key: it is the database when one has that id, else the key to create with.
+        """
+        if stored.startswith(PENDING):
+            retry_key = stored[len(PENDING):]
+        else:
+            row = next((row for row in self.sharing.databases() if row["id"] == stored), None)
+            if row is not None:
+                return row
+            retry_key = stored
+        return self.sharing.create(name, request_id=retry_key)
+
+    def bind(self, key, saved, database_id):
+        """Save the id LastDB returned before installing schemas into it."""
+        return self.save(key, saved, {"database_id": database_id, "ready": False})
+
+    def save(self, key, saved, fields):
+        """Write the setup record. A concurrent setup that saved the same id,
+        at least as far along, is the same outcome."""
+        try:
+            written = self.node.write_record(SCHEMA, key, fields, saved)
+        except LastDBError as error:
+            current = (self.node.get_record(SCHEMA, key) or {}) if error.status == 409 else {}
+            found = current.get("fields") or {}
+            same = found.get("database_id") == fields["database_id"]
+            if not same or bool(found.get("ready")) < fields["ready"]:
+                raise
+            return current
+        return {"fields": fields, "revision": written["revision"]}
 
     def reserve(self, name, key, existing):
         if existing is None:
             if any(row.get("name") == name for row in self.sharing.databases()):
                 raise PeopleError("that name is already in use; select the owned database by ID to finish setup")
-        # Create Idempotency-Key is the Hex32 database id (64 lowercase hex).
-        fields = {"database_id": existing["id"] if existing else secrets.token_bytes(32).hex(),
+        # A new setup saves a random retry key (64 lowercase hex, which an older
+        # LastDB also requires) and the id once the create returns it.
+        fields = {"database_id": existing["id"] if existing else PENDING + secrets.token_bytes(32).hex(),
                   "ready": False}
         try:
             written = self.node.write_record(SCHEMA, key, fields, None)

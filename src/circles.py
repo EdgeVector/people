@@ -2,10 +2,12 @@
 
 People computes desired roles from circles. LastDB authors the chain entries.
 Chain grants are authoritative; People-local CirclePolicy is intent only.
-Grants only add. Removing a person from a circle, or choosing a weaker role,
-writes no entry: the person keeps the stronger grant until its end passes.
-Removing a member means not renewing. A direct grant for one person is a
-renewal: a new grant at the role in force, ending one grant length from now.
+Grants only add, and the owner's LastDB node renews each grant one period at
+a time. Choosing a different role writes a grant at that role; renewal carries
+the newest role, so a weaker role applies from the next period. A person who
+leaves every circle and has no direct grant is removed (`remove_member`):
+renewal stops and access ends at the current grant end. People never renews
+by hand.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from contextlib import contextmanager
 import fcntl
 import json
 import re
+import time
 
 from lastdb import PeopleError
 from sharing import member_row
@@ -88,18 +91,21 @@ class Circles:
             key = member["nodeKey"]
             if key in desired and key not in before and member["state"] == "active":
                 direct[key] = scope_for_role(member["role"])
+        if direct_change and direct_change["operation"] == "removePersonGrant" \
+                and direct_change["nodeKey"] in desired:
+            raise PeopleError("this person has access through a circle; remove them from it first")
         for key in direct:
             desired.setdefault(key, [])
         desired_roles = {key: role_from_scopes(scope, direct.get(key), definitions)
                          for key, scope in desired.items()}
-        renew = {direct_change["nodeKey"]} if direct_change else set()
-        ops = grant_ops(members, desired_roles, renew)
+        confirmed = {key: row["role"] for key, row in policy.get("confirmed", {}).items()}
+        ops = grant_ops(members, desired_roles, current.get("renewUntil") or {}, confirmed)
         replacement = projected_members(members, desired_roles)
         if len(replacement) > 98:
             raise PeopleError("This database allows 98 roster entries.")
         next_policy = {"circles": circles, "direct": direct,
-                       "confirmed": {row["nodeKey"]: grant_value(row)
-                                     for row in replacement if row["nodeKey"] in desired_roles}}
+                       "confirmed": {key: {"state": "active", "role": role}
+                                     for key, role in desired_roles.items()}}
         return {"previous": members, "members": replacement, "ops": ops, "policy": next_policy,
                 "entryHash": current.get("entryHash"), "writerSeq": current.get("writerSeq")}
 
@@ -176,6 +182,9 @@ def role_for_scope(scope):
 
 
 def apply_direct_intent(direct, change, definitions):
+    if change["operation"] == "removePersonGrant":
+        direct.pop(change["nodeKey"], None)
+        return
     key, scope = change["nodeKey"], change["writeSchemas"]
     if scope != "write":
         scope = normalize([{"name": "Direct grant", "members": [key], "writeSchemas": scope}],
@@ -192,6 +201,8 @@ def outside_changes(members, before, policy, definitions):
     """Chain grants that differ from People's last confirmed intent.
 
     A grant that exists only in People is ignored here: the chain is authority.
+    A role stronger than the confirmed one is not a change: People asked for a
+    weaker role, and the stronger grant stays in force until its end.
     """
     confirmed = policy.get("confirmed", {})
     changes = []
@@ -206,6 +217,8 @@ def outside_changes(members, before, policy, definitions):
         else:
             previous = grant_value(previous)
         current = grant_value(row)
+        if previous["state"] == current["state"] and STRENGTH[current["role"]] > STRENGTH[previous["role"]]:
+            continue
         if previous != current:
             changes.append({"nodeKey": key, "confirmed": previous, "current": current})
     return changes
@@ -217,17 +230,25 @@ def role_from_scopes(circle, direct, definitions):
     return role_for_scope(combine_scope(circle, direct, definitions))
 
 
-def grant_ops(members, desired_roles, renew):
-    """A grant for each person whose desired role is stronger than the role in force,
-    and a renewal at the stronger role for each person in `renew`."""
+def grant_ops(members, desired_roles, renew_until, confirmed):
+    """A grant for each person whose desired role is not the one being renewed, or whose
+    renewal has stopped, and a removal for each person People no longer shares with.
+
+    `renew_until` maps a member to its renew-until; `confirmed` maps a person to the role
+    People last granted. A grant still being renewed at the desired role needs no entry:
+    the owner's node renews it. A weaker role People granted waits for the stronger
+    grant to end, so it is not granted again.
+    """
+    now = int(time.time() * 1000)
     current = {row["nodeKey"]: row["role"] for row in members}
     ops = []
     for key, role in sorted(desired_roles.items()):
-        held = current.get(key)
-        if held is None or STRENGTH[role] > STRENGTH[held]:
+        renewed = renew_until.get(key, 0) > now and role in (current.get(key), confirmed.get(key))
+        if not renewed:
             ops.append({"op": "grant", "nodeKey": key, "role": role})
-        elif key in renew:
-            ops.append({"op": "grant", "nodeKey": key, "role": held})
+    for key in sorted(set(current) - set(desired_roles)):
+        if renew_until.get(key, 0) > now:
+            ops.append({"op": "remove", "nodeKey": key})
     return ops
 
 

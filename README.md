@@ -63,6 +63,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `db retry [DB]` | Resume unfinished sharing updates |
 | `grant list [DB]` | Active grants |
 | `grant set DB PERSON --write SCOPE` | Give one person their own grant on a whole-database share |
+| `grant remove DB PERSON` | Remove one person's own grant: renewal stops, access ends at its grant end |
 | `invite DB PERSON [--out FILE]` | Mint a hand-off consent code after a chain grant |
 | `invite DB --open [--out FILE]` | Mint a Deliver consent code after `grant#any` |
 | `request submit`, `request status ID` | For apps: propose a sharing change, read its outcome |
@@ -75,7 +76,7 @@ ID. `CIRCLE` is a circle name or ID.
 
 ## Preview, then apply
 
-`circle set`, `circle remove`, and `grant set`
+`circle set`, `circle remove`, `grant set`, and `grant remove`
 change who can reach a database. Without `--apply` they print what would change and change nothing.
 
 ```sh
@@ -123,12 +124,13 @@ A circle is one list of people with links to any number of databases. Each
 link carries a write scope: `read`, `all`, or a comma-separated list of
 canonical schema names such as `social/Comment`. Every member can read each
 whole database. Write access combines across overlapping circles. `all` also
-covers future schemas. Grants only add: removing a person from a circle,
-unlinking a database, or choosing a weaker scope writes no entry, and the
-person keeps the stronger grant. There is no revoke. Every grant People writes
-has a grant end: now plus the grant length (`--grant-length`, default `24h`).
-Renewal is a new grant with a later end: run `grant set` again for that person.
-Removing a member means not renewing; access ends when the last grant ends.
+covers future schemas. Grants only add, and there is no revoke. Every grant
+People writes has a grant period, the grant length (`--grant-length`, default
+`24h`), and the owner's LastDB node renews it one period at a time; People
+never renews by hand. A weaker scope is a new grant at that role and applies
+from the next period. Removing a member (`grant remove`, or taking a person out
+of every circle and direct grant) stops renewal: access ends at the current
+grant end, at most one grant period away.
 
 ```sh
 people circle set Family --members Ana,Bea --link family=social/Comment --link trips=read --apply

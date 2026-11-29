@@ -208,7 +208,7 @@ def parse_change(change):
     database = database_key(change["databaseId"])
     if operation in ("setCircleBinding", "removeCircleBinding"):
         target = {"circleId": uuid_key(change["circleId"])}
-    elif operation == "setPersonGrant":
+    elif operation in ("setPersonGrant", "removePersonGrant"):
         node = change["nodeKey"]
         if not isinstance(node, str) or not DIGEST.fullmatch(node):
             raise PeopleError("choose a verified person")
@@ -219,7 +219,7 @@ def parse_change(change):
     if operation in ("setCircleBinding", "setPersonGrant"):
         return {**result, "writeSchemas": parse_scope(change, result.keys())}
     if change.keys() != result.keys():
-        raise PeopleError("remove a circle without a write scope")
+        raise PeopleError("a removal takes no write scope")
     return result
 
 

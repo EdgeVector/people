@@ -68,6 +68,8 @@ COMMANDS = {
         "list": ("List active grants", (flag("database", nargs="?", help="Database name or ID. Default: all"),)),
         "set": ("Give one person their own grant on a whole-database share", (
             DATABASE, PERSON, WRITE, RESOLVE, *APPLY)),
+        "remove": ("Remove one person's own grant: renewal stops and access ends at its grant end", (
+            DATABASE, PERSON, RESOLVE, *APPLY)),
     }),
     "invite": ("Mint a hand-off consent code after a chain grant", (
         DATABASE, flag("person", nargs="?", help="Saved contact name, or node key"),

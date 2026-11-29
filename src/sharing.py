@@ -3,9 +3,11 @@
 People asks LastDB to author grant entries. Grants only add: a person holds
 the strongest role among their grants still in force, and access ends only
 when a grant's end passes. There is no revoke. Every grant People writes
-has a grant end: now plus the grant length (default 24 hours). Renewal is a
-new grant for the same person with a later end; removing a member is not
-renewing. The signed chain is
+has a grant period (the grant length, default 24 hours) and a renew-until a
+year ahead: the owner's LastDB node renews it one period at a time, so People
+never renews by hand. A role change is a new grant and applies from the next
+period. Removing a member sets renew-until to now (LastDB `remove_member`):
+renewal stops and access ends at the current grant end. The signed chain is
 the only authority. People may carry signed heads for comparison and
 bootstrap the first relay URL from a publisher-signed relays entry. A grant
 that exists only in People is never treated as access.
@@ -34,6 +36,8 @@ ROLES = frozenset({"read", "submit", "write"})
 DEFAULT_GRANT_LENGTH = "24h"
 GRANT_UNITS = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000}
 GRANT_LENGTH_MAX_MS = 366 * 86_400_000
+# How long the owner's node keeps renewing a grant People writes. Any later grant moves it on.
+RENEW_FOR_MS = 365 * 86_400_000
 
 
 def parse_grant_length(text):
@@ -60,6 +64,12 @@ def grant_ends(reply):
     """Each member's grant end (`untilMs`) from the folded chain grants."""
     return {row["nodeKey"]: row["untilMs"] for row in reply.get("members") or []
             if isinstance(row.get("nodeKey"), str) and type(row.get("untilMs")) is int}
+
+
+def renewing(reply):
+    """Each member's renew-until (`renewUntilMs`) from the folded chain grants."""
+    return {row["nodeKey"]: row["renewUntilMs"] for row in reply.get("members") or []
+            if isinstance(row.get("nodeKey"), str) and type(row.get("renewUntilMs")) is int}
 
 
 def members_from_grants(reply):
@@ -132,6 +142,7 @@ class Sharing:
             "databaseId": database_id,
             "members": members_from_grants(grants),
             "grantEnds": grant_ends(grants),
+            "renewUntil": renewing(grants),
             "heads": heads,
             "relays": self.relays(database_id).get("urls") or [],
         }
@@ -171,13 +182,27 @@ class Sharing:
             return {**row, "status": "unavailable"}
 
     def grant(self, database_id, grantee, role):
-        """Append a publisher-signed grant through LastDB. It ends one grant length from now."""
+        """Append a publisher-signed grant through LastDB. It lasts one grant period and the
+        owner's node renews it until renew-until."""
         if role not in ("read", "submit", "write"):
             raise PeopleError("choose read, submit, or write")
-        until_ms = int(time.time() * 1000) + self.grant_length_ms
+        renew_until_ms = int(time.time() * 1000) + RENEW_FOR_MS
         ack = self.chain_call(lambda: self.node.databases(
-            "grant", database=database_id, grantee=grantee, role=role, until_ms=until_ms))
-        return checked_ack(ack, database_id, role, until_ms)
+            "grant", database=database_id, grantee=grantee, role=role,
+            period_ms=self.grant_length_ms, renew_until_ms=renew_until_ms))
+        return checked_ack(ack, database_id, role, self.grant_length_ms, renew_until_ms)
+
+    def remove_member(self, database_id, grantee):
+        """Removing a member: LastDB sets renew-until to now. Access ends at the current grant end."""
+        ack = self.chain_call(lambda: self.node.databases(
+            "remove_member", database=database_id, grantee=grantee))
+        if (ack.get("databaseId") != database_id or type(ack.get("untilMs")) is not int
+                or type(ack.get("renewUntilMs")) is not int
+                or not isinstance(ack.get("entryHash"), str) or not ack["entryHash"]
+                or type(ack.get("writerSeq")) is not int):
+            raise PeopleError("LastDB returned a mismatched remove_member acknowledgement")
+        return {"databaseId": database_id, "entryHash": ack["entryHash"], "writerSeq": ack["writerSeq"],
+                "untilMs": ack["untilMs"], "renewUntilMs": ack["renewUntilMs"]}
 
     def apply_ops(self, database_id, ops, policy):
         previous = self.node.get_record(PENDING_SCHEMA, database_id)
@@ -247,6 +272,8 @@ class Sharing:
         for op in update["ops"]:
             if op["op"] == "grant":
                 receipt = self.grant(database_id, op["nodeKey"], op["role"])
+            elif op["op"] == "remove":
+                receipt = self.remove_member(database_id, op["nodeKey"])
             else:
                 raise PeopleError("unknown sharing operation")
         return receipt
@@ -307,9 +334,11 @@ class Sharing:
         return database
 
 
-def checked_ack(ack, database_id, role, until_ms):
+def checked_ack(ack, database_id, role, period_ms, renew_until_ms):
+    until_ms = ack.get("untilMs")
     if (ack.get("databaseId") != database_id or ack.get("role") != role
-            or ack.get("untilMs") != until_ms
+            or ack.get("periodMs") != period_ms or ack.get("renewUntilMs") != renew_until_ms
+            or type(until_ms) is not int
             or not isinstance(ack.get("entryHash"), str) or not ack["entryHash"]
             or type(ack.get("writerSeq")) is not int):
         raise PeopleError("LastDB returned a mismatched grant acknowledgement")

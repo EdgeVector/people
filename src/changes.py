@@ -103,6 +103,13 @@ def grant_direct(app, operation, database, person, scope, *, review=None, apply=
     return app.sharing_requests.owner_change(change, review, apply=apply, token=token)
 
 
+def grant_remove(app, database, person, *, review=None, apply=False, token=None):
+    """Remove one person's own grant: LastDB stops renewal, and access ends at the current grant end."""
+    change = {"operation": "removePersonGrant", "databaseId": app.owned_whole(database)["id"],
+              "nodeKey": app.resolve_people([person])[0]}
+    return app.sharing_requests.owner_change(change, review, apply=apply, token=token)
+
+
 def retry(app, database=None, review=None):
     """Resume saved sharing updates for one database, or for every database that has one."""
     database_id = app.sharing.owned(database)["id"] if database else None

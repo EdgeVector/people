@@ -66,7 +66,8 @@ type PeopleGrantScope =
 export type PeopleSharingChange =
   | ({ operation: 'setCircleBinding'; databaseId: string; circleId: string } & PeopleGrantScope)
   | { operation: 'removeCircleBinding'; databaseId: string; circleId: string }
-  | ({ operation: 'setPersonGrant'; databaseId: string; nodeKey: string } & PeopleGrantScope);
+  | ({ operation: 'setPersonGrant'; databaseId: string; nodeKey: string } & PeopleGrantScope)
+  | { operation: 'removePersonGrant'; databaseId: string; nodeKey: string };
 
 export interface PeopleSharingRequest {
   requestId: string;

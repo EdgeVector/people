@@ -89,7 +89,7 @@ only if it still matches that preview.
 When another publisher tool changed a grant that People manages, the command
 stops and names each one. Decide each with `--resolve DB:PERSON=keep` to keep
 the outside grant as a direct grant, or `--resolve DB:PERSON=people` to apply
-People's grant. Unrelated grants and explicit revocations are preserved.
+People's grant. Unrelated grants are preserved.
 A circle edit can instead take `--apply --defer-conflicts`: the other databases
 are updated, and the one with the outside grant stays pending for
 `db retry DB --resolve ...`.
@@ -125,8 +125,10 @@ canonical schema names such as `social/Comment`. Every member can read each
 whole database. Write access combines across overlapping circles. `all` also
 covers future schemas. Grants only add: removing a person from a circle,
 unlinking a database, or choosing a weaker scope writes no entry, and the
-person keeps the stronger grant. There is no revoke. Access ends only when a
-grant's end passes.
+person keeps the stronger grant. There is no revoke. Every grant People writes
+has a grant end: now plus the grant length (`--grant-length`, default `24h`).
+Renewal is a new grant with a later end: run `grant set` again for that person.
+Removing a member means not renewing; access ends when the last grant ends.
 
 ```sh
 people circle set Family --members Ana,Bea --link family=social/Comment --link trips=read --apply

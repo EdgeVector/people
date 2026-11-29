@@ -34,6 +34,7 @@ from support import OperationError, failure, require, running
 
 sys.path.insert(0, str(ROOT / "src"))
 from app import PeopleApp  # noqa: E402
+from sharing import DEFAULT_GRANT_LENGTH, parse_grant_length  # noqa: E402
 from lastdb import LastDB  # noqa: E402
 
 APP_ID = "people"
@@ -75,7 +76,7 @@ def publish():
                    "--channel", "next", "--manifest", str(ROOT / "lastdb-app.json")]
         with running(node):
             lastdb = LastDB(home, programs.directory / "lastdb")
-            app = PeopleApp(lastdb)
+            app = PeopleApp(lastdb, parse_grant_length(DEFAULT_GRANT_LENGTH))
             app.home()
             app.sharing.pending_edit("registry-preflight")
             subprocess.run([*command, "--prepare", str(declaration)], check=True, timeout=60,

@@ -13,6 +13,7 @@ from app import PeopleApp
 from cli import parser
 from commands import HANDLERS
 from lastdb import LastDB, PeopleError
+from sharing import parse_grant_length
 from output import emit
 
 
@@ -22,7 +23,7 @@ def main():
         executable = args.lastdb or shutil.which("lastdb")
         if not executable:
             raise PeopleError("supply --lastdb or put lastdb on PATH")
-        app = PeopleApp(LastDB(args.data_dir, Path(executable)))
+        app = PeopleApp(LastDB(args.data_dir, Path(executable)), parse_grant_length(args.grant_length))
         command = " ".join(filter(None, (args.noun, getattr(args, "verb", None))))
         result = HANDLERS[command](app, args)
     except (PeopleError, OSError, HTTPException, subprocess.SubprocessError, ValueError, KeyError) as error:

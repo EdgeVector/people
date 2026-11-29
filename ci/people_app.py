@@ -160,8 +160,10 @@ def install(publisher, root, revision):
             "Recipes start that install through the launcher.")
 
 
-def people(node, *arguments, stdin=None, refusal=None, refusals=(), notices=None):
-    """Run one People command and decode its JSON result."""
+def people(node, *arguments, stdin=None, refusal=None, refusals=(), notices=None, grant_length=None):
+    """Run one People command and decode its JSON result.
+
+    `grant_length` sets how long each grant this command writes lasts (People's default: 24h)."""
     label = "_".join(arguments[:2] if arguments[0] in GROUPS else arguments[:1]).replace("-", "_")
     try:
         if stdin is None:
@@ -172,7 +174,8 @@ def people(node, *arguments, stdin=None, refusal=None, refusals=(), notices=None
             payload = stdin.encode()
         else:
             payload = json.dumps(stdin).encode()
-        result = subprocess.run([*command(node), *arguments],
+        length = ["--grant-length", grant_length] if grant_length else []
+        result = subprocess.run([*command(node), *length, *arguments],
                                 input=payload,
                                 capture_output=True, env=launcher_env(node), timeout=180)
     except subprocess.TimeoutExpired as error:

@@ -391,6 +391,7 @@ gh workflow run dev-sharing.yml -R EdgeVector/people \
 ```
 
 `people-org` needs a LastDB build with `changeRecord` (the app SDK 0.20.0) and the owner inbox that accepts proposals as owner writes (EdgeVector/lastdb#1977).
+`people-org-lifecycle` also needs the shared-database snapshot, cleanup and restore of unified sharing (EdgeVector/lastdb#1995) and a relay that accepts them (the ExeMem DEV relay does).
 
 A red run on `main` from a schedule or a push opens or updates one GitHub
 issue in this repository. The issue is labeled `scheduled-failure`, assigned
@@ -399,8 +400,11 @@ schedule or push run whose sharing jobs succeed closes it. An hourly poll
 that skips sharing does not close it. A manual dispatch does not open or
 close it.
 
-`people-direct` starts four fresh LastDB nodes and `people-org` three. The
-other modes start two, a publisher and a recipient. The nodes come from the
+`people-direct` and `people-org` start four fresh LastDB nodes and
+`people-org-lifecycle` five. The other modes start two, a publisher and a
+recipient. The two org modes also grant dozens of key-only members: each is a
+fresh identity made offline with its contact file, and no node runs for it
+(`ci/org_members.py`). The nodes come from the
 newest published LastDB nightly. Every node has a fresh identity made offline, and the
 publisher enrolls its own with the DEV cloud (`lastdb backup connect --dev`). No
 secret or shared account is used, so runs and legs overlap.
@@ -414,7 +418,8 @@ the app socket, with `people` registered:
 | `people-prepare` | The manifest and schemas produce a valid unsigned registry declaration for this commit on a fresh node |
 | `people-link` | Deliver via `grant#any` plus a People consent-code hand-off |
 | `people-direct` | Share `submit` members propose, the publisher accepts them with the member as author, two members that propose the same key end with one `published` and one `not_accepted`, a reader is refused on the submissions route, `/v1/write` to a received database is refused with 403, and a member can change only its own record |
-| `people-org` | Org: a `write` member's `changeRecord` answers `pending` and leaves its copy unchanged; the publisher's node accepts its new record and its change to the publisher's own record, and both reach the publisher and a reader with the member as author; its `/v1/write` is refused with 403; a reader is refused; People shows the member what the publisher accepts; a weaker grant for the writer writes no entry, and it stays a writer |
+| `people-org` | Org at org size, with mixed roles: People saves 60 key-only contacts and gives 63 members their roles (25 `read` and 25 `submit` through two circles and `grant set`, 13 `write` through the Org preset), and both People views name exactly those members. A `write` member's `changeRecord` answers `pending` and leaves its copy unchanged; the publisher's node accepts its new record, its change to the publisher's record and its change to a contributor's record. A `submit` member's new record and its change to that record are accepted, and its changes to another member's record and to the publisher's record end `not_accepted`. A reader is refused. `/v1/write` is refused with 403 for members. People shows each member what the publisher accepts. A weaker grant for the writer leaves it a writer. The four nodes end with the same records, creators, last authors and revisions |
+| `people-org-lifecycle` | The life of an org database: People grants 43 members (17 `read`, 17 `submit`, 9 `write`; three run a node) with `--grant-length 90s`. The owner's node renews every grant before its end, and after the first grant end a reader and a writer still receive records and the writer's proposal is published. `people grant remove` stops renewal for one member; after its grant end the relay refuses its node (HTTP 403), it receives nothing new and holds no role, and the other 42 stay active. The owner takes the one snapshot of the org database and sweeps the relay (`lastdb backup snapshot --database` and `lastdb backup reclaim --database`, the personal commands). A reader that was stopped before the sweep restarts, installs the snapshot and converges. A member granted after the sweep installs the snapshot and its proposal is published; the writer, who never stopped, proposes again. The run ends with one more snapshot and sweep, so the relay holds the newest snapshot and what follows it |
 
 Where a recipe is the node owner, it keeps the owner socket. That is schema
 placement, roster reads and writes, share settings, a snapshot, an open

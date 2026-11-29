@@ -40,13 +40,16 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 - No tests. Pull requests get syntax, manifest and `--help` checks. The
   sharing flow is proven on main by `.github/workflows/dev-sharing.yml`
   (`people-share`, `people-circles`, `people-scale`, `people-prepare`,
-  `people-link`, `people-direct`). It runs on every
+  `people-link`, `people-direct`, `people-org`, `people-org-lifecycle`). It runs on every
   push to main, hourly at minute 41 UTC when the newest published LastDB
   nightly has not yet been attempted, daily at 09:23 UTC, and by manual
   dispatch. A red schedule or push run opens one `scheduled-failure` issue.
   It never runs on a pull request. The recipes
-  are in `ci/`. `people-direct` starts four fresh LastDB nodes. The other
-  modes start two. They are built from the source commit of the newest
+  are in `ci/`. `people-direct` and `people-org` start four fresh LastDB
+  nodes and `people-org-lifecycle` five. The other modes start two. An org
+  is not a code path: the two org modes prove a shared database with dozens
+  of members and mixed roles, most of them key-only identities with no node
+  (`ci/org_members.py`). Add no org-specific product code. The nodes are built from the source commit of the newest
   published LastDB nightly (nightlies ship no Linux archive). The publisher
   connects to the DEV cloud. The recipe drives this commit's `people`
   command through the launcher on the app socket. A step that sets up the

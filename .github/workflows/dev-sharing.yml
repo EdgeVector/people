@@ -3,12 +3,13 @@ name: DEV sharing
 # Real sharing checks for People. Each mode starts fresh LastDB nodes on the
 # runner, connects the publisher to the DEV cloud, and drives this commit's
 # `people` command against the ExeMem DEV relay (`/relay/v1`). people-direct
-# starts four nodes and people-org three. The other modes start a publisher and
-# one recipient.
+# and people-org start four nodes and people-org-lifecycle five. The other
+# modes start a publisher and one recipient. The two org modes also grant
+# dozens of key-only member identities, which run no node.
 # The recipes are in ci/ and their node helpers in ci/lib/. A checkout of
 # EdgeVector/lastdb, at the commit of the build under test, supplies the
 # compiled endpoint profile, lastdb_node/environments.json, and the app SDK's
-# data client. people-org also uses the SDK's changeRecord.
+# data client. people-org and people-org-lifecycle also use the SDK's changeRecord.
 #
 # RELAY_URL is the ExeMem DEV HTTP API origin (no path, no credentials).
 # Recipes also export LASTDB_RELAY_URL, which lastdbd reads (#1805
@@ -68,7 +69,7 @@ on:
       mode:
         description: "Which check to run"
         type: choice
-        options: [all, people-share, people-circles, people-scale, people-prepare, people-link, people-direct, people-org]
+        options: [all, people-share, people-circles, people-scale, people-prepare, people-link, people-direct, people-org, people-org-lifecycle]
         default: all
       lastdb_release:
         description: "LastDB nightly tag, for example nightly-20261116-3484b912b. Empty selects the newest published nightly (unless lastdb_source_sha is set)"
@@ -140,8 +141,8 @@ jobs:
         run: |
           set -euo pipefail
           case "$MODE" in
-            all) modes='["people-share","people-circles","people-scale","people-prepare","people-link","people-direct","people-org"]' ;;
-            people-share|people-circles|people-scale|people-prepare|people-link|people-direct|people-org) modes="[\"$MODE\"]" ;;
+            all) modes='["people-share","people-circles","people-scale","people-prepare","people-link","people-direct","people-org","people-org-lifecycle"]' ;;
+            people-share|people-circles|people-scale|people-prepare|people-link|people-direct|people-org|people-org-lifecycle) modes="[\"$MODE\"]" ;;
             *) exit 2 ;;
           esac
           printf 'modes=%s\n' "$modes" >> "$GITHUB_OUTPUT"
@@ -546,7 +547,7 @@ jobs:
           } >> "$GITHUB_ENV"
           printf 'ExeMem DEV relay origin: `%s` (`/relay/v1`)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the LastDB app SDK for content reads
-        if: matrix.mode == 'people-share' || matrix.mode == 'people-circles' || matrix.mode == 'people-scale' || matrix.mode == 'people-org'
+        if: matrix.mode == 'people-share' || matrix.mode == 'people-circles' || matrix.mode == 'people-scale' || matrix.mode == 'people-org' || matrix.mode == 'people-org-lifecycle'
         run: |
           set -euo pipefail
           # ci/people_sdk.mjs uses this repo's People client. It needs the LastDB
@@ -580,6 +581,7 @@ jobs:
             people-link) recipe=people_link ;;
             people-direct) recipe=people_direct ;;
             people-org) recipe=people_org ;;
+            people-org-lifecycle) recipe=people_org_lifecycle ;;
             *) exit 2 ;;
           esac
           export PYTHONPATH="$GITHUB_WORKSPACE/ci/lib"

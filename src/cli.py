@@ -4,6 +4,8 @@ import argparse
 import os
 from pathlib import Path
 
+from sharing import DEFAULT_GRANT_LENGTH
+
 
 def flag(*names, **options):
     return names, options
@@ -95,6 +97,9 @@ def parser():
         prog="people", description="Remember people and share databases from one LastDB home.")
     command.add_argument("--data-dir", required=not home, default=home, type=Path)
     command.add_argument("--lastdb", type=Path, help="LastDB executable. Default: lastdb on PATH")
+    command.add_argument("--grant-length", default=DEFAULT_GRANT_LENGTH, metavar="LENGTH",
+                         help="How long each grant this command writes lasts: 24h, 7d, 10m or 90s. "
+                              "Renew with a new grant before it ends. Default: 24h")
     command.add_argument("--json", action="store_true", help="Print JSON. This is the default when piped")
     shared = argparse.ArgumentParser(add_help=False)
     shared.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)

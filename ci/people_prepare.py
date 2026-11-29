@@ -20,6 +20,7 @@ from support import OperationError, accepted_ci, failure, require, running, summ
 
 sys.path.insert(0, str(ROOT / "src"))
 from app import PeopleApp  # noqa: E402
+from sharing import DEFAULT_GRANT_LENGTH, parse_grant_length  # noqa: E402
 from lastdb import LastDB  # noqa: E402
 
 APP_ID = "people"
@@ -44,7 +45,7 @@ def prepare():
         declaration = root / "declaration.json"
         with running(node):
             lastdb = LastDB(home, programs.directory / "lastdb")
-            app = PeopleApp(lastdb)
+            app = PeopleApp(lastdb, parse_grant_length(DEFAULT_GRANT_LENGTH))
             app.home()
             app.sharing.pending_edit("registry-preflight")
             origin = subprocess.check_output(["git", "remote", "get-url", "origin"], cwd=ROOT, text=True).strip()

@@ -29,10 +29,10 @@ def can_submit_received(row):
 
 
 class PeopleApp:
-    def __init__(self, node):
+    def __init__(self, node, grant_length_ms):
         self.node = node
         self.people = People(node)
-        self.sharing = Sharing(node, self.people)
+        self.sharing = Sharing(node, self.people, grant_length_ms)
         self.circles = Circles(node, self.people, self.sharing)
         self.reusable_circles = ReusableCircles(node, self.sharing, self.circles)
         self.sharing_requests = SharingRequests(node, self.reusable_circles)

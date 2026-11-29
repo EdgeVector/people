@@ -125,10 +125,18 @@ def await_empty_grants(node, database):
                  lambda row: (row.get("members") or []) == [] and row.get("any") in (None,))
 
 
-def owner_grant(node, database, grantee, role):
-    """Append a publisher-signed grant on the owner socket (outside People)."""
-    ack = owner_databases(node, "grant", database=database, grantee=grantee, role=role)
+OUTSIDE_GRANT_LENGTH_MS = 86_400_000  # 24h, the People default
+
+
+def owner_grant(node, database, grantee, role, length_ms=OUTSIDE_GRANT_LENGTH_MS):
+    """Append a publisher-signed grant on the owner socket (outside People).
+
+    Every grant has a grant end; this one ends `length_ms` from now."""
+    until_ms = int(time.time() * 1000) + length_ms
+    ack = owner_databases(node, "grant", database=database, grantee=grantee, role=role,
+                          until_ms=until_ms)
     require(ack.get("databaseId") == database and ack.get("role") == role
+            and ack.get("untilMs") == until_ms
             and isinstance(ack.get("entryHash"), str) and type(ack.get("writerSeq")) is int,
             "owner_grant_ack")
     return ack

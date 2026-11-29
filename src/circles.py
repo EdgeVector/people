@@ -4,6 +4,8 @@ People computes desired roles from circles. LastDB authors the chain entries.
 Chain grants are authoritative; People-local CirclePolicy is intent only.
 Grants only add. Removing a person from a circle, or choosing a weaker role,
 writes no entry: the person keeps the stronger grant until its end passes.
+Removing a member means not renewing. A direct grant for one person is a
+renewal: a new grant at the role in force, ending one grant length from now.
 """
 
 from __future__ import annotations
@@ -90,7 +92,8 @@ class Circles:
             desired.setdefault(key, [])
         desired_roles = {key: role_from_scopes(scope, direct.get(key), definitions)
                          for key, scope in desired.items()}
-        ops = grant_ops(members, desired_roles)
+        renew = {direct_change["nodeKey"]} if direct_change else set()
+        ops = grant_ops(members, desired_roles, renew)
         replacement = projected_members(members, desired_roles)
         if len(replacement) > 98:
             raise PeopleError("This database allows 98 roster entries.")
@@ -214,12 +217,18 @@ def role_from_scopes(circle, direct, definitions):
     return role_for_scope(combine_scope(circle, direct, definitions))
 
 
-def grant_ops(members, desired_roles):
-    """A grant for each person whose desired role is stronger than the role in force."""
+def grant_ops(members, desired_roles, renew):
+    """A grant for each person whose desired role is stronger than the role in force,
+    and a renewal at the stronger role for each person in `renew`."""
     current = {row["nodeKey"]: row["role"] for row in members}
-    return [{"op": "grant", "nodeKey": key, "role": role}
-            for key, role in sorted(desired_roles.items())
-            if key not in current or STRENGTH[role] > STRENGTH[current[key]]]
+    ops = []
+    for key, role in sorted(desired_roles.items()):
+        held = current.get(key)
+        if held is None or STRENGTH[role] > STRENGTH[held]:
+            ops.append({"op": "grant", "nodeKey": key, "role": role})
+        elif key in renew:
+            ops.append({"op": "grant", "nodeKey": key, "role": held})
+    return ops
 
 
 def projected_members(members, desired_roles):

@@ -2,7 +2,10 @@
 
 People asks LastDB to author grant entries. Grants only add: a person holds
 the strongest role among their grants still in force, and access ends only
-when a grant's end passes. There is no revoke. The signed chain is
+when a grant's end passes. There is no revoke. Every grant People writes
+has a grant end: now plus the grant length (default 24 hours). Renewal is a
+new grant for the same person with a later end; removing a member is not
+renewing. The signed chain is
 the only authority. People may carry signed heads for comparison and
 bootstrap the first relay URL from a publisher-signed relays entry. A grant
 that exists only in People is never treated as access.
@@ -17,6 +20,8 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
+import re
+import time
 import uuid
 
 from consent import OPEN_PREFIX, decode_consent, encode_consent, open_link_identity
@@ -26,6 +31,20 @@ from lastdb import LastDBError, PeopleError, no_cloud_account, raise_chain_refus
 TRANSPORT_ERRORS = (OSError, http.client.HTTPException)
 PENDING_SCHEMA = "people/SharingUpdate"
 ROLES = frozenset({"read", "submit", "write"})
+DEFAULT_GRANT_LENGTH = "24h"
+GRANT_UNITS = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000}
+GRANT_LENGTH_MAX_MS = 366 * 86_400_000
+
+
+def parse_grant_length(text):
+    """Grant length such as 24h, 7d, 10m or 90s, in milliseconds."""
+    match = re.fullmatch(r"([1-9][0-9]{0,6})([smhd])", text or "")
+    if not match:
+        raise PeopleError("give a grant length such as 24h, 7d, 10m or 90s")
+    length = int(match.group(1)) * GRANT_UNITS[match.group(2)]
+    if length > GRANT_LENGTH_MAX_MS:
+        raise PeopleError("a grant length is at most 366 days")
+    return length
 
 
 def can_manage_sharing(database):
@@ -35,6 +54,12 @@ def can_manage_sharing(database):
 def member_row(node_key, role):
     """Display shape derived from a folded chain role. Not a side-channel grant."""
     return {"nodeKey": node_key, "role": role, "state": "active"}
+
+
+def grant_ends(reply):
+    """Each member's grant end (`untilMs`) from the folded chain grants."""
+    return {row["nodeKey"]: row["untilMs"] for row in reply.get("members") or []
+            if isinstance(row.get("nodeKey"), str) and type(row.get("untilMs")) is int}
 
 
 def members_from_grants(reply):
@@ -50,9 +75,10 @@ def members_from_grants(reply):
 
 
 class Sharing:
-    def __init__(self, node, people):
+    def __init__(self, node, people, grant_length_ms):
         self.node = node
         self.people = people
+        self.grant_length_ms = grant_length_ms
 
     def create(self, name, *, request_id=None):
         """Create a whole-database share. `request_id` is a retry key: the same key
@@ -105,6 +131,7 @@ class Sharing:
         kept = {
             "databaseId": database_id,
             "members": members_from_grants(grants),
+            "grantEnds": grant_ends(grants),
             "heads": heads,
             "relays": self.relays(database_id).get("urls") or [],
         }
@@ -144,12 +171,13 @@ class Sharing:
             return {**row, "status": "unavailable"}
 
     def grant(self, database_id, grantee, role):
-        """Append a publisher-signed grant through LastDB. First grant has no cutoffs."""
+        """Append a publisher-signed grant through LastDB. It ends one grant length from now."""
         if role not in ("read", "submit", "write"):
             raise PeopleError("choose read, submit, or write")
+        until_ms = int(time.time() * 1000) + self.grant_length_ms
         ack = self.chain_call(lambda: self.node.databases(
-            "grant", database=database_id, grantee=grantee, role=role))
-        return checked_ack(ack, database_id, role)
+            "grant", database=database_id, grantee=grantee, role=role, until_ms=until_ms))
+        return checked_ack(ack, database_id, role, until_ms)
 
     def apply_ops(self, database_id, ops, policy):
         previous = self.node.get_record(PENDING_SCHEMA, database_id)
@@ -279,11 +307,12 @@ class Sharing:
         return database
 
 
-def checked_ack(ack, database_id, role):
+def checked_ack(ack, database_id, role, until_ms):
     if (ack.get("databaseId") != database_id or ack.get("role") != role
+            or ack.get("untilMs") != until_ms
             or not isinstance(ack.get("entryHash"), str) or not ack["entryHash"]
             or type(ack.get("writerSeq")) is not int):
         raise PeopleError("LastDB returned a mismatched grant acknowledgement")
     return {"databaseId": database_id, "entryHash": ack["entryHash"],
-            "writerSeq": ack["writerSeq"], "role": role}
+            "writerSeq": ack["writerSeq"], "role": role, "untilMs": until_ms}
 

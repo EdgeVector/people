@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import time
 import uuid
 
 from people_app import (SETUP, expect_setup_offline, install, observe_access,
@@ -16,6 +17,9 @@ from support import OperationError, require, retry, run_operation, summary
 SCOPE = {"name": "whole-database", "version": 1}
 SCHEMA = "social/Album"
 ALBUMS = ("Before sharing", "While shared")
+# The role-check grant is short so the run can watch it end. Removing a member is not renewing.
+SHORT_GRANT = "4m"
+GRANT_END_MARGIN_S = 5
 
 
 def album(node, database, index):
@@ -125,13 +129,25 @@ def grant_reader(publisher, database, person, reader_key):
     expect_roster(publisher, database, {"nodeKey": reader_key, "role": "read", "state": "active"})
 
 
-def weaker_reader(publisher, database, reader_key):
-    preview = people(publisher, "grant", "set", database, reader_key, "--write", "read")
+def weaker_reader(publisher, database, reader_key, grant_length):
+    preview = people(publisher, "grant", "set", database, reader_key, "--write", "read",
+                     grant_length=grant_length)
     require(preview.get("applied") is False and isinstance(preview.get("token"), str),
             "people_weaker_reader_preview")
     result = people(publisher, "grant", "set", database, reader_key, "--write", "read",
-                    "--apply", "--token", preview["token"])
+                    "--apply", "--token", preview["token"], grant_length=grant_length)
     require(result.get("applied") is True, "people_weaker_reader")
+
+
+def expect_grant_end(publisher, database, reader_key):
+    """Removing a member is not renewing: after the grant end the roster is empty."""
+    ends = roster(publisher, database).get("grantEnds") or {}
+    until_ms = ends.get(reader_key)
+    require(type(until_ms) is int, "people_grant_end_reported")
+    time.sleep(max(0.0, until_ms / 1000 + GRANT_END_MARGIN_S - time.time()))
+    expect_roster(publisher, database)
+    rows = {row["databaseId"]: row for row in people(publisher, "grant", "list")}
+    require(rows.get(database, {}).get("nodeKey") != reader_key, "people_grant_end_overview")
 
 
 def mint_consent(publisher, database, contact, node_key):
@@ -303,16 +319,19 @@ def check_role_and_overview(programs, root, publisher, other_database, name, con
     retry("people_role_grants", lambda: roster(publisher, database),
           lambda config: config.get("members") == [])
     people(publisher, "invite", database, reader_key, refusal=b"grant access with a circle")
-    people(publisher, "grant", "set", database, reader_key, "--write", "all", "--apply")
+    people(publisher, "grant", "set", database, reader_key, "--write", "all", "--apply",
+           grant_length=SHORT_GRANT)
     contributor = {"nodeKey": reader_key, "role": "submit", "state": "active"}
     expect_roster(publisher, database, contributor)
-    # Grants only add: a weaker reader grant writes no entry, and the submitter keeps submit.
-    weaker_reader(publisher, database, reader_key)
+    # Grants only add: asking for a weaker role renews the submitter at submit.
+    weaker_reader(publisher, database, reader_key, SHORT_GRANT)
     expect_roster(publisher, database, contributor)
     mint_consent(publisher, database, None, reader_key)
     check_overview(publisher, other_database, database, reader_key)
-    message = ("People refused to invite with no grant, kept a submitter's grant when asked for a "
-               "weaker one, and kept chain grants visible while another database was unavailable.")
+    expect_grant_end(publisher, database, reader_key)
+    message = ("People refused to invite with no grant, renewed a submitter at submit when asked "
+               "for a weaker role, kept chain grants visible while another database was unavailable, "
+               "and dropped the member once its short grant ended.")
     print(message, flush=True)
     summary(message)
 

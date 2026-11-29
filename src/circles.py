@@ -76,7 +76,8 @@ class Circles:
             if direct_key not in self.people.by_keys([direct_key]):
                 raise PeopleError("save this person's verified contact before sharing")
             apply_direct_intent(direct, direct_change, definitions)
-        conflicts = outside_changes(members, before, policy, definitions)
+        ends = current.get("grantEnds") or {}
+        conflicts = outside_changes(members, before, policy, definitions, ends)
         if conflicts:
             choices = review or {}
             if set(choices) != {row["nodeKey"] for row in conflicts}:
@@ -104,8 +105,7 @@ class Circles:
         if len(replacement) > 98:
             raise PeopleError("This database allows 98 roster entries.")
         next_policy = {"circles": circles, "direct": direct,
-                       "confirmed": {key: {"state": "active", "role": role}
-                                     for key, role in desired_roles.items()}}
+                       "confirmed": confirmed_intent(members, desired_roles, ends)}
         return {"previous": members, "members": replacement, "ops": ops, "policy": next_policy,
                 "entryHash": current.get("entryHash"), "writerSeq": current.get("writerSeq")}
 
@@ -197,12 +197,26 @@ def grant_value(member):
     return {"state": member["state"], "role": member["role"]}
 
 
-def outside_changes(members, before, policy, definitions):
+def confirmed_intent(members, desired_roles, ends):
+    """People's intent per person. When People asks for a weaker role while a stronger grant
+    is in force, that grant is recorded as `fading` with its end: it is not an outside change."""
+    held = {row["nodeKey"]: row["role"] for row in members}
+    confirmed = {}
+    for key, role in desired_roles.items():
+        entry = {"state": "active", "role": role}
+        stronger = held.get(key)
+        if stronger and STRENGTH[stronger] > STRENGTH[role] and type(ends.get(key)) is int:
+            entry["fading"] = {"role": stronger, "untilMs": ends[key]}
+        confirmed[key] = entry
+    return confirmed
+
+
+def outside_changes(members, before, policy, definitions, ends):
     """Chain grants that differ from People's last confirmed intent.
 
     A grant that exists only in People is ignored here: the chain is authority.
-    A role stronger than the confirmed one is not a change: People asked for a
-    weaker role, and the stronger grant stays in force until its end.
+    A stronger grant that People recorded as fading (it asked for a weaker role
+    while that grant was in force) is not a change until its recorded end.
     """
     confirmed = policy.get("confirmed", {})
     changes = []
@@ -215,10 +229,12 @@ def outside_changes(members, before, policy, definitions):
             scope = combine_scope(before[key], policy["direct"].get(key), definitions)
             previous = {"state": "active", "role": role_for_scope(scope)}
         else:
+            fading = previous.get("fading") or {}
             previous = grant_value(previous)
+            if (row["role"] == fading.get("role") and type(ends.get(key)) is int
+                    and ends[key] <= fading.get("untilMs", 0)):
+                continue
         current = grant_value(row)
-        if previous["state"] == current["state"] and STRENGTH[current["role"]] > STRENGTH[previous["role"]]:
-            continue
         if previous != current:
             changes.append({"nodeKey": key, "confirmed": previous, "current": current})
     return changes

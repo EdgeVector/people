@@ -147,14 +147,15 @@ def differences(names, keys, found):
     for index, key in enumerate(keys):
         rows = [node_rows[index] for node_rows in found]
         if any(row is None for row in rows):
-            notes.append("%s.absent=%s" % (key, ",".join(name for name, row in zip(names, rows) if row is None)))
+            notes.append("%s absent on %s" % (key, ",".join(name for name, row in zip(names, rows) if row is None)))
             continue
         values = [{"text": row["fields"].get("text"), "created_by": row.get("created_by"),
                    "updated_by": row.get("updated_by"), "revision": row.get("revision")} for row in rows]
         for field in ("text", "created_by", "updated_by", "revision"):
             seen = [str(value[field])[:8] for value in values]
             if len(set(seen)) != 1:
-                notes.append("%s.%s=%s" % (key, field, "/".join(seen)))
+                # Spaces keep the failure redaction from reading the list as one long token.
+                notes.append("%s %s: %s;" % (key, field, " | ".join(seen)))
     return notes
 
 

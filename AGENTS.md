@@ -46,7 +46,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   dispatch. A red schedule or push run opens one `scheduled-failure` issue.
   It never runs on a pull request. The recipes
   are in `ci/`. `people-direct` starts four fresh LastDB nodes. The other
-  modes start two. They come from a published LastDB nightly. The publisher
+  modes start two. They are built from the source commit of the newest
+  published LastDB nightly (nightlies ship no Linux archive). The publisher
   connects to the DEV cloud. The recipe drives this commit's `people`
   command through the launcher on the app socket. A step that sets up the
   node keeps the owner socket. A change that alters command output or behaviour must update

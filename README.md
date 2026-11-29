@@ -333,7 +333,7 @@ A pull request gets syntax, manifest and command-grammar checks
   on `main` has already started for that tag, the poll skips the sharing jobs
   and finishes green. "Already attempted" means started, not green. The
   sharing job checks out this commit, then saves an Actions cache entry
-  `nightly-attempted-<tag>` before it downloads the nightly. A later poll
+  `nightly-attempted-<tag>` before it installs the LastDB build. A later poll
   treats an exact cache hit as attempted. A red
   nightly is not repeated every hour. A poll cancelled while it is still
   pending never starts sharing, so it does not save the entry and the next
@@ -353,6 +353,12 @@ A pull request gets syntax, manifest and command-grammar checks
 
 Push runs and the daily run also use the newest published nightly and the
 default DEV relay origin.
+
+When a run names no build, the workflow compiles `lastdb`/`lastdbd` from the
+newest nightly's source commit (the same build job `lastdb_source_sha` uses).
+LastDB nightlies ship only the Apple silicon archive and the sharing jobs run
+on Linux. A run that sets `lastdb_release` still downloads that tag's Linux
+archive, so it works only for a tag that has one.
 
 Database and stream/device ids are 64-character lowercase hex (Hex32), not
 UUID. Sharing-request and circle ids remain UUIDs.

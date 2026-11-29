@@ -38,14 +38,17 @@ name: DEV sharing
 # LastDB build under test (the new-nightly job selects it):
 # - lastdb_source_sha → build lastdb/lastdbd from that exact public commit.
 #   The LastDB gate sets it for each pull request head.
-# - lastdb_release → that nightly tag.
+# - lastdb_release → that nightly tag's published Linux archive.
 # - Neither input (a push, the schedules, and a dispatch that names no build,
 #   such as the ExeMem deploy gate) → the newest published nightly of
-#   EdgeVector/lastdb. There is no fallback pin: with no nightly the run fails.
+#   EdgeVector/lastdb, built from that nightly's source commit. Nightlies
+#   ship only the Apple silicon archive since EdgeVector/lastdb#1985, and the
+#   sharing jobs run on Linux, so the archive cannot be the build under test.
+#   There is no fallback pin: with no nightly the run fails.
 # lastdb_release and lastdb_source_sha are mutually exclusive.
 #
 # A sharing job records that it started by saving the Actions cache key
-# nightly-attempted-<tag> (nightly path only).
+# nightly-attempted-<tag> (whenever a nightly tag selected the build).
 # That key is immutable, and nothing in this workflow executes the cached
 # file. Only the first attempt of the minute-41 poll skips a tag that already
 # has the key. The 09:23 run, a push, a manual dispatch, and a human re-run
@@ -178,14 +181,17 @@ jobs:
             echo "lastdb_release and lastdb_source_sha are mutually exclusive" >&2
             exit 2
           fi
+          nightly_source=false
           if [ -z "$release" ] && [ -z "$sha" ]; then
-            # Newest published nightly that carries the Linux build.
+            # Newest published nightly, whatever archives it carries. The
+            # build under test is compiled from its source commit.
             release="$(gh api 'repos/EdgeVector/lastdb/releases?per_page=30' \
-              --jq '[.[] | select(.draft == false and (.tag_name | startswith("nightly-")) and any(.assets[]; .name == "lastdb-x86_64-unknown-linux-gnu.tar.gz"))] | sort_by(.published_at) | last | .tag_name // empty')"
+              --jq '[.[] | select(.draft == false and (.tag_name | test("^nightly-[0-9]{8}-[0-9a-f]{9}$")))] | sort_by(.published_at) | last | .tag_name // empty')"
             if [ -z "$release" ]; then
-              echo "No published LastDB nightly with a Linux x86_64 build was found in EdgeVector/lastdb" >&2
+              echo "No published LastDB nightly was found in EdgeVector/lastdb" >&2
               exit 1
             fi
+            nightly_source=true
           fi
           if [ -n "$sha" ]; then
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
@@ -204,9 +210,18 @@ jobs:
           fi
           tag="$release"
           [[ "$tag" =~ ^nightly-[0-9]{8}-[0-9a-f]{9}$ ]]
-          printf 'build_mode=nightly\n' >> "$GITHUB_OUTPUT"
+          source_sha=""
+          build_mode=nightly
+          if [ "$nightly_source" = true ]; then
+            # The tag names its commit: the suffix is the first 9 hex digits.
+            source_sha="$(gh api "repos/EdgeVector/lastdb/commits/$tag" --jq .sha)"
+            [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+            test "${tag##*-}" = "${source_sha:0:9}"
+            build_mode=source
+          fi
+          printf 'build_mode=%s\n' "$build_mode" >> "$GITHUB_OUTPUT"
           printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
-          printf 'source_sha=\n' >> "$GITHUB_OUTPUT"
+          printf 'source_sha=%s\n' "$source_sha" >> "$GITHUB_OUTPUT"
           # github.event.schedule tells the two crons apart. Any other event,
           # the daily cron, and a re-run (attempt > 1) always share.
           if [ "$EVENT_NAME" = "schedule" ] && [ "$EVENT_SCHEDULE" = "41 * * * *" ] && [ "$GITHUB_RUN_ATTEMPT" = "1" ]; then
@@ -218,6 +233,11 @@ jobs:
             echo "### Nightly"
             echo
             printf -- '- Tag: `%s`\n' "$tag"
+            if [ -n "$source_sha" ]; then
+              printf -- '- Build: cargo from the nightly source commit `%s`\n' "$source_sha"
+            else
+              echo "- Build: the published Linux archive of that tag"
+            fi
             printf -- '- Event: `%s`\n' "$EVENT_NAME"
             printf -- '- Schedule: `%s`\n' "${EVENT_SCHEDULE:-none}"
             printf -- '- Run attempt: `%s`\n' "$GITHUB_RUN_ATTEMPT"
@@ -369,7 +389,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Write the attempt marker
-        if: env.BUILD_MODE == 'nightly'
+        if: needs.new-nightly.outputs.tag != ''
         env:
           TAG: ${{ needs.new-nightly.outputs.tag }}
         run: |
@@ -379,7 +399,7 @@ jobs:
           printf '%s\n' "$TAG" > "$RUNNER_TEMP/nightly-attempt/tag.txt"
       - name: See whether this nightly was already marked
         id: prior
-        if: env.BUILD_MODE == 'nightly'
+        if: needs.new-nightly.outputs.tag != ''
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/nightly-attempt
@@ -390,7 +410,7 @@ jobs:
       # never stored cannot be skipped. A same-job re-read is not used: it
       # can miss a key that a later poll would see.
       - name: Save the attempt marker
-        if: env.BUILD_MODE == 'nightly' && steps.prior.outputs.cache-hit != 'true'
+        if: needs.new-nightly.outputs.tag != '' && steps.prior.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/nightly-attempt

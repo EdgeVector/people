@@ -3,7 +3,6 @@
 import fcntl
 import json
 import os
-import time
 import uuid
 
 from people_app import (SETUP, expect_setup_offline, install, observe_access,
@@ -16,7 +15,7 @@ from support import OperationError, require, retry, run_operation, summary
 
 SCOPE = {"name": "whole-database", "version": 1}
 SCHEMA = "social/Album"
-ALBUMS = ("Before sharing", "While shared", "While revoked")
+ALBUMS = ("Before sharing", "While shared")
 
 
 def album(node, database, index):
@@ -126,6 +125,15 @@ def grant_reader(publisher, database, person, reader_key):
     expect_roster(publisher, database, {"nodeKey": reader_key, "role": "read", "state": "active"})
 
 
+def weaker_reader(publisher, database, reader_key):
+    preview = people(publisher, "grant", "set", database, reader_key, "--write", "read")
+    require(preview.get("applied") is False and isinstance(preview.get("token"), str),
+            "people_weaker_reader_preview")
+    result = people(publisher, "grant", "set", database, reader_key, "--write", "read",
+                    "--apply", "--token", preview["token"])
+    require(result.get("applied") is True, "people_weaker_reader")
+
+
 def mint_consent(publisher, database, contact, node_key):
     arguments = ["invite", database, node_key]
     if contact is not None:
@@ -136,26 +144,6 @@ def mint_consent(publisher, database, contact, node_key):
             and receipt["consent"].startswith("people-consent-v1."),
             "people_consent_handoff")
     return receipt
-
-
-def revoke(publisher, database, reader_key):
-    result = people(publisher, "grant", "revoke", database, reader_key, "--apply")
-    require(result.get("applied") is True and result.get("databaseId") == database
-            and result.get("nodeKey") == reader_key and result.get("state") == "revoked"
-            and isinstance(result.get("entryHash"), str), "people_revoke_ack")
-    expect_roster(publisher, database, {"nodeKey": reader_key, "role": "revoked", "state": "revoked"})
-    return result
-
-
-def restore_reader(publisher, database, person, reader_key):
-    del person
-    preview = people(publisher, "grant", "restore", database, reader_key, "--write", "read")
-    require(preview.get("applied") is False and isinstance(preview.get("token"), str),
-            "people_restore_reader_preview")
-    result = people(publisher, "grant", "restore", database, reader_key, "--write", "read",
-                    "--apply", "--token", preview["token"])
-    require(result.get("applied") is True, "people_restore_reader")
-    expect_roster(publisher, database, {"nodeKey": reader_key, "role": "read", "state": "active"})
 
 
 def transfer(programs, root, publisher, recipient):
@@ -250,78 +238,54 @@ def verify_shared_albums_setup(node, name):
     summary(message)
 
 
-def revoked_album(definition):
+def reader_album(definition):
     return {"type": "mutation", "schema": SCHEMA, "definition_id": definition,
-            "key_value": {"hash": "revoked-proposal", "range": None}, "alternates": {},
+            "key_value": {"hash": "reader-proposal", "range": None}, "alternates": {},
             "mutation_type": "create", "expected": {"type": "absent"},
-            "record": {"title": "Revoked proposal", "description": "Generated DEV record",
+            "record": {"title": "Reader proposal", "description": "Generated DEV record",
                        "cover_photo_id": "none", "created_at": "2026-11-13T00:00:00Z"}}
 
 
 def share_albums(publisher, recipient, root, name, database, reader_key, publisher_key, definition):
-    try:
-        grant_reader(publisher, database, "Ana", reader_key)
-        receipt = sdk(publisher, "invite", database=name, recipient={"name": "Ana", "nodeKey": reader_key})
-        require(receipt["databaseId"] == database and receipt["publisher"] == publisher_key
-                and isinstance(receipt.get("entryHash"), str)
-                and isinstance(receipt.get("consent"), str), "people_publisher_identity")
-        # Hand the consent code string from publisher to recipient (no ExeMem invite).
-        received = sdk(recipient, "accept", publisher=publisher_key, name="family",
-                       receipt={"consent": receipt["consent"], "databaseId": receipt["databaseId"]})
-        require(received.get("id") == database and received.get("sharingMode") == "whole_database"
-                and received.get("spec") == SCOPE, "people_received_metadata")
-        wait_for_album(recipient, database, 0)
-        recipient.stop()
-        recipient.start()
-        listed = next(row for row in recipient.call("/api/databases")["databases"]
-                      if row["id"] == database)
-        require(listed.get("sharingMode") == "whole_database" and listed.get("spec") == SCOPE,
-                "people_spec_after_restart")
-        observe_access(recipient, database, "active")
-        selections = open_content_apps(recipient, database)
-        require(read_album(recipient, selections, database, "album-0", ALBUMS[0]), "people_apps_initial_album")
-        grants = people(publisher, "grant", "list", database)
-        require(len(grants) == 1 and grants[0]["user"] == "Ana", "people_remembers_contact")
-        mint_consent(publisher, database, None, reader_key)
-        write_album(publisher, database, 1)
-        wait_for_album(recipient, database, 1)
-        require(read_album(recipient, selections, database, "album-1", ALBUMS[1]), "people_apps_second_album")
-        # Shared file sync (LastDB API v48+): Photo full file + inline thumbnail.
-        prove_shared_photo(publisher, recipient, database, root)
-        revoked_hash = sdk(publisher, "revoke", database=name, nodeKey=reader_key)
-        require(isinstance(revoked_hash, str) and len(revoked_hash) == 64, "people_sdk_revoke")
-        expect_roster(publisher, database, {"nodeKey": reader_key, "role": "revoked", "state": "revoked"})
-        write_album(publisher, database, 2)
-        # A received database is read only for every member, and a revoked member cannot propose.
-        require(write_member(recipient, database, {
-            "schema": SCHEMA, "key_value": {"hash": "revoked-append"}, "mutation_type": "create",
-            "record": {"title": "Revoked append"}}) == "refused", "people_revoked_append")
-        refuse_proposal(recipient, database, revoked_album(definition), "people_revoked_proposal")
-        require(album_key(recipient, database, "revoked-append") == []
-                and album_key(recipient, database, "revoked-proposal") == [], "people_revoked_kept")
-        for _ in range(12):
-            require(album(recipient, database, 2) == [], "people_revoked_read_new_album")
-            time.sleep(1)
-        observe_access(recipient, database, "revoked")
-        require(read_album(recipient, selections, database, "album-2")
-                and read_album(recipient, selections, database, "album-0", ALBUMS[0]), "people_apps_revoked")
-        wait_for_album(recipient, database, 0)
-        restore_reader(publisher, database, "Ana", reader_key)
-        mint_consent(publisher, database, None, reader_key)
-        wait_for_album(recipient, database, 2)
-        observe_access(recipient, database, "active")
-        require(read_album(recipient, selections, database, "album-2", ALBUMS[2]), "people_apps_caught_up")
-    finally:
-        applied = roster(publisher, database)
-        if any(member["state"] == "active" for member in applied["members"]):
-            revoke(publisher, database, reader_key)
-            print("Final signed revoke acknowledged.", flush=True)
-            summary("Final signed revoke acknowledged.")
+    grant_reader(publisher, database, "Ana", reader_key)
+    receipt = sdk(publisher, "invite", database=name, recipient={"name": "Ana", "nodeKey": reader_key})
+    require(receipt["databaseId"] == database and receipt["publisher"] == publisher_key
+            and isinstance(receipt.get("entryHash"), str)
+            and isinstance(receipt.get("consent"), str), "people_publisher_identity")
+    # Hand the consent code string from publisher to recipient (no ExeMem invite).
+    received = sdk(recipient, "accept", publisher=publisher_key, name="family",
+                   receipt={"consent": receipt["consent"], "databaseId": receipt["databaseId"]})
+    require(received.get("id") == database and received.get("sharingMode") == "whole_database"
+            and received.get("spec") == SCOPE, "people_received_metadata")
+    wait_for_album(recipient, database, 0)
+    recipient.stop()
+    recipient.start()
+    listed = next(row for row in recipient.call("/api/databases")["databases"]
+                  if row["id"] == database)
+    require(listed.get("sharingMode") == "whole_database" and listed.get("spec") == SCOPE,
+            "people_spec_after_restart")
+    observe_access(recipient, database, "active")
+    selections = open_content_apps(recipient, database)
+    require(read_album(recipient, selections, database, "album-0", ALBUMS[0]), "people_apps_initial_album")
+    grants = people(publisher, "grant", "list", database)
+    require(len(grants) == 1 and grants[0]["user"] == "Ana", "people_remembers_contact")
+    mint_consent(publisher, database, None, reader_key)
+    write_album(publisher, database, 1)
+    wait_for_album(recipient, database, 1)
+    require(read_album(recipient, selections, database, "album-1", ALBUMS[1]), "people_apps_second_album")
+    # Shared file sync (LastDB API v48+): Photo full file + inline thumbnail.
+    prove_shared_photo(publisher, recipient, database, root)
+    # A received database is read only for every member, and a reader cannot propose.
+    require(write_member(recipient, database, {
+        "schema": SCHEMA, "key_value": {"hash": "reader-append"}, "mutation_type": "create",
+        "record": {"title": "Reader append"}}) == "refused", "people_reader_append")
+    refuse_proposal(recipient, database, reader_album(definition), "people_reader_proposal")
+    require(album_key(recipient, database, "reader-append") == []
+            and album_key(recipient, database, "reader-proposal") == [], "people_reader_kept")
     message = ("People created a whole-database share and minted a consent code after a signed "
                "reader grant. The recipient accepted the code, replayed the chain, kept the binding "
                "across restart, read later albums, received a social/Photo with a full file and "
-               "inline thumbnail byte-identical, had a direct write and a proposal refused after revoke, and "
-               "caught up after restore.")
+               "inline thumbnail byte-identical, and had a direct write and a reader proposal refused.")
     print(message, flush=True)
     summary(message)
     report_content_flow()
@@ -339,22 +303,16 @@ def check_role_and_overview(programs, root, publisher, other_database, name, con
     retry("people_role_grants", lambda: roster(publisher, database),
           lambda config: config.get("members") == [])
     people(publisher, "invite", database, reader_key, refusal=b"grant access with a circle")
-    try:
-        people(publisher, "grant", "set", database, reader_key, "--write", "all", "--apply")
-        contributor = {"nodeKey": reader_key, "role": "submit", "state": "active"}
-        expect_roster(publisher, database, contributor)
-        people(publisher, "grant", "revoke", database, reader_key, "--apply")
-        expect_roster(publisher, database, {"nodeKey": reader_key, "role": "revoked", "state": "revoked"})
-        restore_reader(publisher, database, "Ana", reader_key)
-        mint_consent(publisher, database, None, reader_key)
-        check_overview(publisher, other_database, database, reader_key)
-    finally:
-        applied = roster(publisher, database)
-        if any(member["state"] == "active" for member in applied.get("members", [])):
-            people(publisher, "grant", "revoke", database, reader_key, "--apply")
-    expect_roster(publisher, database, {"nodeKey": reader_key, "role": "revoked", "state": "revoked"})
-    message = ("People refused to invite with no grant, restored a revoked submitter as a "
-               "reader, and kept chain grants visible while another database was unavailable.")
+    people(publisher, "grant", "set", database, reader_key, "--write", "all", "--apply")
+    contributor = {"nodeKey": reader_key, "role": "submit", "state": "active"}
+    expect_roster(publisher, database, contributor)
+    # Grants only add: a weaker reader grant writes no entry, and the submitter keeps submit.
+    weaker_reader(publisher, database, reader_key)
+    expect_roster(publisher, database, contributor)
+    mint_consent(publisher, database, None, reader_key)
+    check_overview(publisher, other_database, database, reader_key)
+    message = ("People refused to invite with no grant, kept a submitter's grant when asked for a "
+               "weaker one, and kept chain grants visible while another database was unavailable.")
     print(message, flush=True)
     summary(message)
 
@@ -371,7 +329,7 @@ def check_overview(publisher, busy_database, confirmed_database, reader_key):
                     for row in confirmed.get("members", [])), "people_partial_rosters")
         rows = {row["databaseId"]: row for row in people(publisher, "grant", "list")}
         require(rows[confirmed_database].get("nodeKey") == reader_key
-                and rows[confirmed_database].get("role") == "read", "people_partial_overview")
+                and rows[confirmed_database].get("role") == "submit", "people_partial_overview")
         del busy_database
 
 

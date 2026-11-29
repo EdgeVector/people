@@ -22,7 +22,7 @@ lists the extension `databases`. The JSON body carries `action`:
 | --- | --- |
 | `list`, `create`, `accept` | List databases, create one, accept a People consent code |
 | `schemas`, `declare_schema` | Read a database's schemas, place a setup schema |
-| `grant`, `revoke`, `grants` | Append or fold publisher-signed chain grants (authority) |
+| `grant`, `grants` | Append or fold publisher-signed chain grants (authority) |
 | `heads`, `relays`, `bootstrap_relay` | Signed heads for comparison; relay URL bootstrap |
 | `share_link` | Mint local open-link material that People wraps as a consent code (no ExeMem) |
 | `submit`, `submission_status` | A content app submits one proposal and reads its state. People's own commands do not call these |
@@ -61,8 +61,8 @@ error prints one `people:` line on standard error and exits non-zero.
 | `db list`, `db show DB` | Databases. One database with its roster, circles, and pending change |
 | `db accept [FILE] --publisher KEY [--name NAME]` | Accept a People consent code (file or stdin) |
 | `db retry [DB]` | Resume unfinished sharing updates |
-| `grant list [DB]`, `grant revoke DB PERSON` | Active grants. Revoke one person |
-| `grant set DB PERSON --write SCOPE`, `grant restore DB PERSON` | Give one person their own grant on a whole-database share. Restore a revoked person |
+| `grant list [DB]` | Active grants |
+| `grant set DB PERSON --write SCOPE` | Give one person their own grant on a whole-database share |
 | `invite DB PERSON [--out FILE]` | Mint a hand-off consent code after a chain grant |
 | `invite DB --open [--out FILE]` | Mint a Deliver consent code after `grant#any` |
 | `request submit`, `request status ID` | For apps: propose a sharing change, read its outcome |
@@ -75,7 +75,7 @@ ID. `CIRCLE` is a circle name or ID.
 
 ## Preview, then apply
 
-`circle set`, `circle remove`, `grant set`, `grant restore`, and `grant revoke`
+`circle set`, `circle remove`, and `grant set`
 change who can reach a database. Without `--apply` they print what would change and change nothing.
 
 ```sh
@@ -123,8 +123,10 @@ A circle is one list of people with links to any number of databases. Each
 link carries a write scope: `read`, `all`, or a comma-separated list of
 canonical schema names such as `social/Comment`. Every member can read each
 whole database. Write access combines across overlapping circles. `all` also
-covers future schemas. An explicit revoke on a database stays in effect
-across later circle edits.
+covers future schemas. Grants only add: removing a person from a circle,
+unlinking a database, or choosing a weaker scope writes no entry, and the
+person keeps the stronger grant. There is no revoke. Access ends only when a
+grant's end passes.
 
 ```sh
 people circle set Family --members Ana,Bea --link family=social/Comment --link trips=read --apply
@@ -132,13 +134,10 @@ people invite family Ana --out ana-consent.txt
 ```
 
 For one person outside any circle, use a direct grant. It combines with the
-person's circle grants. A revoked person comes back only through an explicit
-`grant restore`.
+person's circle grants.
 
 ```sh
 people grant set family Cal --write social/Comment --apply
-people grant revoke family Cal --apply
-people grant restore family Cal --write read --apply
 ```
 
 `invite` mints a People consent code after a signed chain grant. The JSON has
@@ -207,7 +206,7 @@ when retrying the same declaration. The proposal is saved with
 `awaitingApproval`. `people request status UUID` reports its outcome.
 
 An app can request a circle binding, remove a binding, set a direct person
-grant, revoke, or explicitly restore a person. It gives a list of installed
+grant. It gives a list of installed
 canonical schema names or one of the `viewer`, `commenter`, or
 `album-organizer` presets.
 
@@ -262,7 +261,7 @@ first proposal the publisher processes is `published` and the other is
 its role: HTTP 403, `a received database is read only`.
 [How sharing works](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/cloud-api.md)
 
-People turns Share, Deliver and Org into publisher-signed grant and revoke
+People turns Share, Deliver and Org into publisher-signed grant
 chain entries through LastDB. People may carry signed heads for comparison
 only and bootstraps the first relay URL from a publisher-signed `relays`
 entry. A grant that exists only in People is never authoritative.
@@ -290,7 +289,7 @@ lists a received database for any `submit` or `write` member.
 ## What members can change
 
 There is no database-wide write map. Access is the per-member role on the
-publisher-signed grant chain: `read`, `submit`, `write`, or `revoked`. People
+publisher-signed grant chain: `read`, `submit`, or `write`. People
 reads that role from the grant (and from `selfAccess` once LastDB folds
 `GrantState`). Deliver uses `grant#any`/`read`. Org uses `write`. Share uses
 `submit` for proposals. A member with role `read` cannot submit. A circle
@@ -400,12 +399,12 @@ the app socket, with `people` registered:
 
 | Mode | What it proves |
 | --- | --- |
-| `people-share` | Save a contact, set up `shared-albums`, grant, invite, accept, read, revoke and restore on a whole-database share, with two scoped content clients; after accept, a `social/Photo` with a full `file` and an `inline_file` thumbnail reaches the recipient byte-identical (needs LastDB shared file sync / API v48+) |
-| `people-circles` | Circles grant submit from the chain role, Comment proposals, app sharing requests, grants changed outside People, direct grant, revoke and restore |
+| `people-share` | Save a contact, set up `shared-albums`, grant, invite, accept and read on a whole-database share, with two scoped content clients; after accept, a `social/Photo` with a full `file` and an `inline_file` thumbnail reaches the recipient byte-identical (needs LastDB shared file sync / API v48+) |
+| `people-circles` | Circles grant submit from the chain role, Comment proposals, app sharing requests, grants changed outside People, direct grant, and circle edits that keep the stronger grant |
 | `people-prepare` | The manifest and schemas produce a valid unsigned registry declaration for this commit on a fresh node |
-| `people-link` | Deliver via `grant#any` plus a People consent-code hand-off; LastDB refuses revoke of `any` |
+| `people-link` | Deliver via `grant#any` plus a People consent-code hand-off |
 | `people-direct` | Share `submit` members propose, the publisher accepts them with the member as author, two members that propose the same key end with one `published` and one `not_accepted`, a reader is refused on the submissions route, `/v1/write` to a received database is refused with 403, and a member can change only its own record |
-| `people-org` | Org: a `write` member's `changeRecord` answers `pending` and leaves its copy unchanged; the publisher's node accepts its new record and its change to the publisher's own record, and both reach the publisher and a reader with the member as author; its `/v1/write` is refused with 403; a reader is refused; People shows the member what the publisher accepts; after the member is reduced to `submit`, its change to the publisher's record is `not_accepted` and its new record is `published` |
+| `people-org` | Org: a `write` member's `changeRecord` answers `pending` and leaves its copy unchanged; the publisher's node accepts its new record and its change to the publisher's own record, and both reach the publisher and a reader with the member as author; its `/v1/write` is refused with 403; a reader is refused; People shows the member what the publisher accepts; a weaker grant for the writer writes no entry, and it stays a writer |
 
 Where a recipe is the node owner, it keeps the owner socket. That is schema
 placement, roster reads and writes, share settings, a snapshot, an open

@@ -344,13 +344,11 @@ def read_album(node, selections, database, key, title=None):
 
 
 def observe_access(node, database, state, tip=None, *, role="read"):
-    """Wait until selfAccess matches #1805: `{role}` present, or omitted when revoked."""
+    """Wait until selfAccess is `{role}`. Grants only add; there is no revoked state."""
     del tip
 
     def matches(result):
         access = (result.get("database") or {}).get("selfAccess")
-        if state == "revoked":
-            return access is None or access.get("role") in (None, "revoked")
         return isinstance(access, dict) and access.get("role") == role
 
     retry(f"people_recipient_access_{state}", lambda: people(node, "db", "show", database), matches)
@@ -358,7 +356,6 @@ def observe_access(node, database, state, tip=None, *, role="read"):
 
 def report_content_flow():
     message = ("Two content clients selected the same database, opened the same albums, and were refused "
-               "on personal data, the roster, and reader writes. Both retained cached albums after revoke "
-               "and caught up after regrant.")
+               "on personal data, the roster, and reader writes.")
     print(message, flush=True)
     summary(message)

@@ -15,21 +15,6 @@ def expect_member(node, database, node_key, role="read"):
     return until("chain_member_role", lambda: chain_grants(node, database), done)
 
 
-def expect_no_active(node, database, node_key):
-    """Wait until the folded chain has no active role for this member."""
-
-    def done(row):
-        members = row.get("members") or []
-        for item in members:
-            if not isinstance(item, dict) or item.get("nodeKey") != node_key:
-                continue
-            if item.get("role") not in (None, "revoked"):
-                return False
-        return True
-
-    return until("chain_member_revoked", lambda: chain_grants(node, database), done)
-
-
 def self_access(node, database):
     """`db show` selfAccess for a received database on this node."""
     reply = owner_databases(node, "list")

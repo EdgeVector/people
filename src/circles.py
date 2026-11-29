@@ -2,6 +2,8 @@
 
 People computes desired roles from circles. LastDB authors the chain entries.
 Chain grants are authoritative; People-local CirclePolicy is intent only.
+Grants only add. Removing a person from a circle, or choosing a weaker role,
+writes no entry: the person keeps the stronger grant until its end passes.
 """
 
 from __future__ import annotations
@@ -13,6 +15,9 @@ import re
 
 from lastdb import PeopleError
 from sharing import member_row
+
+
+STRENGTH = {"read": 0, "submit": 1, "write": 2}
 
 
 SCHEMA = "people/CirclePolicy"
@@ -47,7 +52,7 @@ class Circles:
     def describe(self, database):
         return self.load(database)["circles"]
 
-    def plan(self, database, definitions, circles, restore=(), *, review=None, direct_change=None):
+    def plan(self, database, definitions, circles, *, review=None, direct_change=None):
         if self.sharing.pending_edit(database):
             raise SavedSharingUpdate("A sharing request is waiting for confirmation.")
         policy = self.load(database)
@@ -59,17 +64,13 @@ class Circles:
         keys = set(desired)
         if self.people.by_keys(sorted(keys)).keys() != keys:
             raise PeopleError("save verified contacts before sharing with them")
-        if any(key not in keys for key in restore):
-            raise PeopleError("choose circle members to restore")
         members = [row for row in current["members"] if row["nodeKey"] != "any"]
         direct = dict(policy["direct"])
-        member_by_key = {row["nodeKey"]: row for row in members}
         if direct_change:
             direct_key = direct_change["nodeKey"]
             if direct_key not in self.people.by_keys([direct_key]):
                 raise PeopleError("save this person's verified contact before sharing")
-            target = member_by_key.get(direct_key)
-            restore = apply_direct_intent(direct, direct_change, target, definitions, restore)
+            apply_direct_intent(direct, direct_change, definitions)
         conflicts = outside_changes(members, before, policy, definitions)
         if conflicts:
             choices = review or {}
@@ -87,16 +88,12 @@ class Circles:
                 direct[key] = scope_for_role(member["role"])
         for key in direct:
             desired.setdefault(key, [])
-        desired_roles = desired_member_roles(desired, direct, definitions, restore, members)
-        if direct_change and direct_change["operation"] == "revokePerson":
-            desired_roles.pop(direct_key, None)
-        # Only People-managed people are revoked by circle or direct edits.
-        # Chain grants made outside People stay until an explicit revoke asks.
-        managed = set(before)
-        ops = grant_ops(members, desired_roles, managed)
-        replacement = projected_members(members, desired_roles, managed)
+        desired_roles = {key: role_from_scopes(scope, direct.get(key), definitions)
+                         for key, scope in desired.items()}
+        ops = grant_ops(members, desired_roles)
+        replacement = projected_members(members, desired_roles)
         if len(replacement) > 98:
-            raise PeopleError("This database allows 98 roster entries, including revoked people.")
+            raise PeopleError("This database allows 98 roster entries.")
         next_policy = {"circles": circles, "direct": direct,
                        "confirmed": {row["nodeKey"]: grant_value(row)
                                      for row in replacement if row["nodeKey"] in desired_roles}}
@@ -175,29 +172,13 @@ def role_for_scope(scope):
     return "submit" if scope else "read"
 
 
-def apply_direct_intent(direct, change, target, definitions, restore):
-    key, operation = change["nodeKey"], change["operation"]
-    if operation == "revokePerson":
-        if target is None:
-            raise PeopleError("this person has no grant on the database")
-        direct.pop(key, None)
-        return restore
-    scope = change["writeSchemas"]
-    if scope == "write":
-        stored = "write"
-    else:
+def apply_direct_intent(direct, change, definitions):
+    key, scope = change["nodeKey"], change["writeSchemas"]
+    if scope != "write":
         scope = normalize([{"name": "Direct grant", "members": [key], "writeSchemas": scope}],
                           definitions)[0]["writeSchemas"]
-        stored = scope if scope == FULL else named_scope(scope, [])
-    if operation == "restorePerson":
-        if target and target["state"] == "revoked":
-            restore = [*restore, key]
-        elif not target or direct.get(key) != stored:
-            raise PeopleError("choose a person whose access is revoked")
-    elif target and target["state"] == "revoked":
-        raise PeopleError("explicitly restore this person's access")
-    direct[key] = stored
-    return restore
+        scope = scope if scope == FULL else named_scope(scope, [])
+    direct[key] = scope
 
 
 def grant_value(member):
@@ -213,7 +194,7 @@ def outside_changes(members, before, policy, definitions):
     changes = []
     for row in members:
         key = row["nodeKey"]
-        if key not in before or row["state"] == "revoked":
+        if key not in before:
             continue
         previous = confirmed.get(key)
         if previous is None:
@@ -227,47 +208,27 @@ def outside_changes(members, before, policy, definitions):
     return changes
 
 
-def desired_member_roles(desired, direct, definitions, restore, members):
-    """Map each person People intends to share with to a chain role."""
-    roles = {}
-    revoked = {row["nodeKey"] for row in members if row["state"] == "revoked"}
-    for key, scope in desired.items():
-        if key in revoked and key not in restore:
-            continue
-        roles[key] = role_from_scopes(scope, direct.get(key), definitions)
-    return roles
-
-
 def role_from_scopes(circle, direct, definitions):
     if direct == "write":
         return "write"
     return role_for_scope(combine_scope(circle, direct, definitions))
 
 
-def grant_ops(members, desired_roles, managed):
-    current = {row["nodeKey"]: row for row in members}
-    ops = []
-    for key, role in sorted(desired_roles.items()):
-        previous = current.get(key)
-        if previous and previous["state"] == "active" and previous["role"] == role:
-            continue
-        ops.append({"op": "grant", "nodeKey": key, "role": role})
-    for key, row in sorted(current.items()):
-        if key in desired_roles or row["state"] == "revoked" or key not in managed:
-            continue
-        ops.append({"op": "revoke", "nodeKey": key})
-    return ops
+def grant_ops(members, desired_roles):
+    """A grant for each person whose desired role is stronger than the role in force."""
+    current = {row["nodeKey"]: row["role"] for row in members}
+    return [{"op": "grant", "nodeKey": key, "role": role}
+            for key, role in sorted(desired_roles.items())
+            if key not in current or STRENGTH[role] > STRENGTH[current[key]]]
 
 
-def projected_members(members, desired_roles, managed):
-    rows = {row["nodeKey"]: member_row(row["nodeKey"], row["role"] if row["state"] != "revoked" else "revoked")
-            for row in members}
+def projected_members(members, desired_roles):
+    """The roster after the ops: each person holds the strongest of their grants."""
+    rows = {row["nodeKey"]: row["role"] for row in members}
     for key, role in desired_roles.items():
-        rows[key] = member_row(key, role)
-    for key, row in list(rows.items()):
-        if key not in desired_roles and key in managed and row["state"] == "active":
-            rows[key] = member_row(key, "revoked")
-    return [rows[key] for key in sorted(rows)]
+        if key not in rows or STRENGTH[role] > STRENGTH[rows[key]]:
+            rows[key] = role
+    return [member_row(key, rows[key]) for key in sorted(rows)]
 
 
 def combine_scope(circle, direct, definitions):

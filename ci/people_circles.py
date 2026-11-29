@@ -3,11 +3,10 @@
 from contextlib import closing
 import json
 import os
-import sys
 import uuid
 
 from circle_comments import (
-    exercise_comment_ownership, exercise_reader, exercise_upgrade, queue_and_restart, verify_results,
+    exercise_comment_ownership, exercise_upgrade, queue_and_restart, verify_results,
     verify_settled_retry,
 )
 from circle_report import (
@@ -17,7 +16,7 @@ from direct_nodes import clip_public
 from node import Connection
 from people_app import expect_setup_offline, install, observe_access, read_records, sdk, people, write_owned
 from share_node import connect, ensure_relay, hex32_id
-from people_declarations import configure_bindings, external_changes, independent_update, revoke_roster
+from people_declarations import configure_bindings, external_changes, independent_update
 from support import OperationError, decode_json, run_operation, summary
 
 SCOPE = {"name": "whole-database", "version": 1}
@@ -209,19 +208,8 @@ def _transfer(programs, root, publisher, recipient, name, state):
     check(set(definitions).issubset(shown), "circle_schema_catalog_missing",
           saw("schemas", missing=len(set(definitions) - shown)))
     wait_cloud("circle_second_cloud_ready", publisher, second)
-    try:
-        share_with_circle(publisher, recipient, database, second, definitions, reader, sender)
-    finally:
-        failed = sys.exc_info()[0] is not None
-        cleanup_error = None
-        for target in (database, second):
-            try:
-                cleanup(publisher, target)
-            except OperationError as error:
-                summary(f"The final DEV recipient revocation for {target} could not be confirmed.")
-                cleanup_error = cleanup_error or error
-        if cleanup_error and not failed:
-            raise cleanup_error
+    # Grants only add and have no early end. The run's databases are not reused.
+    share_with_circle(publisher, recipient, database, second, definitions, reader, sender)
 
 
 def share_with_circle(publisher, recipient, database, second, definitions, reader, sender):
@@ -253,19 +241,17 @@ def share_with_circle(publisher, recipient, database, second, definitions, reade
     wait_text("Ana", recipient, second, COMMENT, "seed", "Second database", "circle_second_database_read")
     observe_access(recipient, second, "active")
     definitions[COMMENT] = exercise_upgrade(publisher, recipient, database, definitions[COMMENT])
+    # Grants only add. The weaker read link on the first database writes no entry,
+    # and the Comment link on the second raises Ana from read to submit.
     read_links = ("--link", f"{database}=read", "--link", f"{second}={COMMENT}")
-    preview = people(publisher, "circle", "set", CIRCLE_NAME, *read_links)
-    people(publisher, "grant", "revoke", second, reader, "--apply")
-    people(publisher, "circle", "set", CIRCLE_NAME, *read_links, "--apply", "--token", preview["token"],
-           refusal=b"sharing changed since the preview")
-    reduced = edit_circle(publisher, *read_links)
-    check(all(row.get("status") == "confirmed" for row in reduced["databases"]),
-          "circle_reader_applied", saw("reduce", statuses=[row.get("status") for row in reduced["databases"]]))
-    observe_access(recipient, second, "revoked")
-    exercise_reader(publisher, recipient, database, definitions)
+    edited = edit_circle(publisher, *read_links)
+    check(all(row.get("status") == "confirmed" for row in edited["databases"]),
+          "circle_edit_applied", saw("edit", statuses=[row.get("status") for row in edited["databases"]]))
+    observe_access(recipient, second, "active", role="submit")
+    observe_access(recipient, database, "active", role="submit")
     external_changes(publisher, circle, database, reader)
-    independent_update(publisher, circle["id"], database, second, reader, COMMENT)
-    report("One reusable circle granted distinct access to two databases and preserved an explicit revoke after an edit.")
+    independent_update(publisher, circle["id"], second, database, reader, "all")
+    report("One reusable circle granted distinct access to two databases. A weaker link kept the stronger grant.")
 
 def create_database(owner, name):
     database = people(owner, "db", "create", name)["id"]
@@ -300,17 +286,6 @@ def wait_cloud(stage, node, database):
 
     wait(stage, lambda: people(node, "db", "show", database), empty,
          lambda row, reason: saw(reason, members=(row.get("sharing") or {}).get("members")))
-
-
-def cleanup(publisher, database):
-    roster = people(publisher, "db", "show", database, refusals=REFUSALS)["sharing"]
-    if roster.get("status") == "pending":
-        people(publisher, "db", "retry", database, refusals=REFUSALS)
-        roster = people(publisher, "db", "show", database, refusals=REFUSALS)["sharing"]
-    check(roster.get("members") is not None, "circle_cleanup_roster_unavailable",
-          saw("roster", status=roster.get("status"), members=roster.get("members") is not None))
-    revoke_roster(publisher, database)
-    report("Signed revokes confirmed the final recipient removals.")
 
 
 def exercise(publisher, recipient, database, receipt, definitions):

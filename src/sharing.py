@@ -1,6 +1,8 @@
 """Share, Deliver and Org through publisher-signed chain grants.
 
-People asks LastDB to author grant and revoke entries. The signed chain is
+People asks LastDB to author grant entries. Grants only add: a person holds
+the strongest role among their grants still in force, and access ends only
+when a grant's end passes. There is no revoke. The signed chain is
 the only authority. People may carry signed heads for comparison and
 bootstrap the first relay URL from a publisher-signed relays entry. A grant
 that exists only in People is never treated as access.
@@ -23,8 +25,7 @@ from lastdb import LastDBError, PeopleError, no_cloud_account, raise_chain_refus
 
 TRANSPORT_ERRORS = (OSError, http.client.HTTPException)
 PENDING_SCHEMA = "people/SharingUpdate"
-ROLES = frozenset({"read", "submit", "write", "revoked"})
-UNREAD = object()
+ROLES = frozenset({"read", "submit", "write"})
 
 
 def can_manage_sharing(database):
@@ -33,8 +34,6 @@ def can_manage_sharing(database):
 
 def member_row(node_key, role):
     """Display shape derived from a folded chain role. Not a side-channel grant."""
-    if role == "revoked":
-        return {"nodeKey": node_key, "role": "revoked", "state": "revoked"}
     return {"nodeKey": node_key, "role": role, "state": "active"}
 
 
@@ -152,53 +151,6 @@ class Sharing:
             "grant", database=database_id, grantee=grantee, role=role))
         return checked_ack(ack, database_id, role)
 
-    def revoke(self, database_id, grantee):
-        """Append a publisher-signed revoke through LastDB. Cutoffs are node's job.
-
-        LastDB refuses `grantee=any` (`public read cannot be revoked`).
-        """
-        if grantee == "any":
-            raise PeopleError("public read cannot be revoked")
-        ack = self.chain_call(lambda: self.node.databases(
-            "revoke", database=database_id, grantee=grantee))
-        return checked_ack(ack, database_id, "revoked")
-
-    def update_member(self, database_id, node_key, active, *, role="read"):
-        starting = UNREAD
-        for _ in range(3):
-            previous_request = self.node.get_record(PENDING_SCHEMA, database_id)
-            if previous_request and previous_request["fields"]["request"]:
-                self.finish_update(database_id, previous_request)
-                continue
-            current = self.configuration(database_id)
-            members = {row["nodeKey"]: row for row in current["members"] if row["nodeKey"] != "any"}
-            previous = members.get(node_key)
-            if active and previous and previous["state"] == "active" and previous["role"] != role:
-                if previous["role"] in ("submit", "write") and role == "read":
-                    raise PeopleError(
-                        "this person already has contributor access; revoke it before granting reader access")
-            desired = "active" if active else "revoked"
-            if previous and previous["state"] == desired and (not active or previous["role"] == role):
-                return tip_receipt(current, node_key, previous["role"] if previous else role)
-            if starting is not UNREAD and previous != starting:
-                raise PeopleError("this person's access changed concurrently; review the current grant")
-            starting = previous
-            if previous is None and not active:
-                raise PeopleError("the recipient has never been granted access to this database")
-            op = {"op": "grant", "nodeKey": node_key, "role": role} if active else {
-                "op": "revoke", "nodeKey": node_key}
-            update = {"requestId": str(uuid.uuid4()), "ops": [op],
-                      "expectedEntryHash": current.get("entryHash")}
-            try:
-                receipt = self.save_update(database_id, previous_request, update)
-            except LastDBError as error:
-                if error.status != 409:
-                    raise
-                continue
-            if receipt is not None:
-                return receipt
-        raise PeopleError("the grant chain changed concurrently; retry the operation")
-
     def apply_ops(self, database_id, ops, policy):
         previous = self.node.get_record(PENDING_SCHEMA, database_id)
         if previous and previous["fields"]["request"]:
@@ -267,8 +219,6 @@ class Sharing:
         for op in update["ops"]:
             if op["op"] == "grant":
                 receipt = self.grant(database_id, op["nodeKey"], op["role"])
-            elif op["op"] == "revoke":
-                receipt = self.revoke(database_id, op["nodeKey"])
             else:
                 raise PeopleError("unknown sharing operation")
         return receipt
@@ -337,7 +287,3 @@ def checked_ack(ack, database_id, role):
     return {"databaseId": database_id, "entryHash": ack["entryHash"],
             "writerSeq": ack["writerSeq"], "role": role}
 
-
-def tip_receipt(current, node_key, role):
-    return {"databaseId": current["databaseId"], "entryHash": current.get("entryHash"),
-            "writerSeq": current.get("writerSeq"), "nodeKey": node_key, "role": role}

@@ -2,8 +2,7 @@
 
 People creates the database. The owner grants public read on the chain, mints
 a consent code (no ExeMem share_link), and the reader accepts by pasting it.
-No snapshots. LastDB #1805 refuses revoke of `any`, so this recipe proves the
-open path and that LastDB rejects closing via revoke-any.
+No snapshots. Grants only add, so this recipe proves the open path only.
 """
 
 import os
@@ -12,7 +11,7 @@ from people_app import install, people, write_owned
 from share_node import (
     await_empty_grants, connect, declare, ensure_relay, grant_public_read,
     hex32_id, keyed, no_cloud_account, note, proposal, refuse_proposal, report,
-    revoke_public_read, until, write_member,
+    until, write_member,
 )
 from support import require, run_operation
 
@@ -74,9 +73,6 @@ def operation(programs, root, publisher, recipient):
                       stdin=receipt["consent"])
     require(accepted.get("id") == database, "link_accept_database")
     prove_reader(recipient, database, definition)
-    # #1805: public read cannot be revoked. Prove the refusal; keep grant#any.
-    revoke_public_read(publisher, database)
-    report("LastDB refused revoke of grant#any; Deliver stays open on the chain.")
 
 
 if __name__ == "__main__":

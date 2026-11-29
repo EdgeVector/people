@@ -233,22 +233,6 @@ def share(programs, root, publisher, member_a, member_b, member_c, database, def
     close_direct(everyone, database, definition, keys)
 
 
-def revoke(publisher, database, granted, failed):
-    error = None
-    for person in granted:
-        try:
-            result = people(publisher, "grant", "revoke", database, person, "--apply")
-            if result.get("applied") is not True or result.get("state") != "revoked":
-                fail("direct_revoke", "person=%s applied=%s state=%s" % (
-                    person, label(result.get("applied")), label(result.get("state"))))
-        except OperationError as failure:
-            error = error or failure
-    if granted and error is None:
-        report("Signed revokes were confirmed for the final recipients.")
-    if error and not failed:
-        raise error
-
-
 def operation(programs, root, publisher, recipient):
     database = None
     roster = [("publisher", publisher), ("Ana", recipient)]
@@ -268,20 +252,10 @@ def operation(programs, root, publisher, recipient):
         attach(error, roster, database, evidence=True)
         raise
     roster = [("publisher", publisher), ("Ana", recipient), ("Bo", member_b), ("Cam", member_c)]
-    granted, failed = [], False
-    try:
-        with running(member_b), running(member_c):
-            try:
-                share(programs, root, publisher, recipient, member_b, member_c, database, definition, granted)
-            except OperationError as error:
-                attach(error, roster, database, evidence=True)
-                raise
-    except Exception:
-        failed = True
-        raise
-    finally:
+    # Grants only add, and these grants have no end. The run's database is not reused.
+    with running(member_b), running(member_c):
         try:
-            revoke(publisher, database, granted, failed)
+            share(programs, root, publisher, recipient, member_b, member_c, database, definition, [])
         except OperationError as error:
             attach(error, roster, database, evidence=True)
             raise

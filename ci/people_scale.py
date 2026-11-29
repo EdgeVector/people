@@ -20,11 +20,10 @@ from support import require, retry, run_operation, summary
 
 
 def wait_uploaded_past(node, database, floor, *, seconds=150):
-    """Wait until uploaded.json advances past `floor`.
+    """Wait until the relay-acknowledged spool position passes `floor`.
 
-    After thousands of grants, authored.json exceeds the probe read limit, so
-    comparing authored to uploaded is not usable. The small uploaded.json
-    cursor is enough to know the tip left the node.
+    The node status reports how far the relay acknowledged this database's
+    upload spool. Passing the pre-album position means the tip left the node.
     """
 
     def load():
@@ -113,9 +112,9 @@ def scale(programs, root, publisher, recipient):
     before = uploaded_count(publisher, database)
     floor = int(before) if isinstance(before, str) and before.isdigit() else -1
     write_album(publisher, database, 1)
-    # 3,000 grants leave a long upload queue. Wait for uploaded.json to pass
-    # the pre-album cursor (authored.json is too large for the probe limit),
-    # then give the recipient longer than the old 150s deadline.
+    # 3,000 grants leave a long upload queue. Wait for the acknowledged spool
+    # position to pass the pre-album one, then give the recipient longer than
+    # the old 150s deadline.
     wait_uploaded_past(publisher, database, floor, seconds=300)
     wait_for_album(recipient, database, 1, seconds=300)
     observe_access(recipient, database, "active")

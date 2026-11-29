@@ -1,7 +1,4 @@
-"""Relay 403 diagnostics, and the entries each node holds for a database."""
-
-import re
-from pathlib import Path
+"""Relay 403 diagnostics, and how far each node's upload spool reached."""
 
 from direct_nodes import (
     DATABASE_ID,
@@ -9,10 +6,9 @@ from direct_nodes import (
     cloud_sync,
     files_text,
     owner_status,
-    read_limited,
     sync_text,
 )
-from support import OperationError, decode_json, redact_secrets
+from support import redact_secrets
 
 
 def grant_state(publisher, reader, database):
@@ -92,90 +88,18 @@ def upload_error_line(node):
 
 
 def chain_roster(roster, database):
-    """One line per node: the entries it signed, how many the relay took, and the entries it received."""
-    return "\n".join("%s chain %s uploaded=%s %s" % (
-        name, authored_entries(node, database), uploaded_count(node, database),
-        received_entries(node, database)) for name, node in roster)
+    """One line per node: how far the relay acknowledged its upload spool."""
+    return "\n".join("%s chain uploaded=%s" % (name, uploaded_count(node, database))
+                     for name, node in roster)
 
 
 def uploaded_count(node, database):
-    """uploaded.json holds one number: how many authored entries the relay acknowledged."""
-    raw = _read(node, database, "uploaded.json")
-    if raw is None:
-        return "-"
-    text = raw.decode("utf-8", "replace").strip()
-    return text if text.isdigit() and len(text) <= 9 else "bad"
-
-
-def authored_count(node, database):
-    """How many entries this node signed, or None when the log is missing or malformed."""
-    entries = _entries(node, database, "authored.json")
-    return len(entries) if isinstance(entries, list) else None
-
-
-def authored_entries(node, database):
-    """Every entry this node signed, as kind@seq with the role, stream or citation that decides it."""
-    return "authored=%s" % _listed(_entries(node, database, "authored.json"), False)
-
-
-def received_entries(node, database):
-    """Every entry this node accepted from another stream, with the first 6 hex of its signer."""
-    return "received=%s" % _listed(_entries(node, database, "received.json"), True)
-
-
-def _read(node, database, name):
+    """The spool position the relay acknowledged for this database, from /api/status."""
     if not isinstance(database, str) or not DATABASE_ID.fullmatch(database):
-        return None
-    return read_limited(Path(node.home) / "log-sync" / database / name, 512 * 1024)
-
-
-def _entries(node, database, name):
-    raw = _read(node, database, name)
-    if raw is None:
-        return None
-    try:
-        entries = decode_json(raw)
-    except OperationError:
-        return "bad"
-    return entries if isinstance(entries, list) else "bad"
-
-
-def _listed(entries, signer):
-    if entries is None:
         return "-"
-    if entries == "bad":
-        return "bad"
-    labels = [_label(entry, signer) for entry in entries if isinstance(entry, dict)]
-    if not labels:
-        return "0"
-    # The newest entries decide a stuck proposal, so a long list keeps its tail.
-    shown = labels[-40:]
-    skipped = "" if len(labels) <= 40 else "..."
-    return "%s:%s%s" % (len(labels), skipped, ",".join(shown))
-
-
-def _hex(value, width):
-    return value[:width] if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) else "?"
-
-
-def _word(value):
-    return value if isinstance(value, str) and re.fullmatch(r"[a-z_]{1,16}", value) else "?"
-
-
-def _label(entry, signer):
-    kind = _word(entry.get("kind"))
-    seq = entry.get("writer_seq")
-    text = "%s@%s" % (kind, seq if type(seq) is int else "?")
-    if signer:
-        text = "%s:%s" % (_hex(entry.get("node_key"), 6), text)
-    if kind == "grant":
-        grantee = entry.get("grantee")
-        who = "any" if grantee == "any" else _hex(grantee, 8)
-        return "%s:%s:%s" % (text, who, _word(entry.get("role")))
-    if kind == "data":
-        accepted = "+from" if isinstance(entry.get("incorporated_from"), dict) else ""
-        return "%s:%s%s" % (text, _word(entry.get("stream")), accepted)
-    if kind == "heads":
-        seen = entry.get("seen_heads")
-        return "%s:cites%s" % (text, len(seen) if isinstance(seen, list) else "?")
-    return text
+    cloud = cloud_sync(owner_status(node))
+    databases = cloud.get("databases") if isinstance(cloud, dict) else None
+    item = databases.get(database) if isinstance(databases, dict) else None
+    upload = item.get("upload") if isinstance(item, dict) else None
+    value = upload.get("spool_confirmed_through") if isinstance(upload, dict) else None
+    return str(value) if type(value) is int and value >= 0 else "-"

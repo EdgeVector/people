@@ -154,16 +154,7 @@ def files_text(node, database):
         return "files=-"
     root = Path(node.home) / "log-sync" / database
     birth = "birth" if (root / "birth.json").is_file() else "-"
-    return "files=%s/%s/%s" % (birth, uploaded_text(root / "uploaded.json"), error_bits(root))
-
-
-def uploaded_text(path):
-    """uploaded.json holds one number: how many authored entries the relay acknowledged."""
-    raw = read_limited(path, 64)
-    if raw is None:
-        return "uploaded=-"
-    value = raw.decode("utf-8", "replace").strip()
-    return "uploaded=%s" % (value if value.isdigit() and len(value) <= 9 else "bad")
+    return "files=%s/%s" % (birth, error_bits(root))
 
 
 def error_bits(directory):
@@ -319,10 +310,10 @@ def tail_bytes(path, limit):
 
 def sync_files(node, database):
     if not isinstance(database, str) or not DATABASE_ID.fullmatch(database):
-        return "birth=- uploaded=- error=-"
+        return "birth=- error=-"
     root = Path(node.home) / "log-sync" / database
     birth = "birth=yes" if (root / "birth.json").is_file() else "birth=-"
-    parts = [birth, uploaded_text(root / "uploaded.json")]
+    parts = [birth]
     parts.extend(error_files(root))
     return " ".join(parts)
 

@@ -1,12 +1,12 @@
 """Prove that Share members propose changes to a shared database, against the DEV cloud.
 
 People saves the contacts, grants submit or read, mints consent codes, and accepts
-them by hand-off. A database with no write member holds no lease. Only the
-publisher's signature puts a record into it. A member proposes a change on the
+them by hand-off. Only the publisher's signature puts a record into the
+database. A member proposes a change on the
 node's submissions route. The publisher accepts it (published) or signs not
 accepted. A /v1/write to a received database is refused for every member. People
-has no command for those socket steps. Org members change records directly under a
-lease: that is people-org.
+has no command for those socket steps. Org `write` members, whose proposals may
+change any record: that is people-org.
 """
 
 import os
@@ -45,7 +45,7 @@ def create(publisher, name):
 
 
 def grant(publisher, database, person, scope, granted):
-    # Share submit uses all. Org (--write write) gives the database a lease, which people-org proves.
+    # Share submit uses all. Org (--write write) is people-org.
     arguments = ("grant", "set", database, person, "--write", scope)
     preview = people(publisher, *arguments)
     token = preview.get("token")

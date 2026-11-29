@@ -9,7 +9,7 @@ from people import People
 from reusable_circles import ReusableCircles
 from sharing_requests import SharingRequests
 from setups import Setups
-from org import member_write_access, publisher_write_access
+from org import member_write_access
 from sharing import Sharing, can_manage_sharing
 
 
@@ -21,8 +21,8 @@ def public_person(person):
 
 
 def can_submit_received(row):
-    """A submit or write member may change this database. The node decides whether
-    the change applies at once (a write member under a lease) or goes out as a proposal."""
+    """A submit or write member may propose a change to this database. The publisher's
+    node decides it by the member's role."""
     access = row.get("selfAccess") or {}
     return (row.get("sharingMode") == "whole_database"
             and access.get("role") in ("submit", "write"))
@@ -129,12 +129,6 @@ class PeopleApp:
         members = config.get("members", [])
         contacts = self.people.by_keys([item["nodeKey"] for item in members])
         result = {"database": row, "sharing": config, "pendingEdit": self.sharing.pending_edit(row["id"])}
-        try:
-            note = publisher_write_access(self.sharing.lease(row["id"]))
-        except PeopleError:
-            note = None  # the configuration above already reports an unavailable database
-        if note:
-            result["writeAccess"] = note
         circles = []
         if row.get("sharingMode") == "whole_database":
             circles = self.circles.describe(row["id"])

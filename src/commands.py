@@ -88,6 +88,10 @@ def grant_set(app, args):
                                 **change_options(app, args))
 
 
+def grant_remove(app, args):
+    return changes.grant_remove(app, args.database, args.person, **change_options(app, args))
+
+
 def invite(app, args):
     return changes.invite(app, args.database, args.person, name=args.name, contact=args.contact,
                           open_link=args.open, out=args.out)
@@ -143,7 +147,7 @@ HANDLERS = {
     "circle remove": circle_remove,
     "db create": db_create, "db verify": db_verify, "db list": db_list, "db show": db_show,
     "db accept": db_accept, "db retry": db_retry,
-    "grant list": grant_list, "grant set": grant_set,
+    "grant list": grant_list, "grant set": grant_set, "grant remove": grant_remove,
     "invite": invite,
     "request submit": request_submit, "request status": request_status, "request list": request_list,
     "request show": request_show, "request approve": request_approve, "request decline": request_decline,

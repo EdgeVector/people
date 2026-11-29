@@ -3,7 +3,6 @@
 import fcntl
 import json
 import os
-import time
 import uuid
 
 from people_app import (SETUP, expect_setup_offline, install, observe_access,
@@ -17,9 +16,11 @@ from support import OperationError, require, retry, run_operation, summary
 SCOPE = {"name": "whole-database", "version": 1}
 SCHEMA = "social/Album"
 ALBUMS = ("Before sharing", "While shared")
-# The role-check grant is short so the run can watch it end. Removing a member is not renewing.
+# The role-check grant period is short so the run can watch the grant end after
+# `grant remove`. The owner's node renews it until then.
 SHORT_GRANT = "4m"
-GRANT_END_MARGIN_S = 5
+SHORT_GRANT_S = 240
+GRANT_END_MARGIN_S = 30
 
 
 def album(node, database, index):
@@ -139,13 +140,21 @@ def weaker_reader(publisher, database, reader_key, grant_length):
     require(result.get("applied") is True, "people_weaker_reader")
 
 
+def remove_reader(publisher, database, reader_key):
+    preview = people(publisher, "grant", "remove", database, reader_key)
+    require(preview.get("applied") is False and isinstance(preview.get("token"), str),
+            "people_remove_member_preview")
+    result = people(publisher, "grant", "remove", database, reader_key,
+                    "--apply", "--token", preview["token"])
+    require(result.get("applied") is True, "people_remove_member")
+
+
 def expect_grant_end(publisher, database, reader_key):
-    """Removing a member is not renewing: after the grant end the roster is empty."""
+    """After `grant remove` renewal stops: within one grant period the roster is empty."""
     ends = roster(publisher, database).get("grantEnds") or {}
-    until_ms = ends.get(reader_key)
-    require(type(until_ms) is int, "people_grant_end_reported")
-    time.sleep(max(0.0, until_ms / 1000 + GRANT_END_MARGIN_S - time.time()))
-    expect_roster(publisher, database)
+    require(type(ends.get(reader_key)) is int, "people_grant_end_reported")
+    retry("people_grant_end", lambda: roster(publisher, database),
+          lambda config: config.get("members") == [], seconds=SHORT_GRANT_S + GRANT_END_MARGIN_S)
     rows = {row["databaseId"]: row for row in people(publisher, "grant", "list")}
     require(rows.get(database, {}).get("nodeKey") != reader_key, "people_grant_end_overview")
 
@@ -323,15 +332,16 @@ def check_role_and_overview(programs, root, publisher, other_database, name, con
            grant_length=SHORT_GRANT)
     contributor = {"nodeKey": reader_key, "role": "submit", "state": "active"}
     expect_roster(publisher, database, contributor)
-    # Grants only add: asking for a weaker role renews the submitter at submit.
+    # Grants only add: a weaker role applies from the next period, so submit stays in force now.
     weaker_reader(publisher, database, reader_key, SHORT_GRANT)
     expect_roster(publisher, database, contributor)
     mint_consent(publisher, database, None, reader_key)
     check_overview(publisher, other_database, database, reader_key)
+    remove_reader(publisher, database, reader_key)
     expect_grant_end(publisher, database, reader_key)
-    message = ("People refused to invite with no grant, renewed a submitter at submit when asked "
-               "for a weaker role, kept chain grants visible while another database was unavailable, "
-               "and dropped the member once its short grant ended.")
+    message = ("People refused to invite with no grant, kept the submitter at submit for this period "
+               "when asked for a weaker role, kept chain grants visible while another database was "
+               "unavailable, and after grant remove dropped the member within one short grant period.")
     print(message, flush=True)
     summary(message)
 

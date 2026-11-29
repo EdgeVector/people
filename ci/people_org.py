@@ -1,19 +1,25 @@
-"""Prove Org against the DEV cloud: a write member's proposals may change any record.
+"""Prove Org against the DEV cloud: one shared database with an org-sized roster of mixed roles.
 
-Org is the `write` role. Only the publisher's signature changes a database, so a
-write member's change is a proposal like any other member's. The publisher's node
-accepts it by the member's role: `write` may change any record, `submit` may create
-records and change the ones it created. The app calls the LastDB app SDK's
-`changeRecord`, and the node answers `pending` for every member change. A member's
-`/v1/write` to a received database is refused.
+An org is not a code path. It is a shared database with many members and the roles
+People's presets give them: `read`, `submit` (Share) and `write` (Org). LastDB and the
+relay see only the grants. Only the publisher's signature changes a database, so every
+member change is a proposal, and the publisher's node decides it by the member's role:
+`write` may change any record, `submit` may create records and change the ones it
+created, `read` cannot propose. The app calls the LastDB app SDK's `changeRecord`, and
+the node answers `pending` for every member change. A member's `/v1/write` to a received
+database is refused.
 
-The recipe starts three nodes: the publisher, a writer (Ana) and a reader (Cam).
+The recipe starts four nodes: the publisher, a writer (Ana), a contributor (Bo) and a
+reader (Cam). The other members are key-only identities (`org_members.py`). The org's
+grants ending and renewing, its snapshot and its cleanup: that is people-org-lifecycle.
 """
 
 import os
 import sys
+import time
 
 from direct_report import attach, watch_rows
+from org_members import apply_presets, expect_roster, expected_roles, key_only, save_contacts
 from people_app import ROOT, install, people, sdk, write_owned
 from people_direct import create, enroll, fail, grant, handoff, refuse_write, wait_role
 from share_node import (
@@ -25,6 +31,15 @@ from support import OperationError, run_operation, running
 # The People text a member sees. It is read, not copied.
 sys.path.append(str(ROOT / "src"))
 from org import MEMBER_TEXT  # noqa: E402
+
+# Key-only members beside the three real ones: 63 signed grants in all. Every member
+# that may propose (`submit` or `write`) costs each node one relay listing in each sync
+# turn, because a node lists the streams of one writer per call. Measured on the DEV
+# relay, from `pending` to the decision on the member's node: about 10 seconds with 2
+# such members, 13 with 4, 42 with 26 and 50 with 38. The recipe keeps 18, inside its
+# 150 second waits, and reports how long its proposals took.
+KEY_ONLY = {"read": 44, "submit": 8, "write": 8}
+DECISIONS = []
 
 
 def change(node, database, key, text, revision=None):
@@ -45,7 +60,9 @@ def proposed(node, database, key, text, revision, stage, outcome):
         fail("%s_not_pending" % stage, "status=%s" % (answer.get("status") or answer.get("refused") or "-"))
     if keyed(node, database, [key])[0] != before:
         fail("%s_changed_locally" % stage, "the node changed its copy for a change it answered pending")
+    asked = time.monotonic()
     found = await_decisions(node, database, [answer["mutationId"]], "%s_decided" % stage)
+    DECISIONS.append(time.monotonic() - asked)
     if found != [outcome]:
         fail("%s_outcome" % stage, "status=%s expected=%s" % (found[0] if found else "-", outcome))
 
@@ -74,8 +91,8 @@ def writer_changes_seed(ana, everyone, database, keys):
     report("The writer's change to the publisher's own record was accepted and reached everyone.")
 
 
-def shown_text(ana, publisher, database, role):
-    until("org_member_text_%s" % role, lambda: people(ana, "db", "show", database),
+def shown_text(member, publisher, database, role):
+    until("org_member_text_%s" % role, lambda: people(member, "db", "show", database),
           lambda shown: shown.get("writeAccess") == MEMBER_TEXT[role])
     if "writeAccess" in people(publisher, "db", "show", database):
         fail("org_publisher_text", "the publisher view shows writeAccess")
@@ -102,25 +119,113 @@ def weaker_grant_kept(publisher, ana, database, keys, granted):
     report("A weaker grant for the writer changed nothing: grants only add.")
 
 
-def share(programs, root, publisher, ana, cam, database, granted):
-    members = (("Ana", ana), ("Cam", cam))
-    for node in (ana, cam):
+def contributor_rules(ana, bo, everyone, database, keys):
+    """A `submit` member creates and changes its own records, and no one else's."""
+    proposed(bo, database, "org-bo", "From the contributor", None, "org_submit_create", "published")
+    watch_rows(everyone, database, "org-bo", "org_submit_create_visible",
+               text_is("From the contributor", keys["Bo"], keys["Bo"]))
+    own = keyed(bo, database, ["org-bo"])[0]
+    proposed(bo, database, "org-bo", "Changed by its creator", own["revision"], "org_submit_own", "published")
+    watch_rows(everyone, database, "org-bo", "org_submit_own_visible",
+               text_is("Changed by its creator", keys["Bo"], keys["Bo"]))
+    row = keyed(bo, database, ["org-1"])[0]
+    proposed(bo, database, "org-1", "Changed by the contributor", row["revision"], "org_submit_foreign",
+             "not_accepted")
+    watch_rows(everyone, database, "org-1", "org_submit_foreign_kept",
+               text_is("From the writer", keys["Ana"], keys["Ana"]))
+    report("The contributor's new record and its change to that record were accepted. Its change to "
+           "the writer's record ended not_accepted and changed no node.")
+    theirs = keyed(ana, database, ["org-bo"])[0]
+    proposed(ana, database, "org-bo", "Changed by the writer", theirs["revision"], "org_writer_foreign", "published")
+    watch_rows(everyone, database, "org-bo", "org_writer_foreign_visible",
+               text_is("Changed by the writer", keys["Ana"], keys["Bo"]))
+    report("The writer's change to the contributor's record was accepted: write may change any record.")
+
+
+def differences(names, keys, found):
+    """Where the nodes disagree: `key.field` for each field that is not the same on every node."""
+    notes = []
+    for index, key in enumerate(keys):
+        rows = [node_rows[index] for node_rows in found]
+        if any(row is None for row in rows):
+            notes.append("%s absent on %s" % (key, ",".join(name for name, row in zip(names, rows) if row is None)))
+            continue
+        # A revision is a token of one node. It names the same winning write on every node,
+        # but it is not the same string, so it is not compared.
+        values = [{"text": row["fields"].get("text"), "created_by": row.get("created_by"),
+                   "updated_by": row.get("updated_by")} for row in rows]
+        for field in ("text", "created_by", "updated_by"):
+            seen = [str(value[field])[:8] for value in values]
+            if len(set(seen)) != 1:
+                # Spaces keep the failure redaction from reading the list as one long token.
+                notes.append("%s %s: %s;" % (key, field, " | ".join(seen)))
+    return notes
+
+
+def converged(everyone, database):
+    """Every real node holds the same records: text, creator and last author."""
+    keys = ["seed", "org-1", "org-bo"]
+    names = [name for name, _node in everyone]
+    state = {}
+
+    def read():
+        state["found"] = [keyed(node, database, keys + ["org-reader", "org-direct"]) for _name, node in everyone]
+        return differences(names, keys, [rows[:3] for rows in state["found"]])
+
+    try:
+        until("org_converged", read, lambda notes: not notes)
+    except OperationError as error:
+        notes = differences(names, keys, [rows[:3] for rows in state.get("found") or []])
+        raise OperationError("org_converged", command_output=(" ".join(notes)[:500] or "unread", ""),
+                             socket_refusal=error.socket_refusal) from error
+    if any(row is not None for rows in state["found"] for row in rows[3:]):
+        fail("org_refused_record_kept", "a refused change left a record on a node")
+    report("The publisher, the writer, the contributor and the reader hold the same records, with the "
+           "same creator and last author. The %d proposals took %.0fs to %.0fs each from pending "
+           "to the decision on the member's node." % (len(DECISIONS), min(DECISIONS), max(DECISIONS)))
+
+
+def org_roster(programs, root, publisher, database, keys, granted):
+    """Give 63 members their roles through People, and check the signed grants name them all."""
+    started = time.monotonic()
+    members = key_only(programs, root, KEY_ONLY)
+    save_contacts(publisher, members)
+    apply_presets(publisher, database, members)
+    grant(publisher, database, keys["Cam"], "read", granted)
+    grant(publisher, database, keys["Bo"], "all", granted)
+    grant(publisher, database, keys["Ana"], "write", granted)
+    expected = expected_roles(members, {keys["Cam"]: "read", keys["Bo"]: "submit", keys["Ana"]: "write"})
+    counts = expect_roster(publisher, database, expected, "org_roster")
+    report("The org database has %d members by signed grant: %d read, %d submit and %d write. "
+           "Three of them run a node. Setting the roster took %.0fs."
+           % (len(expected), counts["read"], counts["submit"], counts["write"], time.monotonic() - started))
+    return expected
+
+
+def share(programs, root, publisher, ana, bo, cam, database, granted):
+    members = (("Ana", ana), ("Bo", bo), ("Cam", cam))
+    for _person, node in members:
         no_cloud_account(node)
     publisher_key, keys = enroll(programs, publisher, members, root)
-    grant(publisher, database, keys["Cam"], "read", granted)
-    handoff(publisher, cam, database, "Cam", publisher_key, "from-cam", "read", keys["Cam"])
-    grant(publisher, database, keys["Ana"], "write", granted)
-    handoff(publisher, ana, database, "Ana", publisher_key, "from-ana", "write", keys["Ana"])
-    everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
+    expected = org_roster(programs, root, publisher, database, keys, granted)
+    for person, node, local_name, role in (("Cam", cam, "from-cam", "read"), ("Bo", bo, "from-bo", "submit"),
+                                           ("Ana", ana, "from-ana", "write")):
+        handoff(publisher, node, database, person, publisher_key, local_name, role, keys[person])
+    everyone = (("publisher", publisher), ("Ana", ana), ("Bo", bo), ("Cam", cam))
     for person, node in members:
         watch_rows(((person, node),), database, "seed", "org_seed", text_is("Seed"))
     shown_text(ana, publisher, database, "write")
+    shown_text(bo, publisher, database, "submit")
     writer_creates(ana, everyone, database, keys)
     writer_changes_seed(ana, everyone, database, keys)
-    refuse_write(ana, "Ana", database, "org-direct", "org_writer_write")
-    report("The writer's /v1/write to the received database was refused with 403.")
+    for name, node in (("Ana", ana), ("Bo", bo)):
+        refuse_write(node, name, database, "org-direct", "org_member_write")
+    report("The writer's and the contributor's /v1/write to the received database were refused with 403.")
+    contributor_rules(ana, bo, everyone, database, keys)
     reader_refused(cam, publisher, database)
     weaker_grant_kept(publisher, ana, database, keys, granted)
+    expect_roster(publisher, database, expected, "org_roster_after")
+    converged(everyone, database)
 
 
 def operation(programs, root, publisher, recipient):
@@ -136,15 +241,16 @@ def operation(programs, root, publisher, recipient):
         connect(programs, publisher)
         await_empty_grants(publisher, database)
         ensure_relay(publisher, database)
+        contributor = local_node(programs, root, "bo")
         reader = local_node(programs, root, "cam")
     except OperationError as error:
         attach(error, roster, database, evidence=True)
         raise
-    roster = [("publisher", publisher), ("Ana", recipient), ("Cam", reader)]
-    # Grants only add, and these grants have no end. The run's database is not reused.
-    with running(reader):
+    roster = [("publisher", publisher), ("Ana", recipient), ("Bo", contributor), ("Cam", reader)]
+    # These grants last People's default 24 hours. The run's database is not reused.
+    with running(contributor), running(reader):
         try:
-            share(programs, root, publisher, recipient, reader, database, [])
+            share(programs, root, publisher, recipient, contributor, reader, database, [])
         except OperationError as error:
             attach(error, roster, database, evidence=True)
             raise

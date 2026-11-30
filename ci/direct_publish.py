@@ -66,7 +66,7 @@ def member_line(node, database):
     if not isinstance(row, dict):
         return "publish=absent"
     body = "publish=absent" if "publish" not in row else "publish=%s" % publish_json(row.get("publish"))
-    note = access_note(row.get("selfAccess"))
+    note = access_note(row.get("role"))
     return "%s %s" % (body, note) if note else body
 
 
@@ -94,11 +94,9 @@ def publish_json(publish):
     return json.dumps(view, separators=(",", ":"), sort_keys=True)
 
 
-def access_note(access):
-    """#1805 selfAccess is `{role}` only."""
-    if not isinstance(access, dict) or "role" not in access:
-        return ""
-    return "role=%s" % mark(access.get("role"))
+def access_note(role):
+    """The role this node's grants give it, from the row of the database."""
+    return "role=%s" % mark(role) if role else ""
 
 
 def timeline_text():

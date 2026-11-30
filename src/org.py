@@ -12,5 +12,8 @@ MEMBER_TEXT = {
 
 
 def member_write_access(row):
-    """What a member of a received database can do now, in one plain sentence."""
-    return MEMBER_TEXT.get((row.get("selfAccess") or {}).get("role"))
+    """What this node can do in a database where its key may propose and not write, in one sentence."""
+    may = row.get("may") or {}
+    if may.get("write") is True or may.get("propose") is not True:
+        return None
+    return MEMBER_TEXT.get(row.get("role"))

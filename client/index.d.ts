@@ -22,7 +22,12 @@ export interface PeopleDatabase {
   /** Hex32 database id (64 lowercase hex) for the `database` field of `POST /v1/read` and `POST /v1/write`. */
   id: string;
   name?: string | null;
-  kind?: string | null;
+  /** Whether a call that names no database reaches this one. */
+  default?: boolean;
+  /** What this node's key may do in the database now. */
+  may?: Record<string, boolean>;
+  /** The role this node's grants give it, when a grant does. */
+  role?: string;
   sharingMode?: 'whole_database';
   spec?: { name: string; version: number } | null;
   state?: string;

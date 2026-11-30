@@ -119,14 +119,11 @@ def row_report(names, rows, reason):
 
 
 def access_report(name, shown, reason):
-    access = None
-    if isinstance(shown, dict):
-        database = shown.get("database")
-        if isinstance(database, dict):
-            access = database.get("selfAccess")
-    if not isinstance(access, dict):
-        return "%s %s access=absent" % (reason, name)
-    return "%s %s role=%s" % (reason, name, label(access.get("role")))
+    database = shown.get("database") if isinstance(shown, dict) else None
+    role = database.get("role") if isinstance(database, dict) else None
+    if not role:
+        return "%s %s role=absent" % (reason, name)
+    return "%s %s role=%s" % (reason, name, label(role))
 
 
 def attach(error, roster, database, evidence=False):

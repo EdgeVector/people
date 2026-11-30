@@ -15,21 +15,17 @@ def expect_member(node, database, node_key, role="read"):
     return until("chain_member_role", lambda: chain_grants(node, database), done)
 
 
-def self_access(node, database):
-    """`db show` selfAccess for a received database on this node."""
+def self_role(node, database):
+    """The role this node's grants give it in a database, from the node's list."""
     reply = owner_databases(node, "list")
     rows = reply.get("databases") if isinstance(reply, dict) else None
     require(isinstance(rows, list), "chain_list_databases")
     for row in rows:
         if isinstance(row, dict) and row.get("id") == database:
-            return row.get("selfAccess")
+            return row.get("role")
     return None
 
 
 def expect_self_role(node, database, role):
-    """Wait until this node folds selfAccess.role from the signed grant chain."""
-
-    def done(access):
-        return isinstance(access, dict) and access.get("role") == role
-
-    return until("chain_self_role", lambda: self_access(node, database), done)
+    """Wait until this node reads its role from the signed grant chain."""
+    return until("chain_self_role", lambda: self_role(node, database), lambda held: held == role)

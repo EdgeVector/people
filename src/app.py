@@ -215,7 +215,7 @@ class PeopleApp:
                 or not 1 <= spec["version"] <= 4_294_967_295 or intent not in ("read", "write")):
             raise PeopleError("select a database spec and a read or write intent")
         return [{"databaseId": row["id"], "name": row["name"], "spec": row["spec"],
-                 "state": row["state"], "may": row.get("may"), "selfAccess": row.get("selfAccess")}
+                 "state": row["state"], "may": row.get("may"), "role": row.get("role")}
                 for row in self.sharing.databases() if row.get("spec") == spec and not row.get("default")
                 and (may(row, "write") or (row["state"] == "ready"
                                            and (intent == "read" or can_submit_received(row))))]

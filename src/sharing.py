@@ -108,7 +108,7 @@ class Sharing:
         """Create a whole-database share. `request_id` is a retry key: the same key
         returns the same database. The id is in the reply, not the key."""
         return self.node.databases(
-            "create", name=name, kind="shareable", sharingMode="whole_database",
+            "create", name=name, sharingMode="whole_database",
             request_id=request_id)["database"]
 
     def databases(self):

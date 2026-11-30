@@ -350,12 +350,11 @@ def read_album(node, selections, database, key, title=None):
 
 
 def observe_access(node, database, state, tip=None, *, role="read"):
-    """Wait until selfAccess is `{role}`. Grants only add; there is no revoked state."""
+    """Wait until the row's `role` is the grant's role. Grants only add; there is no revoked state."""
     del tip
 
     def matches(result):
-        access = (result.get("database") or {}).get("selfAccess")
-        return isinstance(access, dict) and access.get("role") == role
+        return (result.get("database") or {}).get("role") == role
 
     retry(f"people_recipient_access_{state}", lambda: people(node, "db", "show", database), matches)
 

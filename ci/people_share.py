@@ -57,7 +57,6 @@ def wait_for_album(node, database, index, *, seconds=150):
                 sample["members"] = sharing.get("members")
                 sample["writerSeq"] = sharing.get("writerSeq")
                 sample["entryHash"] = sharing.get("entryHash")
-                sample["selfAccess"] = sharing.get("selfAccess")
         except Exception as error:
             sample["show"] = "%s:%s" % (type(error).__name__, error)
         try:

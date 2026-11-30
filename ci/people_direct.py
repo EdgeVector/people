@@ -94,9 +94,7 @@ def enroll(programs, publisher, members, root):
 
 def wait_role(node, database, role, write, stage, name):
     def done(shown):
-        access = (shown.get("database") or {}).get("selfAccess") or {}
-        # #1805 selfAccess is `{role}` only.
-        return access.get("role") == role
+        return (shown.get("database") or {}).get("role") == role
 
     del write
     watch(stage, lambda: people(node, "db", "show", database), done,

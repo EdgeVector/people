@@ -12,7 +12,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   stream/device ids are Hex32 (64 lowercase hex), not UUID. DEV sharing takes
   a `RELAY_URL` (ExeMem DEV origin for `/relay/v1`) and defaults
   `lastdb_source_sha` to the #1805 merge on LastDB main until a post-#1805
-  nightly is selected. `selfAccess` is `{role}` only. `relays` is read-only;
+  nightly is selected. A database row reports `default`, `may` and `role`; People reads no `kind`, `access` or `selfAccess`. `relays` is read-only;
   nodes also get `LASTDB_RELAY_URL`. There is no revoke: grants only add,
   and access ends only when a grant's `until_ms` passes.
   `people-share` writes a `social/Photo` with a full `file` and a ≤64 KiB

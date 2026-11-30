@@ -302,10 +302,10 @@ def exercise(publisher, recipient, database, receipt, definitions):
     check(album["fields"]["text"] == f"Initial {ALBUM}", "circle_sdk_read_shared_content", cell("Ana", album, "text"))
     report("The packaged SDK handed a People consent code between nodes and the recipient read shared data through the LastDB SDK.")
     observe_access(recipient, database, "active", role="submit")
-    sdk_access = next(row for row in sdk(recipient, "list-databases") if row["id"] == database)["selfAccess"]
-    check(isinstance(sdk_access, dict) and sdk_access.get("role") == "submit"
-          and "memberWrites" not in sdk_access, "circle_sdk_confirmed_grant",
-          saw("grant", role=sdk_access.get("role")))
+    sdk_row = next(row for row in sdk(recipient, "list-databases") if row["id"] == database)
+    check(sdk_row.get("role") == "submit" and (sdk_row.get("may") or {}).get("propose") is True
+          and (sdk_row.get("may") or {}).get("write") is False, "circle_sdk_confirmed_grant",
+          saw("grant", role=sdk_row.get("role")))
     created = mutation(COMMENT, definitions[COMMENT], "allowed", "From Ana")
     created["metadata"] = {"share_author": "unverified-author"}
     updates = [

@@ -36,7 +36,7 @@ from org_members import (
     sharing_change, sharing_view,
 )
 from people_app import install, people, write_owned
-from people_chain_views import self_access
+from people_chain_views import self_role
 from people_direct import create, enroll, fail, handoff
 from people_org import proposed, text_is
 from share_node import (
@@ -159,9 +159,9 @@ def member_ended(publisher, ana, cam, dan, database, expected, keys, end):
     refusal = retry("lifecycle_relay_refusal", lambda: relay_refusal(dan, database), bool, seconds=60)
     if keyed(dan, database, ["after-removal"])[0] is not None:
         fail("lifecycle_removed_member_received", "a record written after the grant end reached Dan")
-    access = self_access(dan, database)
-    if isinstance(access, dict) and access.get("role"):
-        fail("lifecycle_removed_member_role", "role=%s" % access.get("role"))
+    role = self_role(dan, database)
+    if role:
+        fail("lifecycle_removed_member_role", "role=%s" % role)
     report("3b. After Dan's grant end the relay refused his node (%s), he did not receive the next "
            "record and holds no role. The other %d members stayed active (%d read, %d submit, %d write) "
            "and the reader and the writer received that record."

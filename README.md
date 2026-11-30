@@ -307,8 +307,8 @@ lists a received database for any `submit` or `write` member.
 
 There is no database-wide write map. Access is the per-member role on the
 publisher-signed grant chain: `read`, `submit`, or `write`. People
-reads that role from the grant (and from `selfAccess` once LastDB folds
-`GrantState`). Deliver uses `grant#any`/`read`. Org uses `write`. Share uses
+reads that role from the grant, and its own role from `role` on the node's
+database row (what it may do there is `may`). Deliver uses `grant#any`/`read`. Org uses `write`. Share uses
 `submit` for proposals. A member with role `read` cannot submit. A circle
 link or a preset still chooses `read` or `submit` (or `write` for Org). A
 `write` member proposes changes to any record. A `submit` member proposes

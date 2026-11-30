@@ -61,15 +61,15 @@ def member_row(node_key, role):
 
 
 def grant_ends(reply):
-    """Each member's grant end (`untilMs`) from the folded chain grants."""
-    return {row["nodeKey"]: row["untilMs"] for row in reply.get("members") or []
-            if isinstance(row.get("nodeKey"), str) and type(row.get("untilMs")) is int}
+    """Each member's grant end (`until_ms`) from the folded chain grants."""
+    return {row["nodeKey"]: row["until_ms"] for row in reply.get("members") or []
+            if isinstance(row.get("nodeKey"), str) and type(row.get("until_ms")) is int}
 
 
 def renewing(reply):
-    """Each member's renew-until (`renewUntilMs`) from the folded chain grants."""
-    return {row["nodeKey"]: row["renewUntilMs"] for row in reply.get("members") or []
-            if isinstance(row.get("nodeKey"), str) and type(row.get("renewUntilMs")) is int}
+    """Each member's renew-until (`renew_until_ms`) from the folded chain grants."""
+    return {row["nodeKey"]: row["renew_until_ms"] for row in reply.get("members") or []
+            if isinstance(row.get("nodeKey"), str) and type(row.get("renew_until_ms")) is int}
 
 
 def members_from_grants(reply):
@@ -196,13 +196,13 @@ class Sharing:
         """Removing a member: LastDB sets renew-until to now. Access ends at the current grant end."""
         ack = self.chain_call(lambda: self.node.databases(
             "remove_member", database=database_id, grantee=grantee))
-        if (ack.get("databaseId") != database_id or type(ack.get("untilMs")) is not int
-                or type(ack.get("renewUntilMs")) is not int
+        if (ack.get("databaseId") != database_id or type(ack.get("until_ms")) is not int
+                or type(ack.get("renew_until_ms")) is not int
                 or not isinstance(ack.get("entryHash"), str) or not ack["entryHash"]
                 or type(ack.get("writerSeq")) is not int):
             raise PeopleError("LastDB returned a mismatched remove_member acknowledgement")
         return {"databaseId": database_id, "entryHash": ack["entryHash"], "writerSeq": ack["writerSeq"],
-                "untilMs": ack["untilMs"], "renewUntilMs": ack["renewUntilMs"]}
+                "untilMs": ack["until_ms"], "renewUntilMs": ack["renew_until_ms"]}
 
     def apply_ops(self, database_id, ops, policy):
         previous = self.node.get_record(PENDING_SCHEMA, database_id)
@@ -335,9 +335,11 @@ class Sharing:
 
 
 def checked_ack(ack, database_id, role, period_ms, renew_until_ms):
-    until_ms = ack.get("untilMs")
+    """The node answers a grant in the names of the request and of the signed grant:
+    `until_ms`, `period_ms`, `renew_until_ms`."""
+    until_ms = ack.get("until_ms")
     if (ack.get("databaseId") != database_id or ack.get("role") != role
-            or ack.get("periodMs") != period_ms or ack.get("renewUntilMs") != renew_until_ms
+            or ack.get("period_ms") != period_ms or ack.get("renew_until_ms") != renew_until_ms
             or type(until_ms) is not int
             or not isinstance(ack.get("entryHash"), str) or not ack["entryHash"]
             or type(ack.get("writerSeq")) is not int):

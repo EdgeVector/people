@@ -143,7 +143,7 @@ def owner_grant(node, database, grantee, role, length_ms=OUTSIDE_GRANT_LENGTH_MS
     ack = owner_databases(node, "grant", database=database, grantee=grantee, role=role,
                           until_ms=until_ms)
     require(ack.get("databaseId") == database and ack.get("role") == role
-            and ack.get("untilMs") == until_ms
+            and ack.get("until_ms") == until_ms
             and isinstance(ack.get("entryHash"), str) and type(ack.get("writerSeq")) is int,
             "owner_grant_ack")
     return ack

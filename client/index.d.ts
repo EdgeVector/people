@@ -59,14 +59,18 @@ export interface PeopleDatabaseSetup {
   definitions: Record<string, string>;
 }
 
-type PeopleGrantScope =
-  { writeSchemas: string[] | 'all' | 'write'; preset?: never }
-  | { preset: 'viewer' | 'commenter' | 'album-organizer'; writeSchemas?: never };
+/**
+ * What the grant gives on the whole database: a signed role, or one of People's names for one
+ * (`viewer` is `read`; `commenter` and `album-organizer` are `submit`).
+ */
+type PeopleGrantRole =
+  { role: 'read' | 'submit' | 'write'; preset?: never }
+  | { preset: 'viewer' | 'commenter' | 'album-organizer'; role?: never };
 
 export type PeopleSharingChange =
-  | ({ operation: 'setCircleBinding'; databaseId: string; circleId: string } & PeopleGrantScope)
+  | ({ operation: 'setCircleBinding'; databaseId: string; circleId: string } & PeopleGrantRole)
   | { operation: 'removeCircleBinding'; databaseId: string; circleId: string }
-  | ({ operation: 'setPersonGrant'; databaseId: string; nodeKey: string } & PeopleGrantScope)
+  | ({ operation: 'setPersonGrant'; databaseId: string; nodeKey: string } & PeopleGrantRole)
   | { operation: 'removePersonGrant'; databaseId: string; nodeKey: string };
 
 export interface PeopleSharingRequest {

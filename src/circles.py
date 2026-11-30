@@ -22,11 +22,14 @@ from lastdb import PeopleError
 from sharing import member_row
 
 
+# The signed roles of a grant, weakest first. A share is of a whole database: a role is all
+# People chooses for a person.
 STRENGTH = {"read": 0, "submit": 1, "write": 2}
+# People's own names for a role. A name chooses a signed role and nothing else.
+PRESETS = {"viewer": "read", "commenter": "submit", "album-organizer": "submit"}
 
 
 SCHEMA = "people/CirclePolicy"
-FULL = "all"
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 class GrantReview(PeopleError):
     def __init__(self, changes):
@@ -57,7 +60,7 @@ class Circles:
     def describe(self, database):
         return self.load(database)["circles"]
 
-    def plan(self, database, definitions, circles, *, review=None, direct_change=None):
+    def plan(self, database, circles, *, review=None, direct_change=None):
         if self.sharing.pending_edit(database):
             raise SavedSharingUpdate("A sharing request is waiting for confirmation.")
         policy = self.load(database)
@@ -65,7 +68,7 @@ class Circles:
         current = self.sharing.configuration(database)
         before = resolve(prior_circles)
         desired = resolve(circles)
-        before.update({key: before.get(key, []) for key in policy["direct"]})
+        before.update({key: before.get(key) for key in policy["direct"]})
         keys = set(desired)
         if self.people.by_keys(sorted(keys)).keys() != keys:
             raise PeopleError("save verified contacts before sharing with them")
@@ -75,9 +78,9 @@ class Circles:
             direct_key = direct_change["nodeKey"]
             if direct_key not in self.people.by_keys([direct_key]):
                 raise PeopleError("save this person's verified contact before sharing")
-            apply_direct_intent(direct, direct_change, definitions)
+            apply_direct_intent(direct, direct_change)
         ends = current.get("grantEnds") or {}
-        conflicts = outside_changes(members, before, policy, definitions, ends)
+        conflicts = outside_changes(members, before, policy, ends)
         if conflicts:
             choices = review or {}
             if set(choices) != {row["nodeKey"] for row in conflicts}:
@@ -85,20 +88,19 @@ class Circles:
             for row in conflicts:
                 key = row["nodeKey"]
                 if choices[key] == "keepDirect":
-                    direct[key] = scope_for_role(row["current"]["role"])
+                    direct[key] = row["current"]["role"]
                 elif choices[key] != "usePeople":
                     raise PeopleError("Choose how to resolve each outside grant.")
         for member in members:
             key = member["nodeKey"]
             if key in desired and key not in before and member["state"] == "active":
-                direct[key] = scope_for_role(member["role"])
+                direct[key] = member["role"]
         if direct_change and direct_change["operation"] == "removePersonGrant" \
                 and direct_change["nodeKey"] in desired:
             raise PeopleError("this person has access through a circle; remove them from it first")
         for key in direct:
-            desired.setdefault(key, [])
-        desired_roles = {key: role_from_scopes(scope, direct.get(key), definitions)
-                         for key, scope in desired.items()}
+            desired.setdefault(key, None)
+        desired_roles = {key: strongest(role, direct.get(key)) for key, role in desired.items()}
         confirmed = {key: row["role"] for key, row in policy.get("confirmed", {}).items()}
         ops = grant_ops(members, desired_roles, current.get("renewUntil") or {}, confirmed)
         replacement = projected_members(members, desired_roles)
@@ -139,58 +141,51 @@ def store_policy(node, database, circles):
         node.write_record(SCHEMA, database, {"circles": encoded}, previous)
 
 
-def normalize(requests, definitions):
+def role_named(text):
+    """Read a signed role, or one of People's names for one."""
+    role = PRESETS.get(text, text) if isinstance(text, str) else None
+    if role not in STRENGTH:
+        raise PeopleError("choose read, submit or write, or one of viewer, commenter and album-organizer")
+    return role
+
+
+def strongest(*roles):
+    """The strongest of the roles a person holds through circles and a direct grant."""
+    held = [role for role in roles if role is not None]
+    return max(held, key=STRENGTH.__getitem__) if held else "read"
+
+
+def normalize(requests):
     if not isinstance(requests, list) or len(requests) > 50:
         raise PeopleError("provide up to 50 circles")
     result = {}
     for circle in requests:
-        name, keys, scope = circle["name"], circle["members"], circle["writeSchemas"]
+        name, keys, role = circle["name"], circle["members"], circle.get("role")
         if not isinstance(name, str) or not (1 <= len(name.strip()) <= 64) or name.strip() in result:
             raise PeopleError("circle names must be unique and at most 64 characters")
         if not isinstance(keys, list) or any(not isinstance(key, str) or not DIGEST.fullmatch(key) for key in keys):
             raise PeopleError("circle members must be verified node keys")
-        if scope != FULL:
-            if not isinstance(scope, list) or any(not isinstance(item, str) or item not in definitions for item in scope):
-                raise PeopleError("select writable schemas installed in this database")
-            scope = sorted(set(scope))
+        if role not in STRENGTH:
+            raise PeopleError("a circle gives read, submit or write on a linked database")
         name = name.strip()
-        result[name] = {"name": name, "members": sorted(set(keys)), "writeSchemas": scope}
+        result[name] = {"name": name, "members": sorted(set(keys)), "role": role}
     return list(result.values())
 
 
 def resolve(circles):
+    """Each member's role through the circles: the strongest of the circles that hold them."""
     result = {}
     for circle in circles:
-        scope = circle["writeSchemas"]
         for key in circle["members"]:
-            previous = result.get(key, [])
-            result[key] = FULL if FULL in (scope, previous) else sorted(set(previous) | set(scope))
+            result[key] = strongest(circle["role"], result.get(key))
     return result
 
 
-def scope_for_role(role):
-    """A direct grant remembers read, submit, or write. The setup map decides schemas."""
-    if role == "write":
-        return "write"
-    return "all" if role == "submit" else []
-
-
-def role_for_scope(scope):
-    if scope == "write":
-        return "write"
-    return "submit" if scope else "read"
-
-
-def apply_direct_intent(direct, change, definitions):
+def apply_direct_intent(direct, change):
     if change["operation"] == "removePersonGrant":
         direct.pop(change["nodeKey"], None)
         return
-    key, scope = change["nodeKey"], change["writeSchemas"]
-    if scope != "write":
-        scope = normalize([{"name": "Direct grant", "members": [key], "writeSchemas": scope}],
-                          definitions)[0]["writeSchemas"]
-        scope = scope if scope == FULL else named_scope(scope, [])
-    direct[key] = scope
+    direct[change["nodeKey"]] = role_named(change["role"])
 
 
 def grant_value(member):
@@ -211,7 +206,7 @@ def confirmed_intent(members, desired_roles, ends):
     return confirmed
 
 
-def outside_changes(members, before, policy, definitions, ends):
+def outside_changes(members, before, policy, ends):
     """Chain grants that differ from People's last confirmed intent.
 
     A grant that exists only in People is ignored here: the chain is authority.
@@ -226,8 +221,7 @@ def outside_changes(members, before, policy, definitions, ends):
             continue
         previous = confirmed.get(key)
         if previous is None:
-            scope = combine_scope(before[key], policy["direct"].get(key), definitions)
-            previous = {"state": "active", "role": role_for_scope(scope)}
+            previous = {"state": "active", "role": strongest(before[key], policy["direct"].get(key))}
         else:
             fading = previous.get("fading") or {}
             previous = grant_value(previous)
@@ -238,12 +232,6 @@ def outside_changes(members, before, policy, definitions, ends):
         if previous != current:
             changes.append({"nodeKey": key, "confirmed": previous, "current": current})
     return changes
-
-
-def role_from_scopes(circle, direct, definitions):
-    if direct == "write":
-        return "write"
-    return role_for_scope(combine_scope(circle, direct, definitions))
 
 
 def grant_ops(members, desired_roles, renew_until, confirmed):
@@ -276,22 +264,3 @@ def projected_members(members, desired_roles):
             rows[key] = role
     return [member_row(key, rows[key]) for key in sorted(rows)]
 
-
-def combine_scope(circle, direct, definitions):
-    if FULL in (circle, direct):
-        return FULL
-    if isinstance(direct, dict):
-        return named_scope(circle, direct["names"])
-    if direct:
-        # A grant made outside People can list definition IDs. Keep it as written.
-        if not circle:
-            return direct
-        registered = {definition: name for name, definition in definitions.items()}
-        if any(registered.get(item) not in circle for item in direct):
-            raise PeopleError("review the direct grant before combining it with a circle")
-    return named_scope(circle, [])
-
-
-def named_scope(circle, direct):
-    names = sorted(set(circle) | set(direct))
-    return {"names": names} if names else []

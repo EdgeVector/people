@@ -4,6 +4,7 @@ import json
 import os
 from uuid import NAMESPACE_URL, uuid5
 
+from circles import role_named
 from lastdb import PeopleError
 
 
@@ -24,24 +25,6 @@ def new_circle_id(name, taken):
         if identity not in taken:
             return identity
         attempt += 1
-
-
-def parse_scope(text):
-    """Read `read`, `write`, `all`, or a comma-separated list of schema names.
-
-    `write` is the Org chain role: the publisher's node accepts a writer's change to
-    any record. `all` and schema names map to the Share `submit` role. Circles still choose the app map.
-    """
-    if text == "read":
-        return []
-    if text == "write":
-        return "write"
-    if text == "all":
-        return "all"
-    names = sorted({name.strip() for name in text.split(",") if name.strip()})
-    if not names:
-        raise PeopleError("write a scope as read, write, all, or schema names such as social/Comment")
-    return names
 
 
 def parse_review(app, entries):
@@ -69,20 +52,20 @@ def circle_set(app, name, *, members=None, links=(), unlink=(), rename=None, rev
     circles = app.reusable_circles.load().circles
     current = next((row for row in circles if same_circle(row, name)), None)
     rows = app.sharing.databases()
-    scopes = dict(current["links"]) if current else {}
+    roles = dict(current["links"]) if current else {}
     for link in links:
-        database, separator, scope = link.partition("=")
+        database, separator, role = link.partition("=")
         if not separator:
-            raise PeopleError("write --link as DATABASE=read, DATABASE=all, or DATABASE=Schema,Schema")
-        scopes[app.owned_whole(database, rows)["id"]] = parse_scope(scope)
+            raise PeopleError("write --link as DATABASE=read, DATABASE=submit or DATABASE=write")
+        roles[app.owned_whole(database, rows)["id"]] = role_named(role)
     for database in unlink:
-        scopes.pop(database if database in scopes else app.selected(database, rows)["id"], None)
+        roles.pop(database if database in roles else app.selected(database, rows)["id"], None)
     circle = {
         "id": current["id"] if current else new_circle_id(name, {row["id"] for row in circles}),
         "name": rename or (current["name"] if current else name),
         "members": (app.resolve_people(members) if members is not None
                     else current["members"] if current else []),
-        "links": scopes,
+        "links": roles,
     }
     result = app.reusable_circles.change({"circle": circle, "review": review}, apply=apply, token=token,
                                          defer=defer)
@@ -96,10 +79,10 @@ def circle_remove(app, selector, *, review=None, apply=False, token=None, defer=
     return {**result, "circle": circle}
 
 
-def grant_direct(app, operation, database, person, scope, *, review=None, apply=False, token=None):
+def grant_direct(app, operation, database, person, role, *, review=None, apply=False, token=None):
     """Give one person their own grant on an owned whole-database share. Grants only add."""
     change = {"operation": operation, "databaseId": app.owned_whole(database)["id"],
-              "nodeKey": app.resolve_people([person])[0], "writeSchemas": parse_scope(scope)}
+              "nodeKey": app.resolve_people([person])[0], "role": role_named(role)}
     return app.sharing_requests.owner_change(change, review, apply=apply, token=token)
 
 
@@ -156,9 +139,3 @@ def mint_invite(app, database, person, name, contact, open_link):
         key = app.resolve_people([person])[0]
     return app.invite_consent(database, key)
 
-
-def grant_role(scope):
-    """Map a People write scope to the signed-history chain role."""
-    if scope == "write":
-        return "write"
-    return "submit" if scope else "read"

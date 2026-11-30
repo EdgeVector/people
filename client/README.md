@@ -124,8 +124,8 @@ decides with `people request approve <requestId>` or
 fetch the result with `people.getSharingStatus(request.requestId)`. Status is
 `awaitingApproval`, `pending`, `needsReview`, `confirmed`, or `declined`.
 Retrying the same request UUID returns that outcome. When confirmed, use
-`sealInvitation` for a new recipient. Use `writeSchemas` in place of a preset
-to suggest the app's canonical schema names. A pending grant update blocks
+`sealInvitation` for a new recipient. Use `role` (`read`, `submit` or `write`) in place of a preset
+to name the signed role. A share is of a whole database: a grant names no schemas. A pending grant update blocks
 further changes to its database. Distinct databases can proceed with their own
 owner review.
 

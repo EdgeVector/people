@@ -110,7 +110,7 @@ def reader_refused(cam, publisher, database):
 
 def weaker_grant_kept(publisher, ana, database, keys, granted):
     """Grants only add. A weaker grant for the writer writes no entry, and it stays a writer."""
-    grant(publisher, database, keys["Ana"], "all", granted)
+    grant(publisher, database, keys["Ana"], "submit", granted)
     wait_role(ana, database, "write", None, "org_weaker_grant", "Ana")
     roles = {row.get("nodeKey"): row.get("role")
              for row in (people(publisher, "db", "show", database).get("sharing") or {}).get("members") or []}
@@ -192,7 +192,7 @@ def org_roster(programs, root, publisher, database, keys, granted):
     save_contacts(publisher, members)
     apply_presets(publisher, database, members)
     grant(publisher, database, keys["Cam"], "read", granted)
-    grant(publisher, database, keys["Bo"], "all", granted)
+    grant(publisher, database, keys["Bo"], "submit", granted)
     grant(publisher, database, keys["Ana"], "write", granted)
     expected = expected_roles(members, {keys["Cam"]: "read", keys["Bo"]: "submit", keys["Ana"]: "write"})
     counts = expect_roster(publisher, database, expected, "org_roster")

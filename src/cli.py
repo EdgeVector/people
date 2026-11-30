@@ -21,8 +21,8 @@ PERSON = flag("person", help="Saved contact name, or node key")
 DEFER = flag("--defer-conflicts", action="store_true",
              help="With --apply, leave a database with an unresolved outside grant pending for `db retry`")
 DATABASE = flag("database", help="Database name or ID")
-WRITE = flag("--write", default="read", metavar="read|write|all|Schema,Schema",
-             help="Chain role scope: read, write (Org: the publisher accepts any change), all/schemas (Share submit). Default: read")
+ROLE = flag("--role", default="read", metavar="read|submit|write",
+            help="The signed role, or People's name for one (viewer, commenter, album-organizer). Default: read")
 SETUP_VERSION = flag("--version", type=int, default=1, help="Setup version")
 
 COMMANDS = {
@@ -41,8 +41,8 @@ COMMANDS = {
         "set": ("Create a circle or change the named parts of one", (
             flag("circle", help="Circle name or ID"),
             flag("--members", metavar="PERSON,PERSON", help="Replace the members. Use '' for none"),
-            flag("--link", action="append", default=[], metavar="DATABASE=read|all|Schema,Schema",
-                 help="Link a database with a write scope. Members always read the whole database"),
+            flag("--link", action="append", default=[], metavar="DATABASE=read|submit|write",
+                 help="Link a database with the role its members get on the whole database"),
             flag("--unlink", action="append", default=[], metavar="DATABASE", help="Remove a database link"),
             flag("--rename", metavar="NAME"), RESOLVE, DEFER, *APPLY)),
         "remove": ("Remove a circle and the access it grants", (
@@ -67,7 +67,7 @@ COMMANDS = {
     "grant": ("Access for one person on one database", {
         "list": ("List active grants", (flag("database", nargs="?", help="Database name or ID. Default: all"),)),
         "set": ("Give one person their own grant on a whole-database share", (
-            DATABASE, PERSON, WRITE, RESOLVE, *APPLY)),
+            DATABASE, PERSON, ROLE, RESOLVE, *APPLY)),
         "remove": ("Remove one person's own grant: renewal stops and access ends at its grant end", (
             DATABASE, PERSON, RESOLVE, *APPLY)),
     }),

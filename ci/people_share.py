@@ -121,21 +121,21 @@ def grant_reader(publisher, database, person, reader_key):
     # Grant by node key so a second Ana contact on the synced personal DB cannot
     # make the display-name lookup ambiguous.
     del person
-    preview = people(publisher, "grant", "set", database, reader_key, "--write", "read")
+    preview = people(publisher, "grant", "set", database, reader_key, "--role", "read")
     require(preview.get("applied") is False and isinstance(preview.get("token"), str),
             "people_grant_reader_preview")
-    result = people(publisher, "grant", "set", database, reader_key, "--write", "read",
+    result = people(publisher, "grant", "set", database, reader_key, "--role", "read",
                     "--apply", "--token", preview["token"])
     require(result.get("applied") is True, "people_grant_reader")
     expect_roster(publisher, database, {"nodeKey": reader_key, "role": "read", "state": "active"})
 
 
 def weaker_reader(publisher, database, reader_key, grant_length):
-    preview = people(publisher, "grant", "set", database, reader_key, "--write", "read",
+    preview = people(publisher, "grant", "set", database, reader_key, "--role", "read",
                      grant_length=grant_length)
     require(preview.get("applied") is False and isinstance(preview.get("token"), str),
             "people_weaker_reader_preview")
-    result = people(publisher, "grant", "set", database, reader_key, "--write", "read",
+    result = people(publisher, "grant", "set", database, reader_key, "--role", "read",
                     "--apply", "--token", preview["token"], grant_length=grant_length)
     require(result.get("applied") is True, "people_weaker_reader")
 
@@ -328,7 +328,7 @@ def check_role_and_overview(programs, root, publisher, other_database, name, con
     retry("people_role_grants", lambda: roster(publisher, database),
           lambda config: config.get("members") == [])
     people(publisher, "invite", database, reader_key, refusal=b"grant access with a circle")
-    people(publisher, "grant", "set", database, reader_key, "--write", "all", "--apply",
+    people(publisher, "grant", "set", database, reader_key, "--role", "submit", "--apply",
            grant_length=SHORT_GRANT)
     contributor = {"nodeKey": reader_key, "role": "submit", "state": "active"}
     expect_roster(publisher, database, contributor)

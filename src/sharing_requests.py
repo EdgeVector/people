@@ -7,7 +7,7 @@ import re
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from lastdb import LastDBError, PeopleError, record_mutation
-from circles import DIGEST
+from circles import DIGEST, PRESETS, STRENGTH
 from request_index import RequestIndex
 from reusable_circles import confirm, encoded
 
@@ -17,11 +17,6 @@ SCHEMA = "people/SharingRequest"
 # so a preview and its apply agree.
 OWNER_CHANGES = uuid5(NAMESPACE_URL, "people/owner-change")
 APP_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\Z")
-PRESETS = {
-    "viewer": [],
-    "commenter": ["social/Comment"],
-    "album-organizer": ["social/Album", "social/AlbumItem"],
-}
 
 
 def uuid_key(value):
@@ -190,7 +185,7 @@ class SharingRequests:
             raise PeopleError("the circle no longer exists")
         links = dict(circle["links"])
         if change["operation"] == "setCircleBinding":
-            links[database] = change["writeSchemas"]
+            links[database] = change["role"]
         else:
             links.pop(database, None)
         return {**edit, "circle": {**circle, "links": links}}, operation, circle["name"]
@@ -217,25 +212,22 @@ def parse_change(change):
         raise PeopleError("choose a sharing declaration operation")
     result = {"operation": operation, "databaseId": database, **target}
     if operation in ("setCircleBinding", "setPersonGrant"):
-        return {**result, "writeSchemas": parse_scope(change, result.keys())}
+        return {**result, "role": parse_role(change, result.keys())}
     if change.keys() != result.keys():
-        raise PeopleError("a removal takes no write scope")
+        raise PeopleError("a removal takes no role")
     return result
 
 
-def parse_scope(change, fields):
+def parse_role(change, fields):
+    """A declaration names a signed role, or one of People's names for one."""
     if change.keys() == fields | {"preset"}:
         if isinstance(change["preset"], str) and change["preset"] in PRESETS:
             return PRESETS[change["preset"]]
         raise PeopleError("choose Viewer, Commenter, or Album organizer")
-    scope = change.get("writeSchemas")
-    if change.keys() != fields | {"writeSchemas"}:
-        raise PeopleError("choose one write preset or a list of installed schema names")
-    if scope in ("all", "write"):
-        return scope
-    if not isinstance(scope, list) or any(not isinstance(name, str) for name in scope):
-        raise PeopleError("choose installed schema names")
-    return sorted(set(scope))
+    role = change.get("role")
+    if change.keys() != fields | {"role"} or not isinstance(role, str) or role not in STRENGTH:
+        raise PeopleError("choose one preset, or the role read, submit or write")
+    return role
 
 
 def status(declaration, receipt=None):

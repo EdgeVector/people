@@ -44,9 +44,8 @@ def create(publisher, name):
     return database
 
 
-def grant(publisher, database, person, scope, granted):
-    # Share submit uses all. Org (--write write) is people-org.
-    arguments = ("grant", "set", database, person, "--write", scope)
+def grant(publisher, database, person, role, granted):
+    arguments = ("grant", "set", database, person, "--role", role)
     preview = people(publisher, *arguments)
     token = preview.get("token")
     token_ok = isinstance(token, str) and bool(token)
@@ -208,8 +207,8 @@ def share(programs, root, publisher, member_a, member_b, member_c, database, def
     publisher_key, keys = enroll(programs, publisher, members, root)
     # Grant by node key: personal-DB sync can leave several contacts with the
     # same display name on the fixed DEV publisher account.
-    grant(publisher, database, keys["Ana"], "all", granted)
-    grant(publisher, database, keys["Bo"], "all", granted)
+    grant(publisher, database, keys["Ana"], "submit", granted)
+    grant(publisher, database, keys["Bo"], "submit", granted)
     grant(publisher, database, keys["Cam"], "read", granted)
     for person, node, local_name, role in (
             ("Ana", member_a, "from-ana", "submit"),

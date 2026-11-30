@@ -54,7 +54,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `person list`, `person show PERSON` | The address book. One person, with what you share and what they share with you |
 | `person rename PERSON NAME`, `person remove PERSON` | Rename a contact. Remove one that has no active grant and is in no circle |
 | `circle list`, `circle show CIRCLE` | Circles, their members, and their linked databases |
-| `circle set CIRCLE [--members A,B] [--link DB=SCOPE] [--unlink DB] [--rename NAME]` | Create a circle, or change the named parts of one |
+| `circle set CIRCLE [--members A,B] [--link DB=ROLE] [--unlink DB] [--rename NAME]` | Create a circle, or change the named parts of one |
 | `circle remove CIRCLE` | Remove a circle and the access it grants |
 | `db create NAME [--setup shared-albums]` | Create a whole-database share, optionally from a named setup |
 | `db verify ID --setup NAME [--finish]` | Verify a database against a named setup |
@@ -62,7 +62,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `db accept [FILE] --publisher KEY [--name NAME]` | Accept a People consent code (file or stdin) |
 | `db retry [DB]` | Resume unfinished sharing updates |
 | `grant list [DB]` | Active grants |
-| `grant set DB PERSON --write SCOPE` | Give one person their own grant on a whole-database share |
+| `grant set DB PERSON --role ROLE` | Give one person their own grant on a whole-database share |
 | `grant remove DB PERSON` | Remove one person's own grant: renewal stops, access ends at its grant end |
 | `invite DB PERSON [--out FILE]` | Mint a hand-off consent code after a chain grant |
 | `invite DB --open [--out FILE]` | Mint a Deliver consent code after `grant#any` |
@@ -121,19 +121,18 @@ Put keys in `record_keys`. The route refuses a schema-level `key`.
 database.
 
 A circle is one list of people with links to any number of databases. Each
-link carries a write scope: `read`, `all`, or a comma-separated list of
-canonical schema names such as `social/Comment`. Every member can read each
-whole database. Write access combines across overlapping circles. `all` also
-covers future schemas. Grants only add, and there is no revoke. Every grant
+link carries a role on the whole database: `read`, `submit` or `write`. A
+share is of a whole database, so a link names no schemas. A person in several
+circles holds the strongest of their roles. Grants only add, and there is no revoke. Every grant
 People writes has a grant period, the grant length (`--grant-length`, default
 `24h`), and the owner's LastDB node renews it one period at a time; People
-never renews by hand. A weaker scope is a new grant at that role and applies
+never renews by hand. A weaker role is a new grant at that role and applies
 from the next period. Removing a member (`grant remove`, or taking a person out
 of every circle and direct grant) stops renewal: access ends at the current
 grant end, at most one grant period away.
 
 ```sh
-people circle set Family --members Ana,Bea --link family=social/Comment --link trips=read --apply
+people circle set Family --members Ana,Bea --link family=submit --link trips=read --apply
 people invite family Ana --out ana-consent.txt
 ```
 
@@ -141,7 +140,7 @@ For one person outside any circle, use a direct grant. It combines with the
 person's circle grants.
 
 ```sh
-people grant set family Cal --write social/Comment --apply
+people grant set family Cal --role submit --apply
 ```
 
 `invite` mints a People consent code after a signed chain grant. The JSON has
@@ -210,9 +209,10 @@ when retrying the same declaration. The proposal is saved with
 `awaitingApproval`. `people request status UUID` reports its outcome.
 
 An app can request a circle binding, remove a binding, set a direct person
-grant. It gives a list of installed
-canonical schema names or one of the `viewer`, `commenter`, or
-`album-organizer` presets.
+grant. It gives a `role` (`read`, `submit` or `write`) or a `preset`. The
+presets are People's names for a role: `viewer` is `read`, and `commenter`
+and `album-organizer` are `submit`. The same names work for `--role` and
+`--link`. Nothing but the signed role is granted.
 
 The owner decides:
 

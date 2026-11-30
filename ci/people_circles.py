@@ -1,4 +1,4 @@
-"""Exercise a People circle's whole-database reads and scoped writes in DEV."""
+"""Exercise a People circle's whole-database reads and a member's proposals in DEV."""
 
 from contextlib import closing
 import json
@@ -23,7 +23,6 @@ SCOPE = {"name": "whole-database", "version": 1}
 ALBUM = "dev-albums/Album"
 COMMENT = "dev-comments/Comment"
 STANDARD_COMMENT = "social/Comment"
-COMMENT_GRANT = {"names": [COMMENT, STANDARD_COMMENT]}
 # Per-run name: #1843 syncs the personal DB across the fixed DEV publisher, so a
 # reused "Family" circle keeps prior links/members and breaks declarations.
 CIRCLE_NAME = "Family-%s-%s" % (
@@ -31,7 +30,6 @@ CIRCLE_NAME = "Family-%s-%s" % (
     os.environ.get("GITHUB_RUN_ATTEMPT", "0"),
 )
 REFUSALS = (
-    ("select writable schemas", "circle_invalid_schema_selection"),
     ("save verified contacts", "circle_contact_unavailable"),
     ("share configuration is not confirmed", "circle_lastdb_unconfirmed"),
     ("grant_unconfirmed", "circle_lastdb_unconfirmed"),
@@ -219,7 +217,7 @@ def share_with_circle(publisher, recipient, database, second, definitions, reade
           and not circle["links"], "circle_starts_as_private_membership",
           saw("circle", revisions=len(revisions(created)), name=circle.get("name"),
               members=bool(circle.get("members")), links=bool(circle.get("links"))))
-    configure_bindings(publisher, circle, database, second, COMMENT_GRANT["names"])
+    configure_bindings(publisher, circle, database, second)
     granted = edit_circle(publisher, "--members", reader)
     check(all(row.get("status") == "confirmed" for row in granted["databases"]),
           "circle_grant_applied", saw("grant", statuses=[row.get("status") for row in granted["databases"]]))
@@ -242,15 +240,17 @@ def share_with_circle(publisher, recipient, database, second, definitions, reade
     observe_access(recipient, second, "active")
     definitions[COMMENT] = exercise_upgrade(publisher, recipient, database, definitions[COMMENT])
     # Grants only add. The weaker read link on the first database writes no entry,
-    # and the Comment link on the second raises Ana from read to submit.
-    read_links = ("--link", f"{database}=read", "--link", f"{second}={COMMENT}")
+    # and the submit link on the second raises Ana from read to submit.
+    read_links = ("--link", f"{database}=read", "--link", f"{second}=submit")
     edited = edit_circle(publisher, *read_links)
     check(all(row.get("status") == "confirmed" for row in edited["databases"]),
           "circle_edit_applied", saw("edit", statuses=[row.get("status") for row in edited["databases"]]))
     observe_access(recipient, second, "active", role="submit")
     observe_access(recipient, database, "active", role="submit")
     external_changes(publisher, circle, database, reader)
-    independent_update(publisher, circle["id"], second, database, reader, "all")
+    # The second database is linked at submit. A link at read is a change to plan, and the
+    # stronger grant made outside People then needs the owner's review.
+    independent_update(publisher, circle["id"], second, database, reader, "read")
     report("One reusable circle granted distinct access to two databases. A weaker link kept the stronger grant.")
 
 def create_database(owner, name):

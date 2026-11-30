@@ -19,6 +19,8 @@ This recipe follows one org database through that life:
    proposes. Ana, who never stopped, proposes again.
 6. The run ends with one more snapshot and sweep, so the relay holds the newest
    snapshot of the run's database and what follows it.
+7. The recipe counts how often each node restarted itself in place, and how many of
+   those it did not plan: a connected node that a sweep pushed behind.
 
 The role rules at org size are people-org.
 """
@@ -254,6 +256,23 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
     return everyone
 
 
+# Restarts in place the recipe plans. A node that is behind restarts once to move the snapshot
+# in before its store opens, and a running node once more when it reads behind: Cam, stopped
+# over the sweep, once; Eve, granted after it, twice.
+PLANNED_RESTARTS = 3
+RESTARTING = b"lastdbd: restarting in place"
+
+
+def self_restarts(nodes):
+    """Step 7. How often each node restarted itself in place, from its log."""
+    found = {}
+    for name, node in nodes:
+        path = node.daemon_log_path()
+        found[name] = path.read_bytes().count(RESTARTING) if path and path.is_file() else 0
+    report("7. Restarts in place: %s. The recipe planned %d; %d were not planned."
+           % (json.dumps(found, sort_keys=True), PLANNED_RESTARTS, sum(found.values()) - PLANNED_RESTARTS))
+
+
 def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
     started = time.monotonic()
     members = (("Ana", ana), ("Cam", cam), ("Dan", dan))
@@ -282,6 +301,7 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
            "%d members (%d read, %d submit, %d write). The life cycle took %.0fs."
            % (text, len(remaining), counts["read"], counts["submit"], counts["write"],
               time.monotonic() - started))
+    self_restarts((("publisher", publisher), ("Ana", ana), ("Cam", cam), ("Dan", dan), ("Eve", eve)))
 
 
 def operation(programs, root, publisher, recipient):

@@ -256,10 +256,10 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
     return everyone
 
 
-# Restarts in place the recipe plans. A node that is behind restarts once to move the snapshot
-# in before its store opens, and a running node once more when it reads behind: Cam, stopped
-# over the sweep, once; Eve, granted after it, twice.
-PLANNED_RESTARTS = 3
+# Restarts in place the recipe plans. A running node restarts once when it reads behind what
+# the relay kept; a start catches up with none. Eve, granted after the sweep, once; Cam, stopped
+# over it, never.
+PLANNED_RESTARTS = 1
 RESTARTING = b"lastdbd: restarting in place"
 
 

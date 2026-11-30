@@ -257,9 +257,10 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
 
 
 # Restarts in place the recipe plans. A running node restarts once when it reads behind what
-# the relay kept; a start catches up with none. Eve, granted after the sweep, once; Cam, stopped
-# over it, never.
-PLANNED_RESTARTS = 1
+# the relay kept; a start catches up with none; a join never restarts. Eve, granted after the
+# sweep, never: her database waits with its store closed until the grant, and then opens on the
+# owner's snapshot (lastdb #2037). Cam, stopped over the sweep, never.
+PLANNED_RESTARTS = 0
 RESTARTING = b"lastdbd: restarting in place"
 
 

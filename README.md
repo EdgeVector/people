@@ -269,7 +269,11 @@ first proposal the publisher processes is `published` and the other is
 `not_accepted`. An accepted change carries the proposing member's key as
 `created_by` and `updated_by`.
 `POST /v1/write` to a received database is refused for every member, whatever
-its role: HTTP 403, `a received database is read only`.
+its role: HTTP 403, `a received database is read only`. A node with the one
+write call (LastDB one-database-type step 7) answers by what the member's key
+may do instead: `pending` (HTTP 202) for a member that may propose, and HTTP
+403 for one that may not. The CI recipes accept both until People moves to
+that call.
 [How sharing works](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/cloud-api.md)
 
 People turns Share, Deliver and Org into publisher-signed grant

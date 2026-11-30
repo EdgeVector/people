@@ -23,6 +23,8 @@ from support import CREDENTIALS_FILE, OperationError, decode_json, require, summ
 
 SCHEMA = "dev-notes/Note"
 READ_ONLY = "a received database is read only"
+# The refusal of a node with the one write call, for a member that may neither write nor propose.
+NO_PERMISSION = "this node holds no permission to write in this database"
 CANNOT_SUBMIT = "this member cannot submit this shared mutation"
 
 
@@ -214,12 +216,19 @@ def keyed(node, database, keys):
 
 
 def write_member(node, database, update):
-    """POST /v1/write to a received database. "refused" is the 403 every member gets."""
+    """POST /v1/write to a received database.
+
+    A node before the one write call refuses every member: "refused" (403). A node with it asks what the
+    member's key may do: "pending" (202) for a member that may propose, "refused" (403) for one that may not.
+    """
     status, raw = exchange(node, "POST", "/v1/write", {"mutations": [owned_item(database, update)]})
     if status == 200:
         require(decoded(status, raw, "member_write", ok=False).get("written") == 1, "member_write")
         return "committed"
-    if status == 403 and READ_ONLY.encode() in raw:
+    if status == 202:
+        require(decode_json(raw).get("status") == "pending", "member_write_pending")
+        return "pending"
+    if status == 403 and (READ_ONLY.encode() in raw or NO_PERMISSION.encode() in raw):
         return "refused"
     pinned("member_write_rejected", status, raw)
 

@@ -220,9 +220,11 @@ def share(programs, root, publisher, ana, bo, cam, database, granted):
     shown_text(bo, publisher, database, "submit")
     writer_creates(ana, everyone, database, keys)
     writer_changes_seed(ana, everyone, database, keys)
+    outcomes = {}
     for name, node in (("Ana", ana), ("Bo", bo)):
-        refuse_write(node, name, database, "org-direct", "org_member_write")
-    report("The writer's and the contributor's /v1/write to the received database were refused with 403.")
+        outcomes[name] = refuse_write(node, name, database, "org-direct-%s" % name.lower(), "org_member_write")
+    report("The writer's and the contributor's /v1/write to the received database: %s (refused with 403, or "
+           "pending as a proposal on a node with the one write call)." % outcomes)
     contributor_rules(ana, bo, everyone, database, keys)
     reader_refused(cam, publisher, database)
     weaker_grant_kept(publisher, ana, database, keys, granted)

@@ -159,28 +159,36 @@ def follow(everyone, database, definition, author):
     report("A later proposal was accepted and is visible on every member, including the reader.")
 
 
-def refuse_write(node, name, database, key, stage):
-    """A /v1/write to a received database is a 403 for every member. No record lands locally."""
+def refuse_write(node, name, database, key, stage, reader=False):
+    """A /v1/write to a received database by a member. Returns "refused" or "pending".
+
+    A node before the one write call refuses every member with 403, and no record lands locally. A node
+    with it refuses a member that may not propose (`reader`), and answers `pending` for a member that
+    may: the write is then a proposal, and the publisher decides it.
+    """
     outcome = write_member(node, database, note("Direct write", key))
+    if outcome == "pending" and not reader:
+        return outcome
     if outcome != "refused":
         fail(stage, "outcome=%s" % label(outcome))
     row = keyed(node, database, [key])[0]
     if row is not None:
         fail("%s_kept" % stage, row_report((name,), [row], "differed"))
+    return outcome
 
 
 def refuse_reader(member, database, definition):
     refuse_proposal(member, database, proposal(definition, "reader-write", "From the reader"),
                     "direct_reader_proposal")
-    refuse_write(member, "Cam", database, "reader-write", "direct_reader_write")
+    refuse_write(member, "Cam", database, "reader-write", "direct_reader_write", reader=True)
     report("C was refused on the submissions route (403) and on /v1/write, and holds no local record.")
 
 
 def close_direct(everyone, database, definition, keys):
     ana, bo = everyone[1][1], everyone[2][1]
     # Nothing unaccepted was ever written locally.
-    refuse_write(ana, "Ana", database, "direct-closed", "direct_write_refused_after_lowering")
-    for name, node in everyone:
+    closed = refuse_write(ana, "Ana", database, "direct-closed", "direct_write_refused_after_lowering")
+    for name, node in everyone if closed == "refused" else ():
         row = keyed(node, database, ["direct-closed"])[0]
         if row is not None:
             fail("direct_refused_record_kept", row_report((name,), [row], "differed"))

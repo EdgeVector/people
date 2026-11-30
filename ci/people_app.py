@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from harness import while_restarting
 from node import Connection
 from support import CREDENTIALS_FILE, OperationError, decode_json, require, retry, summary
 
@@ -225,11 +226,13 @@ def pick(node, spec, intent, database):
 def content(node, app, method, path, body=None, status=200):
     """One owner-socket call. The caller names a database in the body when the route takes one."""
     headers = {"X-LastDB-Client": app, "Content-Type": "application/json"}
-    with closing(Connection(node.socket)) as connection:
-        connection.request(method, path, None if body is None else json.dumps(body).encode(), headers)
-        with connection.getresponse() as reply:
-            require(reply.status == status, f"people_content_{app}_http_{reply.status}")
-            return decode_json(reply.read(65537)) if status == 200 else None
+    def call():
+        with closing(Connection(node.socket)) as connection:
+            connection.request(method, path, None if body is None else json.dumps(body).encode(), headers)
+            with connection.getresponse() as reply:
+                require(reply.status == status, f"people_content_{app}_http_{reply.status}")
+                return decode_json(reply.read(65537)) if status == 200 else None
+    return while_restarting(call)
 
 
 def read_named(node, app, schema, key, database=None):

@@ -33,6 +33,26 @@ class UnixConnection(http.client.HTTPConnection):
         self.sock.connect(str(self.path))
 
 
+# A node that finds a database behind what its relay kept stops cleanly and starts again in place
+# (lastdb `docs/designs/catch-up-at-startup.md`). Its sockets are away for that long.
+RESTART_SECONDS = 90
+
+
+def while_restarting(call):
+    """Run `call`, which opens a node's socket and sends one request, again while the socket is away.
+
+    Only a failed connect is tried again: nothing was sent, so no request runs twice.
+    """
+    deadline = time.monotonic() + RESTART_SECONDS
+    while True:
+        try:
+            return call()
+        except (FileNotFoundError, ConnectionRefusedError):
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(1)
+
+
 def classify_socket_refusal(path, response, *, decode_json_fn=json.loads, ignored_decode_errors=(ValueError,)):
     refusal = {"operation": SOCKET_OPERATIONS.get(path, "other"), "status": response.status, "reason": "unrecognized"}
     try:

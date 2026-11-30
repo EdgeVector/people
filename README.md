@@ -25,8 +25,7 @@ lists the extension `databases`. The JSON body carries `action`:
 | `grant`, `grants` | Append or fold publisher-signed chain grants (authority) |
 | `heads`, `relays`, `bootstrap_relay` | Signed heads for comparison; relay URL bootstrap |
 | `share_link` | Mint local open-link material that People wraps as a consent code (no ExeMem) |
-| `submit`, `submission_status` | A content app submits one proposal and reads its state. People's own commands do not call these |
-| `change` | A content app changes one record. An owned database applies it; a received one queues it as a proposal. People's own commands do not call it |
+| `write_status` | A content app reads what became of a write that waits for the publisher. People's own commands do not call it |
 
 `declare_schema` sends `app_id` from the catalog on the app socket and on the
 owner socket. The shared-albums catalog uses `app_id` `social` and the names
@@ -235,26 +234,29 @@ outside that trust boundary before treating owner approval as app isolation.
 
 Only the publisher's signature puts a record into a shared database. Every
 member change is a proposal. An active member with role `write` or `submit` can propose
-a change. The receiver posts
-`POST /v1/x/databases` with `"action": "submit"`, the database id, the
-mutation document, and `idempotency_key` (one non-nil lowercase UUID). The
-call answers 202 with `ok`, `status: submitted`, `mutation_id`, and
-`submission_sequence`. It does not write a record on the receiver, and the
-local copy stays as it was until the publisher accepts the proposal and the
-receiver pulls it. An owned
-database or an unknown id answers 404. A share that is not a whole database
-answers 403. A member whose role is `read` is refused: HTTP 403, code
-`permission_denied`, message `this member cannot submit this shared mutation`,
-and no `Retry-After`. Do not retry. The publisher does not receive that
+a change. There is one write call for every database: the receiver posts
+`POST /v1/write` with one mutation that names the database, and may send an
+`Idempotency-Key` header (one non-nil lowercase UUID) to choose the id. The
+node asks what its key may do in that database. Where it may write directly
+(the publisher's node), the write is applied and the call answers 200 with
+`status: applied`. Where it may only propose, the call answers 202 with
+`status: pending`, `mutation_id`, and `submission_sequence`. It does not
+write a record on the receiver, and the local copy stays as it was until the
+publisher accepts the proposal and the receiver pulls it. A write that waits
+is one mutation with no file. An unknown id answers 404. A member whose role
+is `read` is refused: HTTP 403, code `permission_denied`, message
+`this node holds no permission to write in this database`, and no
+`Retry-After`. Do not retry. The publisher does not receive that
 proposal. Only the publisher's LastDB can read pending changes. It
 incorporates accepted proposals onto the signed history. Receivers follow
 that log and can read the resulting record after it syncs, with
 `POST /v1/read` and the `database` field. An app that wants to show the
 sender's own change before the publisher accepts it uses
-`"action": "submission_status"` and shows that pending state. The status is
-`submitted` (the publisher has not decided), `published` (accepted),
-`not_accepted` (the publisher said no, and the answer is final) or `unknown`
-(this node never submitted that id). The publisher accepts any create,
+`"action": "write_status"` (`POST /v1/x/databases`, with `database` and
+`mutation_id`) and shows that pending state. The status is `pending` (the
+publisher has not decided), `published` (accepted), `not_accepted` (the
+publisher said no, and the answer is final) or `unknown` (this node signed no
+pending write under that id; a write the node applied itself has no status). The publisher accepts any create,
 replace or delete from a `write` member. It accepts a create from a `submit`
 member, and a replace or delete only of a record that member created. The
 `expected` check still applies. Since EdgeVector/lastdb#2041 the member's own
@@ -294,11 +296,11 @@ so a member's change takes effect once a publisher device is online to accept it
 what the publisher's node accepts from it. The publisher's view has no `writeAccess`.
 
 People's commands do not change records of a received database. An app that does
-calls the LastDB app SDK's `changeRecord(schema, op)` (the `change` action of the
-`databases` extension). An owned database answers `applied`. A received database
-answers `pending` (a proposal, `submissionSequence` set), and the app shows it as a
-proposal until `submission_status` says `published` or `not_accepted`. A reader is
-refused, and a change that carries a file is refused. `pick-database --intent write`
+calls the LastDB app SDK's `write([item])` (`POST /v1/write`). A database the node may
+write directly answers `applied`. A received database answers `pending` (a proposal,
+`submission_sequence` set), and the app shows it as a proposal until
+`getWriteStatus(mutationId)` says `published` or `not_accepted`. A reader is
+refused, and a write that waits and carries a file is refused. `pick-database --intent write`
 lists a received database for any `submit` or `write` member.
 
 ## What members can change
@@ -321,9 +323,8 @@ path.
 the databases that match. Add `--database ID` to check one selection. The
 command returns that database's id, name, and spec. The app names that id in
 the `database` field of each `POST /v1/read` and `POST /v1/write` item. A
-`/v1/write` to a received database is refused. An app changes a received
-whole-database share with `changeRecord` (see Org), which queues the proposal
-described in How sharing works. LastDB
+`/v1/write` to a received database is a proposal for a `submit` or `write`
+member (see Org and How sharing works), and is refused for a reader. LastDB
 limits an app by the schemas it declared, not by database.
 
 JavaScript and TypeScript apps use [`@lastdb/people-client`](client/README.md)
@@ -401,7 +402,7 @@ gh workflow run dev-sharing.yml -R EdgeVector/people \
   -f lastdb_source_sha=b6e7233138b8b5c7afa5c719ed409f259969de92
 ```
 
-`people-org` needs a LastDB build with `changeRecord` (the app SDK 0.20.0) and the owner inbox that accepts proposals as owner writes (EdgeVector/lastdb#1977).
+`people-org` needs a LastDB build with the one write call and `getWriteStatus` (EdgeVector/lastdb#2046 and #2048), the list of databases that reports `may` (EdgeVector/lastdb#2049), and the owner inbox that accepts proposals as owner writes (EdgeVector/lastdb#1977).
 `people-org-lifecycle` also needs the shared-database snapshot, cleanup and restore of unified sharing (EdgeVector/lastdb#1995) and a relay that accepts them (the ExeMem DEV relay does).
 
 A red run on `main` from a schedule or a push opens or updates one GitHub

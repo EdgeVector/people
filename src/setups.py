@@ -9,6 +9,7 @@ import re
 import secrets
 
 from lastdb import LastDBError, PeopleError
+from sharing import may
 
 
 SHARED_ALBUMS = "shared-albums"
@@ -51,7 +52,7 @@ class Setups:
         if selector == "databaseId":
             database = self.database(value)
             if finish:
-                if database["kind"] != "shareable" or not database.get("name"):
+                if not may(database, "grant") or not database.get("name"):
                     raise PeopleError("select a named database you own to finish setup")
                 database, verified = self.provision(
                     database["name"], definitions, existing=database)
@@ -65,7 +66,7 @@ class Setups:
     def database(self, database_id):
         row = next((row for row in self.sharing.databases() if row["id"] == database_id), None)
         if (row is None or row.get("sharingMode") != "whole_database"
-                or row.get("kind") not in ("shareable", "received") or row.get("state") != "ready"):
+                or row.get("default") or row.get("state") != "ready"):
             raise PeopleError("select a ready whole-database share by ID")
         return row
 
@@ -83,7 +84,7 @@ class Setups:
             database = existing or self.database(stored)
         else:
             database = self.created(name, stored)
-        if (existing and database["id"] != existing["id"]) or database["kind"] != "shareable":
+        if (existing and database["id"] != existing["id"]) or not may(database, "grant"):
             raise PeopleError("this setup belongs to an owned database")
         database_id = database["id"]
         if database_id != stored:

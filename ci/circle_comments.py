@@ -1,6 +1,6 @@
 """Comment ownership, schema upgrade, and proposal settlement for people-circles.
 
-Proposals settle on the signed chain. Status comes from submission_status and
+Proposals settle on the signed chain. Status comes from the write status call and
 local record reads — not ExeMem mutation-log inbox/list APIs.
 """
 
@@ -159,7 +159,7 @@ def exercise_upgrade(publisher, recipient, database, previous):
 
 
 def verify_results(recipient, database, queued):
-    results = sdk(recipient, "submission-status", database=database, ids=[*queued, str(uuid.uuid4())])
+    results = sdk(recipient, "write-status", database=database, ids=[*queued, str(uuid.uuid4())])
     found = _statuses(results)
     # published (accepted), not_accepted (the publisher said no), unknown (never submitted: the
     # last id, and the second when Ana's own node refused that change before it sent it).
@@ -173,7 +173,7 @@ def verify_settled_retry(publisher, recipient, database, update, mutation_id):
     del publisher
     _same_database(recipient, database)
     recipe.submit(recipient, database, update, mutation_id=mutation_id)
-    results = sdk(recipient, "submission-status", database=database, ids=[mutation_id])
+    results = sdk(recipient, "write-status", database=database, ids=[mutation_id])
     found = _statuses(results)
     check(found == ["published"], "circle_retry_preserves_outcome",
           "statuses=%s n=%s" % (status_text(found), len(found)))
@@ -182,7 +182,7 @@ def verify_settled_retry(publisher, recipient, database, update, mutation_id):
 
 def queue_and_restart(publisher, recipient, database, updates, *, check_status=False, outcomes=None,
                       refusable=None):
-    """Submit while the publisher is down; settle via submission_status after restart.
+    """Submit while the publisher is down; settle via the write status call after restart.
 
     The publisher decides every id it receives: published or not_accepted. outcomes, when
     given, names the final status of each update in order. refusable maps the position of
@@ -195,12 +195,12 @@ def queue_and_restart(publisher, recipient, database, updates, *, check_status=F
     try:
         queued, refused = _queue(recipe, recipient, database, updates, refusable or {})
         if check_status:
-            results = sdk(recipient, "submission-status", database=database, ids=queued)
+            results = sdk(recipient, "write-status", database=database, ids=queued)
             found = _statuses(results)
-            pending = ["unknown" if index in refused else "submitted" for index in range(len(queued))]
+            pending = ["unknown" if index in refused else "pending" for index in range(len(queued))]
             check(isinstance(results, list) and found == pending,
                   "circle_sdk_proposals_pending", "statuses=%s n=%s" % (status_text(found), len(found)))
-        summary("Proposals stayed submitted on the member while the publisher was stopped."
+        summary("Proposals stayed pending on the member while the publisher was stopped."
                 + (" The member's own node refused %s by the record rule, and did not send it."
                    % len(refused) if refused else ""))
     finally:
@@ -213,7 +213,7 @@ def queue_and_restart(publisher, recipient, database, updates, *, check_status=F
             for index, item in enumerate(statuses))
 
     final = wait("circle_publisher_consumed_submissions",
-                 lambda: sdk(recipient, "submission-status", database=database, ids=queued),
+                 lambda: sdk(recipient, "write-status", database=database, ids=queued),
                  settled,
                  lambda rows, reason: "%s statuses=%s" % (reason, status_text(_statuses(rows))))
     found = _statuses(final)

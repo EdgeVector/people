@@ -300,7 +300,7 @@ def share_albums(publisher, recipient, root, name, database, reader_key, publish
     require(read_album(recipient, selections, database, "album-1", ALBUMS[1]), "people_apps_second_album")
     # Shared file sync (LastDB API v48+): Photo full file + inline thumbnail.
     prove_shared_photo(publisher, recipient, database, root)
-    # A received database is read only for every member, and a reader cannot propose.
+    # A reader may neither write nor propose: the one write call refuses it.
     require(write_member(recipient, database, {
         "schema": SCHEMA, "key_value": {"hash": "reader-append"}, "mutation_type": "create",
         "record": {"title": "Reader append"}}) == "refused", "people_reader_append")

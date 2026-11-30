@@ -159,39 +159,39 @@ def follow(everyone, database, definition, author):
     report("A later proposal was accepted and is visible on every member, including the reader.")
 
 
-def refuse_write(node, name, database, key, stage, reader=False):
-    """A /v1/write to a received database by a member. Returns "refused" or "pending".
+def member_write(node, name, database, key, stage, expect="pending"):
+    """A /v1/write by a member to a database its node received. The node asks what its key may do.
 
-    A node before the one write call refuses every member with 403, and no record lands locally. A node
-    with it refuses a member that may not propose (`reader`), and answers `pending` for a member that
-    may: the write is then a proposal, and the publisher decides it.
+    A member that may propose gets `pending`: the write is a proposal, and the publisher decides it.
+    A member that may not gets `refused` (403). Either way the node does not change its own copy.
+    Any other answer than `expect` fails.
     """
     outcome = write_member(node, database, note("Direct write", key))
-    if outcome == "pending" and not reader:
-        return outcome
-    if outcome != "refused":
-        fail(stage, "outcome=%s" % label(outcome))
+    if outcome != expect:
+        fail(stage, "outcome=%s expected=%s" % (label(outcome), expect))
     row = keyed(node, database, [key])[0]
     if row is not None:
         fail("%s_kept" % stage, row_report((name,), [row], "differed"))
     return outcome
 
 
+def refuse_write(node, name, database, key, stage):
+    """A /v1/write by a member that may not propose is a 403, and no record lands locally."""
+    return member_write(node, name, database, key, stage, expect="refused")
+
+
 def refuse_reader(member, database, definition):
     refuse_proposal(member, database, proposal(definition, "reader-write", "From the reader"),
                     "direct_reader_proposal")
-    refuse_write(member, "Cam", database, "reader-write", "direct_reader_write", reader=True)
-    report("C was refused on the submissions route (403) and on /v1/write, and holds no local record.")
+    refuse_write(member, "Cam", database, "reader-write", "direct_reader_write")
+    report("C's writes were refused by the one write call (403), and C holds no local record.")
 
 
 def close_direct(everyone, database, definition, keys):
     ana, bo = everyone[1][1], everyone[2][1]
-    # Nothing unaccepted was ever written locally.
-    closed = refuse_write(ana, "Ana", database, "direct-closed", "direct_write_refused_after_lowering")
-    for name, node in everyone if closed == "refused" else ():
-        row = keyed(node, database, ["direct-closed"])[0]
-        if row is not None:
-            fail("direct_refused_record_kept", row_report((name,), [row], "differed"))
+    # A plain write by a member that may propose is a proposal: nothing is written locally before
+    # the publisher decides it.
+    member_write(ana, "Ana", database, "direct-closed", "direct_write_pending_at_close")
     mine, theirs = keyed(ana, database, ["direct-1"])[0], keyed(bo, database, ["direct-1"])[0]
     if not (mine and mine.get("revision") and theirs and theirs.get("revision")):
         fail("direct_revision_missing", row_report(("Ana", "Bo"), [mine, theirs], "differed"))
@@ -204,7 +204,8 @@ def close_direct(everyone, database, definition, keys):
     watch_rows(everyone, database, "proposed", "direct_proposal",
                lambda rows: all(row and row["fields"].get("text") == "Through a proposal" for row in rows))
     report("A's edit of her own record was published, B's edit of it %s, "
-           "and B's new record was published. A direct write was still refused and left nothing to undo." % foreign)
+           "and B's new record was published. A plain write by A was queued as a proposal and changed nothing "
+           "on A's node before the publisher decided it." % foreign)
 
 
 def share(programs, root, publisher, member_a, member_b, member_c, database, definition, granted):
@@ -229,7 +230,7 @@ def share(programs, root, publisher, member_a, member_b, member_c, database, def
     wait_role(member_a, database, "submit", None, "direct_access_a", "Ana")
     wait_role(member_b, database, "submit", None, "direct_access_b", "Bo")
     wait_role(member_c, database, "read", None, "direct_access_c", "Cam")
-    refuse_write(member_a, "Ana", database, "direct-refused", "direct_write_refused")
+    member_write(member_a, "Ana", database, "direct-plain-write", "direct_write_pending")
     submit_and_wait(member_a, database, proposal(definition, "direct-1", "From Ana"), "direct_member_decided")
     authored(everyone, database, "direct-1", "From Ana", keys["Ana"], "direct_member_visible")
     report("A's accepted proposal is on every node, with A's node key as created_by and updated_by.")

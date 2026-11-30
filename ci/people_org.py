@@ -101,12 +101,12 @@ def shown_text(member, publisher, database, role):
 
 def reader_refused(cam, publisher, database):
     answer = change(cam, database, "org-reader", "From the reader")
-    if answer != {"refused": "PermissionDeniedError"}:
+    if answer != {"refused": "permission_denied"}:
         fail("org_reader_not_refused", "status=%s" % (answer.get("status") or answer.get("refused") or "-"))
     for node in (cam, publisher):
         if keyed(node, database, ["org-reader"])[0] is not None:
             fail("org_reader_record", "the reader's refused change left a record")
-    report("The reader's change was refused (PermissionDeniedError) and left no record.")
+    report("The reader's change was refused (403 permission_denied) and left no record.")
 
 
 def weaker_grant_kept(publisher, ana, database, keys, granted):

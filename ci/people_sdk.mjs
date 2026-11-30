@@ -69,8 +69,9 @@ try {
       try {
         result = await root.write([input.item]);
       } catch (error) {
-        if (!error || error.name !== 'PermissionDeniedError') throw error;
-        result = { refused: error.name };
+        // The write call refuses with the app API error: HTTP 403, code permission_denied.
+        if (!error || error.status !== 403 || error.code !== 'permission_denied') throw error;
+        result = { refused: error.code };
       }
       break;
     }

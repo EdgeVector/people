@@ -14,6 +14,7 @@ from contextlib import closing
 from pathlib import Path
 from urllib.parse import quote
 
+from harness import while_restarting
 from node import Connection, OwnedNode
 from people_app import owned_item, record_key
 from support import CREDENTIALS_FILE, OperationError, decode_json, require, summary, timeout_detail
@@ -65,12 +66,14 @@ def exchange(node, method, path, body=None, *, empty=False, headers=None):
         payload = None
     else:
         payload = json.dumps(body, separators=(",", ":")).encode()
-    with closing(Connection(node.socket)) as connection:
-        connection.request(method, path, payload, request_headers)
-        with connection.getresponse() as reply:
-            raw = reply.read(65537)
-            require(len(raw) <= 65536, "share_socket_size")
-            return reply.status, raw
+    def call():
+        with closing(Connection(node.socket)) as connection:
+            connection.request(method, path, payload, request_headers)
+            with connection.getresponse() as reply:
+                raw = reply.read(65537)
+                require(len(raw) <= 65536, "share_socket_size")
+                return reply.status, raw
+    return while_restarting(call)
 
 
 def decoded(status, raw, code, *, ok=True):

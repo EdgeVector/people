@@ -14,6 +14,7 @@ payment_hold, err (the cloud sync last_error), and n (how many databases
 that status lists).
 """
 
+import http.client
 import re
 import time
 
@@ -55,6 +56,9 @@ def watch(stage, read, done, describe, observe=None):
             value = read()
         except OperationError as error:
             last_error = error
+        except (OSError, http.client.HTTPException):
+            # The node restarts itself in place and cut this read off. The poll reads again.
+            pass
         else:
             seen = value
             last_error = None

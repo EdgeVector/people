@@ -6,6 +6,7 @@ never print a key or a credential. ExeMem share_link / share-config paths are
 gone; open hand-off is a People consent code.
 """
 
+import http.client
 import json
 import re
 import time
@@ -95,6 +96,9 @@ def until(stage, read, done):
             value = read()
         except OperationError as error:
             last = error
+        except (OSError, http.client.HTTPException):
+            # The node restarts itself in place and cut this read off. The poll reads again.
+            pass
         else:
             last_value = value
             if done(value):

@@ -22,32 +22,19 @@ def render(value):
     return fields(value)
 
 
-def scope(writes):
-    """A link or a preset chooses read or submit. It does not name the schemas the node will allow."""
-    if writes == "all":
-        return "can submit changes"
-    names = writes.get("names", []) if isinstance(writes, dict) else writes or []
-    return "can submit changes" if names else "read only"
+# What each signed role lets a member do, in People's words.
+ROLE = {"read": "read only", "submit": "can submit changes", "write": "can propose a change to any record"}
 
 
 def grant(member):
-    if not member:
-        return "no access"
-    if member.get("role") == "write":
-        return "can propose a change to any record"
-    if member.get("role") == "submit":
-        return "can submit changes"
-    if member.get("role") == "read":
-        return "read only"
-    return scope(member.get("writeSchemas"))
+    return ROLE[member["role"]] if member else "no access"
 
 
 def cell(key, value):
     if value is None:
         return "-"
-    if key in ("writeSchemas", "links"):
-        return scope(value) if key == "writeSchemas" else ", ".join(
-            f"{database}: {scope(writes)}" for database, writes in value.items()) or "-"
+    if key == "links" and isinstance(value, dict):
+        return ", ".join(f"{database}: {ROLE[role]}" for database, role in value.items()) or "-"
     if isinstance(value, list):
         return ", ".join(cell(None, item) for item in value) or "-"
     if isinstance(value, dict):
@@ -73,7 +60,7 @@ def fields(value, indent=""):
         if isinstance(item, list) and item and all(isinstance(row, dict) for row in item):
             lines.append(f"{indent}{key}:")
             lines.extend(f"{indent}  {line}" for line in table(item).splitlines())
-        elif isinstance(item, dict) and key not in ("writeSchemas", "links"):
+        elif isinstance(item, dict) and key != "links":
             lines.append(f"{indent}{key}:")
             lines.append(fields(item, indent + "  "))
         else:

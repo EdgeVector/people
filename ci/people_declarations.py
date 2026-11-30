@@ -11,7 +11,7 @@ from share_node import chain_grants, owner_grant
 from support import OperationError, require, summary
 
 
-def configure_bindings(publisher, circle, first, second, scopes):
+def configure_bindings(publisher, circle, first, second):
     # Personal-DB sync can leave circles from earlier DEV runs; only this circle
     # must be present.
     found = sdk(publisher, "circles")
@@ -21,7 +21,7 @@ def configure_bindings(publisher, circle, first, second, scopes):
     decline_binding(publisher, circle["id"], first)
     requests = []
     for app, database, grant in (
-        ("photo-journal", first, {"writeSchemas": scopes}),
+        ("photo-journal", first, {"role": "submit"}),
         ("album-viewer", second, {"preset": "viewer"}),
     ):
         declaration = propose(publisher, app, {"operation": "setCircleBinding", "databaseId": database,
@@ -39,7 +39,7 @@ def configure_bindings(publisher, circle, first, second, scopes):
         require(status["status"] == "confirmed", "app_request_confirmed_empty_circle")
     require(not people(publisher, "request", "list")["requests"], "app_confirmed_requests_leave_list")
     links = next(row["links"] for row in people(publisher, "circle", "list") if row["id"] == circle["id"])
-    want = {first: sorted(scopes), second: []}
+    want = {first: "submit", second: "read"}
     require(links == want, "app_declarations_saved",
             detail="got=%s want=%s" % (json.dumps(links, sort_keys=True), json.dumps(want, sort_keys=True)))
     summary("Two app callers proposed independent bindings through the packaged SDK. The owner approved "
@@ -159,11 +159,11 @@ def person_requests(publisher, database, reader, separate):
             "publisher kept the other independent grant in place.")
 
 
-def independent_update(publisher, circle_id, first, second, reader, scope):
+def independent_update(publisher, circle_id, first, second, reader, role):
     # Grants only add, so the outside change on the first database is a stronger grant.
     owner_grant(publisher, first, reader, "write")
     first_before = roster(publisher, first)
-    edit = ("circle", "set", circle_id, "--link", f"{first}={scope}")
+    edit = ("circle", "set", circle_id, "--link", f"{first}={role}")
     preview = people(publisher, *edit)
     require(preview["databases"][0]["conflicts"][0]["nodeKey"] == reader,
             "app_overlapping_owner_edit_needs_review")

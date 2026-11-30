@@ -173,7 +173,7 @@ class PeopleApp:
             "members": [{"nodeKey": key, "name": contacts.get(key, {}).get("display_name")}
                         for key in circle["members"]],
             "links": [{"databaseId": database, "name": owned.get(database, {}).get("name"),
-                       "writeSchemas": scope} for database, scope in sorted(circle["links"].items())],
+                       "role": role} for database, role in sorted(circle["links"].items())],
             "pending": [database for database in pending if database in circle["links"]],
         }
 

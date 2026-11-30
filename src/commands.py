@@ -84,7 +84,7 @@ def grant_list(app, args):
 
 
 def grant_set(app, args):
-    return changes.grant_direct(app, "setPersonGrant", args.database, args.person, args.write,
+    return changes.grant_direct(app, "setPersonGrant", args.database, args.person, args.role,
                                 **change_options(app, args))
 
 

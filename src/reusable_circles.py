@@ -8,7 +8,7 @@ from http.client import HTTPException
 from uuid import UUID
 
 from circle_store import CircleStore, encoded
-from circles import GrantReview, SavedSharingUpdate, normalize
+from circles import STRENGTH, GrantReview, SavedSharingUpdate, normalize
 from lastdb import PeopleError
 from sharing import can_manage_sharing
 
@@ -148,7 +148,7 @@ class ReusableCircles:
             if not previous:
                 raise PeopleError("this circle no longer exists")
             return desired, set(old_links)
-        row = normalize([{**change, "writeSchemas": []}], {})[0]
+        row = normalize([{**change, "role": "read"}])[0]
         if any(other["name"].casefold() == row["name"].casefold() for other in desired):
             raise PeopleError("use a unique circle name")
         keys = set(row["members"])
@@ -156,13 +156,9 @@ class ReusableCircles:
             raise PeopleError("save verified contacts before adding circle members")
         if not isinstance(change["links"], dict):
             raise PeopleError("select the databases linked to this circle")
-        links = {}
-        for database, scope in change["links"].items():
-            if scope != "all":
-                if not isinstance(scope, list) or any(not isinstance(name, str) for name in scope):
-                    raise PeopleError("choose schema names for the linked database")
-                scope = sorted(set(scope))
-            links[database] = scope
+        links = dict(change["links"])
+        if any(not isinstance(role, str) or role not in STRENGTH for role in links.values()):
+            raise PeopleError("a circle gives read, submit or write on a linked database")
         desired.append({"id": identity, "name": row["name"], "members": row["members"], "links": links})
         databases = old_links.keys() | links.keys()
         if previous and all(row[field] == previous[field] for field in ("name", "members")):
@@ -178,13 +174,12 @@ class ReusableCircles:
             if not row:
                 return {**item, "error": "This database is unavailable or you no longer own it."}
             try:
-                definitions = self.circles.schemas(database)
                 linked = [
-                    {**normalize([{**circle, "writeSchemas": circle["links"][database]}], definitions)[0],
+                    {**normalize([{**circle, "role": circle["links"][database]}])[0],
                      "id": circle["id"]} for circle in desired if database in circle["links"]
                 ]
                 change = self.direct_intent(operations.get(database))
-                plan = self.circles.plan(database, definitions, linked, review=(review or {}).get(database),
+                plan = self.circles.plan(database, linked, review=(review or {}).get(database),
                                          direct_change=change)
                 return {**item, **plan}
             except GrantReview as conflict:

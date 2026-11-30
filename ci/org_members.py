@@ -7,7 +7,7 @@ keep a few real nodes and add key-only members: each is a fresh identity made of
 daemon runs for it. People saves each contact and grants it a role:
 
 - `read` and `submit` (Share) members through one circle per role, linked to the database;
-- `write` (Org) members through `people grant set --write write`, one command each.
+- `write` (Org) members through `people grant set --role write`, one command each.
   A circle link cannot give `write`.
 """
 
@@ -22,8 +22,6 @@ from support import OperationError, decode_json, require
 
 
 NODE_KEY = re.compile(r"[0-9a-f]{64}\Z")
-# The write scope `people grant set --write` takes for each chain role.
-SCOPE = {"read": "read", "submit": "all", "write": "write"}
 CIRCLES = {"read": "org-readers", "submit": "org-contributors"}
 
 
@@ -111,19 +109,19 @@ def sharing_change(publisher, database, *arguments, grant_length=None):
 
 def grant_role(publisher, database, key, role, grant_length=None):
     """One person's own grant at a chain role, through `people grant set`."""
-    return sharing_change(publisher, database, "grant", "set", database, key, "--write", SCOPE[role],
+    return sharing_change(publisher, database, "grant", "set", database, key, "--role", role,
                           grant_length=grant_length)
 
 
 def apply_presets(publisher, database, members, *, grant_length=None, suffix=""):
     """Give every key-only member its role: a circle for readers, one for contributors,
-    and the Org preset (`--write write`) for each writer."""
+    and the Org preset (`--role write`) for each writer."""
     started = time.monotonic()
     for role, circle in CIRCLES.items():
         keys = [key for _name, key, _contact in members.get(role, [])]
         if keys:
             sharing_change(publisher, database, "circle", "set", circle + suffix, "--members", ",".join(keys),
-                           "--link", "%s=%s" % (database, SCOPE[role]), grant_length=grant_length)
+                           "--link", "%s=%s" % (database, role), grant_length=grant_length)
     for _name, key, _contact in members.get("write", []):
         grant_role(publisher, database, key, "write", grant_length)
     counts = {role: len(rows) for role, rows in members.items()}

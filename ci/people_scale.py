@@ -82,10 +82,10 @@ def scale(programs, root, publisher, recipient):
     people(publisher, "person", "add", "Ana", "--node-key", reader_key, "--contact", str(contact))
     # Address the contact by node key. After personal-DB sync, the fixed DEV
     # publisher may hold several people named Ana from earlier legs.
-    preview = people(publisher, "grant", "set", database, reader_key, "--write", "read")
+    preview = people(publisher, "grant", "set", database, reader_key, "--role", "read")
     require(preview.get("applied") is False and isinstance(preview.get("token"), str),
             "people_scale_grant_preview")
-    people(publisher, "grant", "set", database, reader_key, "--write", "read",
+    people(publisher, "grant", "set", database, reader_key, "--role", "read",
            "--apply", "--token", preview["token"])
     receipt = sdk(publisher, "invite", database=name, recipient={"name": "Ana", "nodeKey": reader_key})
     require(isinstance(receipt.get("consent"), str)

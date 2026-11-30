@@ -22,9 +22,10 @@ from direct_report import attach, watch_rows
 from org_members import apply_presets, expect_roster, expected_roles, key_only, save_contacts
 from people_app import ROOT, install, people, sdk, write_owned
 from people_direct import create, enroll, fail, grant, handoff, refuse_write, wait_role
+from rule_refusal import doomed
 from share_node import (
     SCHEMA, await_decisions, await_empty_grants, connect, declare, ensure_relay, keyed,
-    local_node, no_cloud_account, note, report, until,
+    local_node, no_cloud_account, note, replacement, report, until,
 )
 from support import OperationError, run_operation, running
 
@@ -129,12 +130,13 @@ def contributor_rules(ana, bo, everyone, database, keys):
     watch_rows(everyone, database, "org-bo", "org_submit_own_visible",
                text_is("Changed by its creator", keys["Bo"], keys["Bo"]))
     row = keyed(bo, database, ["org-1"])[0]
-    proposed(bo, database, "org-1", "Changed by the contributor", row["revision"], "org_submit_foreign",
-             "not_accepted")
+    # The contributor's own node refuses this change; a node from before lastdb#2041 sends it.
+    foreign = doomed(bo, database, replacement(None, "org-1", "Changed by the contributor", row["revision"]),
+                     "not_record_creator", "org_submit_foreign", route="change")
     watch_rows(everyone, database, "org-1", "org_submit_foreign_kept",
                text_is("From the writer", keys["Ana"], keys["Ana"]))
     report("The contributor's new record and its change to that record were accepted. Its change to "
-           "the writer's record ended not_accepted and changed no node.")
+           "the writer's record %s, and changed no node." % foreign)
     theirs = keyed(ana, database, ["org-bo"])[0]
     proposed(ana, database, "org-bo", "Changed by the writer", theirs["revision"], "org_writer_foreign", "published")
     watch_rows(everyone, database, "org-bo", "org_writer_foreign_visible",

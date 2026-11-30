@@ -135,7 +135,9 @@ is `{ role: "read" | "submit" | "write" }` (no `state` / `stale`). A key
 whose grants have all ended omits `selfAccess`. Use `role` to guide which proposals the app offers.
 Every change from a member is a proposal. A `write` member may propose any
 change. A `submit` member may create records and change its own. The
-publisher decides each proposal and may sign `not_accepted`.
+publisher decides each proposal and may sign `not_accepted`. The member's own
+node refuses a change that rule does not allow before it sends it: the error
+code is `not_record_creator` (403) or `expected_state_mismatch` (409).
 
 ## Use a named database setup
 

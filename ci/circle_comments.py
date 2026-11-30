@@ -11,6 +11,7 @@ from circle_report import (
     wait, wait_pages,
 )
 from people_app import observe_access, owned_item, pick, read_records, sdk, write_owned
+from rule_refusal import send_doomed
 from support import OperationError, summary
 
 
@@ -101,8 +102,10 @@ def exercise_comment_ownership(publisher, recipient, database, definitions, read
     edit = replace_comment(mine, moderated["receiver"], "Edited by Ana")
     edit["record"]["author_id"] = "spoofed-editor"
     cross_author = replace_comment(owner_comment, moderated["publisher"], "Forbidden edit")
-    # Ana only created her own comment. The publisher does not accept her edit of the publisher's.
-    queue_and_restart(publisher, recipient, database, [cross_author, edit], outcomes=["not_accepted", "published"])
+    # Ana only created her own comment. Her edit of the publisher's is refused by her own node,
+    # or by the publisher when her node is from before lastdb#2041.
+    queue_and_restart(publisher, recipient, database, [cross_author, edit], outcomes=["not_accepted", "published"],
+                      refusable={0: "not_record_creator"})
     expected["receiver"] = "Edited by Ana"
     pages = _comments(named, database, expected, "standard_comment_edit_applied")
     _authors(pages, reader, "spoofed-editor", "standard_edited_author_unchanged", False)
@@ -158,8 +161,9 @@ def exercise_upgrade(publisher, recipient, database, previous):
 def verify_results(recipient, database, queued):
     results = sdk(recipient, "submission-status", database=database, ids=[*queued, str(uuid.uuid4())])
     found = _statuses(results)
-    # published (accepted), not_accepted (the publisher said no), unknown (never submitted).
-    check(found == ["published", "not_accepted", "unknown"],
+    # published (accepted), not_accepted (the publisher said no), unknown (never submitted: the
+    # last id, and the second when Ana's own node refused that change before it sent it).
+    check(found in (["published", "not_accepted", "unknown"], ["published", "unknown", "unknown"]),
           "circle_sdk_final_proposal_results", "statuses=%s n=%s" % (status_text(found), len(found)))
     _recipe().report("The receiving SDK read the final outcome of each of Ana's proposals by UUID.")
 
@@ -176,29 +180,37 @@ def verify_settled_retry(publisher, recipient, database, update, mutation_id):
     recipe.report("Ana retried a settled mutation with the same UUID and operation. Its published outcome stayed the same.")
 
 
-def queue_and_restart(publisher, recipient, database, updates, *, check_status=False, outcomes=None):
+def queue_and_restart(publisher, recipient, database, updates, *, check_status=False, outcomes=None,
+                      refusable=None):
     """Submit while the publisher is down; settle via submission_status after restart.
 
-    The publisher decides every id: published or not_accepted. outcomes, when given,
-    names the final status of each update in order.
+    The publisher decides every id it receives: published or not_accepted. outcomes, when
+    given, names the final status of each update in order. refusable maps the position of
+    an update the record rule does not accept to the code its own node refuses it with
+    (`rule_refusal`). A refused update is never sent, and its id stays `unknown`.
     """
     recipe = _recipe()
     _same_database(recipient, database)
     publisher.stop()
     try:
-        queued = [recipe.submit(recipient, database, update) for update in updates]
+        queued, refused = _queue(recipe, recipient, database, updates, refusable or {})
         if check_status:
             results = sdk(recipient, "submission-status", database=database, ids=queued)
             found = _statuses(results)
-            check(isinstance(results, list) and all(item == "submitted" for item in found),
+            pending = ["unknown" if index in refused else "submitted" for index in range(len(queued))]
+            check(isinstance(results, list) and found == pending,
                   "circle_sdk_proposals_pending", "statuses=%s n=%s" % (status_text(found), len(found)))
-        summary("Proposals stayed submitted on the member while the publisher was stopped.")
+        summary("Proposals stayed submitted on the member while the publisher was stopped."
+                + (" The member's own node refused %s by the record rule, and did not send it."
+                   % len(refused) if refused else ""))
     finally:
         publisher.start()
 
     def settled(rows):
         statuses = _statuses(rows)
-        return len(statuses) == len(queued) and all(item in ("published", "not_accepted") for item in statuses)
+        return len(statuses) == len(queued) and all(
+            item == "unknown" if index in refused else item in ("published", "not_accepted")
+            for index, item in enumerate(statuses))
 
     final = wait("circle_publisher_consumed_submissions",
                  lambda: sdk(recipient, "submission-status", database=database, ids=queued),
@@ -206,9 +218,25 @@ def queue_and_restart(publisher, recipient, database, updates, *, check_status=F
                  lambda rows, reason: "%s statuses=%s" % (reason, status_text(_statuses(rows))))
     found = _statuses(final)
     if outcomes is not None:
+        outcomes = ["unknown" if index in refused else outcome for index, outcome in enumerate(outcomes)]
         check(found == outcomes, "circle_proposal_outcomes",
               "statuses=%s want=%s" % (status_text(found), status_text(outcomes)))
     return queued
+
+
+def _queue(recipe, recipient, database, updates, refusable):
+    """Submit each update. Returns the ids, and the positions the member's own node refused."""
+    queued, refused = [], set()
+    for index, update in enumerate(updates):
+        code = refusable.get(index)
+        if code is None:
+            queued.append(recipe.submit(recipient, database, update))
+            continue
+        mutation_id, was_refused = send_doomed(recipient, database, update, code, "circle_doomed_submission")
+        queued.append(mutation_id)
+        if was_refused:
+            refused.add(index)
+    return queued, refused
 
 
 def _comments(named, database, expected, stage):

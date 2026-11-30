@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from direct_publish import begin_ana_publish, note_ana_publish
 from direct_report import access_report, attach, label, row_report, watch, watch_rows
 from people_app import install, people, write_owned
+from rule_refusal import doomed
 from share_node import (
     await_decisions, await_empty_grants, connect, declare, ensure_relay, hex32_id, keyed,
     local_node, no_cloud_account, node_key, note, proposal, refuse_proposal,
@@ -186,18 +187,16 @@ def close_direct(everyone, database, definition, keys):
     mine, theirs = keyed(ana, database, ["direct-1"])[0], keyed(bo, database, ["direct-1"])[0]
     if not (mine and mine.get("revision") and theirs and theirs.get("revision")):
         fail("direct_revision_missing", row_report(("Ana", "Bo"), [mine, theirs], "differed"))
-    foreign = submit_proposal(bo, database, replacement(definition, "direct-1", "Edited by Bo", theirs["revision"]))
-    found = await_decisions(bo, database, [foreign], "direct_foreign_edit_decided")
-    if found != ["not_accepted"]:
-        fail("direct_foreign_edit_outcome", "status=%s" % label(found[0]))
+    foreign = doomed(bo, database, replacement(definition, "direct-1", "Edited by Bo", theirs["revision"]),
+                     "not_record_creator", "direct_foreign_edit")
     submit_and_wait(ana, database, replacement(definition, "direct-1", "Edited by Ana", mine["revision"]),
                     "direct_own_edit_decided")
     authored(everyone, database, "direct-1", "Edited by Ana", keys["Ana"], "direct_own_edit_visible")
     submit_and_wait(bo, database, proposal(definition, "proposed", "Through a proposal"), "direct_proposal_decided")
     watch_rows(everyone, database, "proposed", "direct_proposal",
                lambda rows: all(row and row["fields"].get("text") == "Through a proposal" for row in rows))
-    report("A's edit of her own record was published, B's edit of it was not accepted, "
-           "and B's new record was published. A direct write was still refused and left nothing to undo.")
+    report("A's edit of her own record was published, B's edit of it %s, "
+           "and B's new record was published. A direct write was still refused and left nothing to undo." % foreign)
 
 
 def share(programs, root, publisher, member_a, member_b, member_c, database, definition, granted):

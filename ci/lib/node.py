@@ -321,10 +321,8 @@ class OwnedNode:
         process = self.process
         if process.poll() is None:
             boot = self.call("/api/system/boot-identity")
-            # A node that found a database behind its relay restarts itself in place: the same
-            # process id, and a later start time.
-            require(boot["pid"] == process.pid and boot["process_start_ts"] >= self.start_ts, "daemon_stop_identity")
-            self.start_ts = boot["process_start_ts"]
+            # A node that restarts itself in place keeps both: its process id and its start time.
+            require(boot["pid"] == process.pid and boot["process_start_ts"] == self.start_ts, "daemon_stop_identity")
             process.send_signal(signal.SIGTERM)
             try:
                 process.wait(timeout=210)

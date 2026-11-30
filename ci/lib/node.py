@@ -237,7 +237,7 @@ class OwnedNode:
             return
 
     def boot_daemon(self):
-        """Start lastdbd. Stderr is a file only when people-direct asked for one."""
+        """Start lastdbd. Its output is a file only when people-direct asked for one."""
         self.close_daemon_log()
         environment = dict(
             self.programs.environment,
@@ -245,12 +245,13 @@ class OwnedNode:
             LASTDB_TTL_SWEEP="0",
         )
         self.daemon_log = self.open_daemon_log()
-        stderr = subprocess.DEVNULL if self.daemon_log is None else self.daemon_log
+        # Standard output goes to the same file: the node says there when it restarts in place.
+        output = subprocess.DEVNULL if self.daemon_log is None else self.daemon_log
         try:
             return subprocess.Popen(
                 [str(self.programs.directory / "lastdbd"), "--data-dir", str(self.home)],
-                env=environment, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=stderr, start_new_session=True,
+                env=environment, stdin=subprocess.DEVNULL, stdout=output,
+                stderr=output, start_new_session=True,
             )
         except BaseException:
             self.close_daemon_log()

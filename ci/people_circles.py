@@ -248,7 +248,9 @@ def share_with_circle(publisher, recipient, database, second, definitions, reade
     observe_access(recipient, second, "active", role="submit")
     observe_access(recipient, database, "active", role="submit")
     external_changes(publisher, circle, database, reader)
-    independent_update(publisher, circle["id"], second, database, reader, "submit")
+    # The second database is linked at submit. A link at read is a change to plan, and the
+    # stronger grant made outside People then needs the owner's review.
+    independent_update(publisher, circle["id"], second, database, reader, "read")
     report("One reusable circle granted distinct access to two databases. A weaker link kept the stronger grant.")
 
 def create_database(owner, name):

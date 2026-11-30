@@ -10,7 +10,7 @@ from reusable_circles import ReusableCircles
 from sharing_requests import SharingRequests
 from setups import Setups
 from org import member_write_access
-from sharing import Sharing, can_manage_sharing
+from sharing import Sharing, can_manage_sharing, may
 
 
 NODE_KEY = re.compile(r"[0-9a-f]{64}\Z")
@@ -21,11 +21,9 @@ def public_person(person):
 
 
 def can_submit_received(row):
-    """A submit or write member may propose a change to this database. The publisher's
-    node decides it by the member's role."""
-    access = row.get("selfAccess") or {}
-    return (row.get("sharingMode") == "whole_database"
-            and access.get("role") in ("submit", "write"))
+    """This node's key may propose a change to this database. The publisher's node
+    decides it by the member's role."""
+    return row.get("sharingMode") == "whole_database" and may(row, "propose")
 
 
 class PeopleApp:
@@ -117,7 +115,7 @@ class PeopleApp:
                                  "status": config["status"]})
             elif member := next((item for item in config["members"] if item["nodeKey"] == node_key), None):
                 outgoing.append({"databaseId": config["databaseId"], "name": config["name"], **member})
-        incoming = [row for row in databases if row.get("kind") == "received" and row.get("publisher") == node_key]
+        incoming = [row for row in databases if row.get("publisher") == node_key]
         return {"person": public_person(person), "outgoing": outgoing, "incoming": incoming}
 
     def database(self, selector):
@@ -217,10 +215,10 @@ class PeopleApp:
                 or not 1 <= spec["version"] <= 4_294_967_295 or intent not in ("read", "write")):
             raise PeopleError("select a database spec and a read or write intent")
         return [{"databaseId": row["id"], "name": row["name"], "spec": row["spec"],
-                 "kind": row["kind"], "state": row["state"], "selfAccess": row.get("selfAccess")}
-                for row in self.sharing.databases() if row.get("spec") == spec
-                and (row["kind"] == "shareable" or (row["kind"] == "received"
-                     and row["state"] == "ready" and (intent == "read" or can_submit_received(row))))]
+                 "state": row["state"], "may": row.get("may"), "selfAccess": row.get("selfAccess")}
+                for row in self.sharing.databases() if row.get("spec") == spec and not row.get("default")
+                and (may(row, "write") or (row["state"] == "ready"
+                                           and (intent == "read" or can_submit_received(row))))]
 
     def pick(self, spec, intent, database_id):
         for choice in self.picker(spec, intent):

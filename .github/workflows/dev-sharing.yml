@@ -9,7 +9,7 @@ name: DEV sharing
 # The recipes are in ci/ and their node helpers in ci/lib/. A checkout of
 # EdgeVector/lastdb, at the commit of the build under test, supplies the
 # compiled endpoint profile, lastdb_node/environments.json, and the app SDK's
-# data client. people-org and people-org-lifecycle also use the SDK's changeRecord.
+# data client. people-org and people-org-lifecycle also use the SDK's write call and getWriteStatus.
 #
 # RELAY_URL is the ExeMem DEV HTTP API origin (no path, no credentials).
 # Recipes also export LASTDB_RELAY_URL, which lastdbd reads (#1805

@@ -5,9 +5,9 @@ People's presets give them: `read`, `submit` (Share) and `write` (Org). LastDB a
 relay see only the grants. Only the publisher's signature changes a database, so every
 member change is a proposal, and the publisher's node decides it by the member's role:
 `write` may change any record, `submit` may create records and change the ones it
-created, `read` cannot propose. The app calls the LastDB app SDK's `changeRecord`, and
-the node answers `pending` for every member change. A member's `/v1/write` to a received
-database is refused.
+created, `read` cannot propose. The app calls the LastDB app SDK's `write`, and the node
+answers `pending` for every member change: a member's `/v1/write` to a database its node
+received is a proposal. A reader's is refused.
 
 The recipe starts four nodes: the publisher, a writer (Ana), a contributor (Bo) and a
 reader (Cam). The other members are key-only identities (`org_members.py`). The org's
@@ -21,7 +21,7 @@ import time
 from direct_report import attach, watch_rows
 from org_members import apply_presets, expect_roster, expected_roles, key_only, save_contacts
 from people_app import ROOT, install, people, sdk, write_owned
-from people_direct import create, enroll, fail, grant, handoff, refuse_write, wait_role
+from people_direct import create, enroll, fail, grant, handoff, member_write, wait_role
 from rule_refusal import doomed
 from share_node import (
     SCHEMA, await_decisions, await_empty_grants, connect, declare, ensure_relay, keyed,
@@ -44,25 +44,25 @@ DECISIONS = []
 
 
 def change(node, database, key, text, revision=None):
-    """One change through the LastDB app SDK: a create, or a replace at `revision`."""
-    op = {"mutationType": "create", "key": {"hash": key, "range": None}, "alternates": {},
-          "expected": {"type": "absent"}, "record": {"text": text}}
+    """One change through the LastDB app SDK's write call: a create, or a replace at `revision`."""
+    item = {"database": database, "schema": SCHEMA, "op": "create", "key": {"hash": key},
+            "record": {"text": text}, "alternates": {}}
     if revision is not None:
-        op.update(mutationType="replace", expected={"type": "revision", "revision": revision})
-    return sdk(node, "change", database=database, schema=SCHEMA, op=op)
+        item.update(op="replace", revision=revision)
+    return sdk(node, "write", item=item)
 
 
 def proposed(node, database, key, text, revision, stage, outcome):
     """Propose one change. The node answers pending, keeps its copy, and the publisher decides."""
     before = keyed(node, database, [key])[0]
     answer = change(node, database, key, text, revision)
-    sequence = answer.get("submissionSequence")
+    sequence = answer.get("submission_sequence")
     if answer.get("status") != "pending" or type(sequence) is not int or sequence < 1:
         fail("%s_not_pending" % stage, "status=%s" % (answer.get("status") or answer.get("refused") or "-"))
     if keyed(node, database, [key])[0] != before:
         fail("%s_changed_locally" % stage, "the node changed its copy for a change it answered pending")
     asked = time.monotonic()
-    found = await_decisions(node, database, [answer["mutationId"]], "%s_decided" % stage)
+    found = await_decisions(node, database, [answer["mutation_id"]], "%s_decided" % stage)
     DECISIONS.append(time.monotonic() - asked)
     if found != [outcome]:
         fail("%s_outcome" % stage, "status=%s expected=%s" % (found[0] if found else "-", outcome))
@@ -101,12 +101,12 @@ def shown_text(member, publisher, database, role):
 
 def reader_refused(cam, publisher, database):
     answer = change(cam, database, "org-reader", "From the reader")
-    if answer != {"refused": "PermissionDeniedError"}:
+    if answer != {"refused": "permission_denied"}:
         fail("org_reader_not_refused", "status=%s" % (answer.get("status") or answer.get("refused") or "-"))
     for node in (cam, publisher):
         if keyed(node, database, ["org-reader"])[0] is not None:
             fail("org_reader_record", "the reader's refused change left a record")
-    report("The reader's change was refused (PermissionDeniedError) and left no record.")
+    report("The reader's change was refused (403 permission_denied) and left no record.")
 
 
 def weaker_grant_kept(publisher, ana, database, keys, granted):
@@ -132,7 +132,7 @@ def contributor_rules(ana, bo, everyone, database, keys):
     row = keyed(bo, database, ["org-1"])[0]
     # The contributor's own node refuses this change; a node from before lastdb#2041 sends it.
     foreign = doomed(bo, database, replacement(None, "org-1", "Changed by the contributor", row["revision"]),
-                     "not_record_creator", "org_submit_foreign", route="change")
+                     "not_record_creator", "org_submit_foreign")
     watch_rows(everyone, database, "org-1", "org_submit_foreign_kept",
                text_is("From the writer", keys["Ana"], keys["Ana"]))
     report("The contributor's new record and its change to that record were accepted. Its change to "
@@ -222,9 +222,10 @@ def share(programs, root, publisher, ana, bo, cam, database, granted):
     writer_changes_seed(ana, everyone, database, keys)
     outcomes = {}
     for name, node in (("Ana", ana), ("Bo", bo)):
-        outcomes[name] = refuse_write(node, name, database, "org-direct-%s" % name.lower(), "org_member_write")
-    report("The writer's and the contributor's /v1/write to the received database: %s (refused with 403, or "
-           "pending as a proposal on a node with the one write call)." % outcomes)
+        # Each member writes its own key: a write by a member that may propose is a proposal.
+        outcomes[name] = member_write(node, name, database, "org-direct-%s" % name.lower(), "org_member_write")
+    report("The writer's and the contributor's /v1/write to the received database were queued as "
+           "proposals (%s), and neither node changed its own copy." % outcomes)
     contributor_rules(ana, bo, everyone, database, keys)
     reader_refused(cam, publisher, database)
     weaker_grant_kept(publisher, ana, database, keys, granted)

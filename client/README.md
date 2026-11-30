@@ -86,13 +86,14 @@ const [page] = await recipient.read([{
 const trip = page.records?.[0];
 ```
 
-A change to that received database is not a write. `@lastdb/app-sdk`'s
-`submitProposal` posts `POST /v1/x/databases` with `"action": "submit"`.
-The proposal id is `idempotency_key`. The call does not write a record
-locally. Show the change as pending from `getShareSubmissionStatus` until
-the publisher decides. The state is `submitted`, then `published` (accepted)
-or `not_accepted` (final). `POST /v1/write` to a received database is refused
-for every member, whatever its role.
+A change to that received database goes through the one write call, as every
+write does: `@lastdb/app-sdk`'s `write([item])` posts `POST /v1/write`. The
+node asks what its key may do there. A `submit` or `write` member gets
+`status: "pending"` with `mutation_id`: the write is a proposal, and the call
+does not write a record locally. Show the change as pending from
+`getWriteStatus(mutationId)` until the publisher decides. The state is
+`pending`, then `published` (accepted) or `not_accepted` (final). A reader's
+write is refused (403).
 
 Use the same id in the `database` field when another app reads this share on
 Ana's device. The owner manages access in People. Grants only add: there is
@@ -129,10 +130,12 @@ to name the signed role. A share is of a whole database: a grant names no schema
 further changes to its database. Distinct databases can proceed with their own
 owner review.
 
-The row `acceptInvitation` returns, and `listDatabases` in the app SDK, expose
-the receiving node's `selfAccess` when available. After LastDB #1805 that object
-is `{ role: "read" | "submit" | "write" }` (no `state` / `stale`). A key
-whose grants have all ended omits `selfAccess`. Use `role` to guide which proposals the app offers.
+The row `acceptInvitation` returns, and `listDatabases` in the app SDK, say what
+this node's key may do in each database: `may` (`read`, `write`, `propose`,
+`attach_files`, `grant`, `snapshot`, `cleanup`, each true or false), `role`
+(`"read" | "submit" | "write"`, when the grants give one) and `default` (true for
+the one database a call reaches when it names none). People's picker returns
+`may` with each choice. Use `may.propose` to decide whether the app offers changes.
 Every change from a member is a proposal. A `write` member may propose any
 change. A `submit` member may create records and change its own. The
 publisher decides each proposal and may sign `not_accepted`. The member's own

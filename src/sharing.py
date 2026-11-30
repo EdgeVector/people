@@ -51,8 +51,22 @@ def parse_grant_length(text):
     return length
 
 
+def may(database, permission):
+    """Whether the node says its key may do `permission` in this database now.
+
+    The node's list of databases reports `may` for every database, from the birth and the
+    grants it holds. People asks nothing else about a database to know what it can do there.
+    """
+    return (database.get("may") or {}).get(permission) is True
+
+
 def can_manage_sharing(database):
-    return database.get("kind") == "shareable" and database.get("sharingMode") == "whole_database"
+    """People shares a whole-database share in which this node's key may make grants.
+
+    The default database (the one a call reaches when it names none) is never offered.
+    """
+    return (may(database, "grant") and not database.get("default")
+            and database.get("sharingMode") == "whole_database")
 
 
 def member_row(node_key, role):

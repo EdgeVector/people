@@ -287,9 +287,9 @@ def write_owned(node, database, *updates):
     """Write records in a database this node owns.
 
     POST /v1/write takes op, key, record, and revision. Optional `file` and
-    `inline_file` path objects ride on the mutation (API v48+). A received
-    database is not this route. A member proposal is the databases action
-    submit. This helper is the owner write.
+    `inline_file` path objects ride on the mutation (API v48+). The same call
+    from a member's node is a proposal (`share_node.write_member`). This helper
+    is the write of a node that may write directly.
     """
     mutations = [owned_item(database, update) for update in updates]
     reply = node.call("/v1/write", {"mutations": mutations})

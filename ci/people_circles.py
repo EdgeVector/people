@@ -14,7 +14,9 @@ from circle_report import (
 )
 from direct_nodes import clip_public
 from node import Connection
-from people_app import expect_setup_offline, install, observe_access, read_records, sdk, people, write_owned
+from people_app import (
+    expect_setup_offline, install, observe_access, owned_item, read_records, sdk, people, write_owned,
+)
 from share_node import connect, ensure_relay, hex32_id
 from people_declarations import configure_bindings, external_changes, independent_update
 from support import OperationError, decode_json, run_operation, summary
@@ -73,51 +75,50 @@ def wait_text(name, node, database, schema, key, text, stage):
     wait_field(name, stage, lambda: query(node, database, schema, key), "text", text)
 
 
-CANNOT_SUBMIT = "this member cannot submit this shared mutation"
+NO_PERMISSION = "this node holds no permission to write in this database"
 
 
-def submit(node, database, update, *, mutation_id=None):
-    """Append one proposal from a member who may submit. Only 202 succeeds.
-
-    An append the node cannot confirm is 503 and carries Retry-After. This
-    helper does not pause. A read-role member uses refuse_submission.
-    """
-    mutation_id = mutation_id or str(uuid.uuid4())
-    path = f"/api/databases/{database}/submissions"
+def _write(node, database, update, mutation_id):
+    """One change through `POST /v1/write` on the member's node. Status, Retry-After, raw body, detail."""
+    path = "/v1/write"
+    body = {"mutations": [owned_item(database, update)]}
     with closing(Connection(node.socket)) as connection:
-        connection.request("POST", path, json.dumps(update), {
+        connection.request("POST", path, json.dumps(body), {
             "Content-Type": "application/json", "Idempotency-Key": mutation_id,
         })
         with connection.getresponse() as reply:
             raw = reply.read(65537)
-            if reply.status != 202:
-                fail("circle_submission_http_%s_expected_202" % reply.status,
-                     _refused(path, reply, raw, update))
-            body = decode_json(raw)
+            return reply.status, reply.getheader("Retry-After"), raw, _refused(path, reply, raw, update)
+
+
+def submit(node, database, update, *, mutation_id=None):
+    """One change from a member who may propose. Only 202 `pending` succeeds.
+
+    The member's node asks what its key may do and queues the write as a proposal. A write
+    the node cannot confirm is 503 and carries Retry-After. This helper does not pause. A
+    read-role member uses refuse_submission.
+    """
+    mutation_id = mutation_id or str(uuid.uuid4())
+    status, _, raw, detail = _write(node, database, update, mutation_id)
+    if status != 202:
+        fail("circle_submission_http_%s_expected_202" % status, detail)
+    body = decode_json(raw)
     sequence = body.get("submission_sequence")
-    check(body.get("ok") is True and body.get("mutation_id") == mutation_id
-          and body.get("status") == "submitted" and type(sequence) is int and sequence > 0,
+    check(body.get("mutation_id") == mutation_id
+          and body.get("status") == "pending" and type(sequence) is int and sequence > 0,
           "circle_submission_receipt",
-          saw("receipt", ok=body.get("ok"), status=body.get("status"), id_match=body.get("mutation_id") == mutation_id,
+          saw("receipt", status=body.get("status"), id_match=body.get("mutation_id") == mutation_id,
               sequence=sequence if type(sequence) is int else None))
     return mutation_id
 
 
 def refuse_submission(node, database, update):
-    """A read-role proposal is a final 403. 202 and 503 both fail."""
-    path = f"/api/databases/{database}/submissions"
-    with closing(Connection(node.socket)) as connection:
-        connection.request("POST", path, json.dumps(update), {
-            "Content-Type": "application/json", "Idempotency-Key": str(uuid.uuid4()),
-        })
-        with connection.getresponse() as reply:
-            raw = reply.read(65537)
-            detail = _refused(path, reply, raw, update)
-            if reply.status != 403:
-                fail("circle_submission_http_%s_expected_403" % reply.status, detail)
-            retry_after = reply.getheader("Retry-After")
-    message = raw.decode("utf-8", "replace").strip()
-    check(message == CANNOT_SUBMIT and not retry_after, "circle_reader_submission_refused", detail)
+    """A read-role member's write is a final 403. 202 and 503 both fail."""
+    status, retry_after, raw, detail = _write(node, database, update, str(uuid.uuid4()))
+    if status != 403:
+        fail("circle_submission_http_%s_expected_403" % status, detail)
+    error = decode_json(raw).get("error") or {}
+    check(error.get("message") == NO_PERMISSION and not retry_after, "circle_reader_submission_refused", detail)
 
 
 def _refused(path, reply, raw, update):

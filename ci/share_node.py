@@ -22,10 +22,8 @@ from support import CREDENTIALS_FILE, OperationError, decode_json, require, summ
 
 
 SCHEMA = "dev-notes/Note"
-READ_ONLY = "a received database is read only"
-# The refusal of a node with the one write call, for a member that may neither write nor propose.
+# The refusal of the one write call for a member that may neither write nor propose.
 NO_PERMISSION = "this node holds no permission to write in this database"
-CANNOT_SUBMIT = "this member cannot submit this shared mutation"
 
 
 def report(message):
@@ -215,43 +213,37 @@ def keyed(node, database, keys):
     return found
 
 
-def write_member(node, database, update):
-    """POST /v1/write to a received database.
+def write_member(node, database, update, mutation_id=None):
+    """POST /v1/write to a database this node received. The node asks what its key may do there.
 
-    A node before the one write call refuses every member: "refused" (403). A node with it asks what the
-    member's key may do: "pending" (202) for a member that may propose, "refused" (403) for one that may not.
+    "pending" (202): the member may propose, and the write is a proposal the publisher decides.
+    "refused" (403): the member may neither write nor propose. Anything else fails.
     """
-    status, raw = exchange(node, "POST", "/v1/write", {"mutations": [owned_item(database, update)]})
-    if status == 200:
-        require(decoded(status, raw, "member_write", ok=False).get("written") == 1, "member_write")
-        return "committed"
+    headers = {"Idempotency-Key": mutation_id} if mutation_id else None
+    status, raw = exchange(node, "POST", "/v1/write", {"mutations": [owned_item(database, update)]},
+                           headers=headers)
     if status == 202:
-        require(decode_json(raw).get("status") == "pending", "member_write_pending")
+        value = decode_json(raw)
+        require(value.get("status") == "pending" and (mutation_id is None or value.get("mutation_id") == mutation_id),
+                "member_write_pending")
         return "pending"
-    if status == 403 and (READ_ONLY.encode() in raw or NO_PERMISSION.encode() in raw):
+    if status == 403 and NO_PERMISSION.encode() in raw:
         return "refused"
     pinned("member_write_rejected", status, raw)
 
 
 def submit_proposal(node, database, update):
+    """Propose one change with the one write call. Only `pending` under the id this helper chose succeeds."""
     mutation_id = str(uuid.uuid4())
-    status, raw = exchange(node, "POST", f"/api/databases/{database}/submissions", update,
-                           headers={"Idempotency-Key": mutation_id})
-    if status != 202:
-        pinned("proposal_rejected", status, raw)
-    value = decode_json(raw)
-    require(value.get("ok") is True and value.get("status") == "submitted"
-            and value.get("mutation_id") == mutation_id, "proposal_receipt")
+    if write_member(node, database, update, mutation_id) != "pending":
+        raise OperationError("proposal_rejected", command_output=("the node refused a member that may propose", ""))
     return mutation_id
 
 
 def refuse_proposal(node, database, update, code):
-    mutation_id = str(uuid.uuid4())
-    status, raw = exchange(node, "POST", f"/api/databases/{database}/submissions", update,
-                           headers={"Idempotency-Key": mutation_id})
-    if status == 403 and CANNOT_SUBMIT.encode() in raw:
-        return
-    pinned(code, status, raw)
+    """A member that may not propose is refused by the one write call. `pending` fails."""
+    if write_member(node, database, update) != "refused":
+        raise OperationError(code, command_output=("the node queued a proposal for a member that may not propose", ""))
 
 
 def connect(programs, publisher):
@@ -349,8 +341,8 @@ def proposal_statuses(node, database, ids):
     """
     found = []
     for mutation_id in ids:
-        status, raw = exchange(node, "POST", f"/api/databases/{database}/submissions/status",
-                               {"mutationId": mutation_id})
+        status, raw = exchange(node, "POST", f"/api/databases/{database}/write/status",
+                               {"mutation_id": mutation_id})
         if status != 200:
             pinned("proposal_status", status, raw)
         found.append(decode_json(raw).get("status"))

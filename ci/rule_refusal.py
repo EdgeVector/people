@@ -6,10 +6,12 @@ must be in the state the proposal expects. Since EdgeVector/lastdb#2041 a member
 runs the same rule on its own proposal before it signs it. A change the publisher would
 not accept is refused at once, and nothing is sent:
 
-- HTTP 403, `{"error": "not_record_creator"}`: a `submit` member's change to a record
-  another node created;
-- HTTP 409, `{"error": "expected_state_mismatch"}`: the record is not in the state the
-  change expects.
+- HTTP 403, `{"error": {"code": "not_record_creator"}}`: a `submit` member's change to a
+  record another node created;
+- HTTP 409, `{"error": {"code": "expected_state_mismatch"}}`: the record is not in the
+  state the change expects.
+
+The change goes in with the one write call, `POST /v1/write`, as every change does.
 
 The node knows no proposal for that id (`unknown`). A node built before that change sends
 the proposal, and the publisher signs `not_accepted`. The recipes run against the newest
@@ -20,6 +22,7 @@ which one they saw.
 import json
 import uuid
 
+from people_app import owned_item
 from share_node import await_decisions, exchange, pinned, proposal_statuses
 from support import OperationError
 
@@ -34,17 +37,18 @@ def refused_by_rule(status, raw, code):
         body = json.loads(raw)
     except ValueError:
         return False
-    return isinstance(body, dict) and body.get("error") == code
+    error = body.get("error") if isinstance(body, dict) else None
+    return isinstance(error, dict) and error.get("code") == code
 
 
-def send_doomed(node, database, update, code, stage, *, route="submissions"):
+def send_doomed(node, database, update, code, stage):
     """Ask `node` for a change the record rule does not accept.
 
     Returns the mutation id, and True when the node itself refused the change with `code`.
     False means the node queued a proposal (HTTP 202) for the publisher to decide.
     """
     mutation_id = str(uuid.uuid4())
-    status, raw = exchange(node, "POST", f"/api/databases/{database}/{route}", update,
+    status, raw = exchange(node, "POST", "/v1/write", {"mutations": [owned_item(database, update)]},
                            headers={"Idempotency-Key": mutation_id})
     if status == 202:
         return mutation_id, False
@@ -56,12 +60,12 @@ def send_doomed(node, database, update, code, stage, *, route="submissions"):
     return mutation_id, True
 
 
-def doomed(node, database, update, code, stage, *, route="submissions"):
+def doomed(node, database, update, code, stage):
     """Ask for a change the record rule does not accept, and wait for its end.
 
     Returns a sentence part that says where the change ended.
     """
-    mutation_id, refused = send_doomed(node, database, update, code, stage, route=route)
+    mutation_id, refused = send_doomed(node, database, update, code, stage)
     if refused:
         return "was refused by the member's own node (%s) and never sent" % code
     found = await_decisions(node, database, [mutation_id], "%s_decided" % stage)

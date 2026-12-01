@@ -22,7 +22,8 @@ class Member:
         owner = LastDB(self.home, Path(self.cli))
         owner.socket = Path(session["sockets"][name])
         owner.app_id = None
-        self.data = self.home / "apps/people/data"
+        apps = Path(session["root"]) / "apps" / name
+        self.data = apps / "people/data"
         self.data.mkdir(parents=True, exist_ok=True)
         owner.call("POST", "/api/apps/register", {"app": "people", "access": manifest["access"],
                    "data": str(self.data)}, expect_ok=False)
@@ -32,7 +33,7 @@ class Member:
         self.env = {key: value for key, value in os.environ.items()
                     if not key.startswith(("LASTDB_", "FOLDDB_", "EXEMEM_"))}
         self.env.update(LASTDB_HOME=str(self.home), LASTDB_APP="people", LASTDB_APP_DATA=str(self.data),
-                        LASTDB_APPS_ROOT=str(self.home / "apps"),
+                        LASTDB_APPS_ROOT=str(apps),
                         LASTDB_SOCKET_PATH=str(owner.socket.with_name("apps.sock")))
 
     def people(self, *args, stdin=None):

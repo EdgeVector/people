@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -7,6 +7,13 @@ import { peopleClient } from '../client/index.mjs';
 const [action, peoplePath, , dataDir, , lastdbPath] = process.argv.slice(2);
 const people = peopleClient({ dataDir, peoplePath, lastdbPath });
 const input = JSON.parse(readFileSync(0, 'utf8'));
+
+function resolveSocketPath(home) {
+  const primary = join(home, 'folddb.sock');
+  if (existsSync(primary)) return primary;
+  const legacy = join(home, 'data', 'folddb.sock');
+  return existsSync(legacy) ? legacy : primary;
+}
 
 // Content reads use the LastDB app SDK built from the source of the build under test.
 async function connect(options) {
@@ -43,7 +50,7 @@ try {
       result = await people.acceptInvitation(input.receipt, input.publisher, input.name);
       break;
     case 'read': {
-      const root = await connect({ appId: input.appId ?? 'people-dev-sdk', socketPath: join(dataDir, 'data', 'folddb.sock') });
+      const root = await connect({ appId: input.appId ?? 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
       const [page] = await root.read([{
         database: input.database,
         schema: input.schema,
@@ -57,7 +64,7 @@ try {
       break;
     }
     case 'list-databases': {
-      const root = await connect({ appId: 'people-dev-sdk', socketPath: join(dataDir, 'data', 'folddb.sock') });
+      const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
       result = await root.listDatabases();
       break;
     }
@@ -65,7 +72,7 @@ try {
       // The app writes one record with the one write call and the node answers applied or
       // pending. A member that may neither write nor propose is refused; any other failure
       // stays a failure.
-      const root = await connect({ appId: 'people-dev-sdk', socketPath: join(dataDir, 'data', 'folddb.sock') });
+      const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
       try {
         result = await root.write([input.item]);
       } catch (error) {
@@ -76,7 +83,7 @@ try {
       break;
     }
     case 'write-status': {
-      const root = await connect({ appId: 'people-dev-sdk', socketPath: join(dataDir, 'data', 'folddb.sock') });
+      const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
       const client = root.select(input.database);
       result = await Promise.all(input.ids.map(id => client.getWriteStatus(id)));
       break;

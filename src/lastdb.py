@@ -6,8 +6,9 @@ schemas in `lastdb-app.json`. People does not declare those while it runs.
 
 The launcher sets `LASTDB_SOCKET_PATH` to the app socket and `LASTDB_APP` to
 the app id. The app id is sent as `X-LastDB-App` on `/v1/` calls. Without
-them, People uses the owner socket `<home>/data/folddb.sock` and sends no app
-id header. `declare_schema` sends the catalog `app_id` on either socket.
+them, People uses the owner socket (`<home>/folddb.sock`, or
+`<home>/data/folddb.sock` on older builds) and sends no app id header.
+`declare_schema` sends the catalog `app_id` on either socket.
 """
 
 from __future__ import annotations
@@ -151,11 +152,20 @@ def record_row(record):
     return row
 
 
+def resolve_owner_socket(home):
+    """Return `<home>/folddb.sock` when present, else `<home>/data/folddb.sock`."""
+    primary = home / "folddb.sock"
+    if primary.exists():
+        return primary
+    legacy = home / "data" / "folddb.sock"
+    return legacy if legacy.exists() else primary
+
+
 class LastDB:
     def __init__(self, home, executable):
         self.home = Path(home).resolve()
         configured = os.environ.get("LASTDB_SOCKET_PATH")
-        self.socket = Path(configured) if configured else self.home / "data" / "folddb.sock"
+        self.socket = Path(configured) if configured else resolve_owner_socket(self.home)
         self.executable = Path(executable).resolve()
         self.app_id = os.environ.get("LASTDB_APP")
 

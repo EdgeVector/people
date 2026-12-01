@@ -160,6 +160,18 @@ class Programs:
         return decode_json(execute(command, environment, input_bytes, timeout))
 
 
+def socket_candidates(home):
+    """Owner socket paths: Step 8.2 `<home>/folddb.sock`, then format-15 `<home>/data/folddb.sock`."""
+    return (home / "folddb.sock", home / "data/folddb.sock")
+
+
+def resolve_socket(home):
+    for candidate in socket_candidates(home):
+        if candidate.exists():
+            return candidate
+    return socket_candidates(home)[0]
+
+
 def socket_refusal(path, response):
     """Keep the status and closed labels; never include a response body or path."""
     return classify_socket_refusal(
@@ -175,12 +187,13 @@ class OwnedNode:
         require(isinstance(account, str) and len(account) == 32 and all(c in "0123456789abcdef" for c in account),
                 "owned_account")
         self.account = account
-        self.socket = home / "data/folddb.sock"
+        self.socket = resolve_socket(home)
         self.process, self.start_ts, self.instance_id = None, None, None
         self.daemon_log = None
         self.clean_stops, self.forced = 0, False
         self.isolated_copy = isolated_copy
-        require(len(str(self.socket).encode()) + len(".tmp") < 104, "socket_path_size")
+        require(max(len(str(path).encode()) for path in socket_candidates(home)) + len(".tmp") < 104,
+                "socket_path_size")
 
     def call(self, path, body=None):
         connection = Connection(self.socket, timeout=30)
@@ -258,13 +271,20 @@ class OwnedNode:
             raise
 
     def start(self):
-        require(self.process is None and not self.socket.exists(), "owned_boot_state")
+        require(self.process is None and not any(path.exists() for path in socket_candidates(self.home)),
+                "owned_boot_state")
         self.offline()
         self.programs.verify()
         self.process = self.boot_daemon()
 
         def check_boot():
             require(self.process.poll() is None, "daemon_start_exit")
+            for candidate in socket_candidates(self.home):
+                if candidate.exists():
+                    self.socket = candidate
+                    break
+            else:
+                return False
             try:
                 return self.health()
             except (OSError, http.client.HTTPException):
@@ -333,7 +353,8 @@ class OwnedNode:
         receipt = read_json(self.home / ".shutdown_flush_ready", 4096)
         require(verify_shutdown_receipt(receipt, process.pid, self.start_ts) and receipt.get("version") == 1,
                 "daemon_flush_receipt")
-        require(not self.socket.exists() and not (self.home / "current-session.json").exists(),
+        require(not any(path.exists() for path in socket_candidates(self.home))
+                and not (self.home / "current-session.json").exists(),
                 "daemon_shutdown_complete")
         self.process, self.start_ts, self.instance_id = None, None, None
         self.clean_stops += 1

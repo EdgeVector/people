@@ -160,12 +160,33 @@ class Programs:
         return decode_json(execute(command, environment, input_bytes, timeout))
 
 
+# Older nightlies still supply only the binaries. Keep their lifecycle recipe
+# working while newer pinned source shares its process launcher with the SDK.
+def sdk_processes():
+    source = os.environ.get("LASTDB_SOURCE")
+    if not source or not (Path(source) / "scripts/dev/processes.py").is_file():
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("lastdb_dev_processes", Path(source) / "scripts/dev/processes.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+SDK_PROCESSES = sdk_processes()
+
+
 def socket_candidates(home):
     """Owner socket paths: Step 8.2 `<home>/folddb.sock`, then format-15 `<home>/data/folddb.sock`."""
     return (home / "folddb.sock", home / "data/folddb.sock")
 
 
 def resolve_socket(home):
+    if SDK_PROCESSES is not None:
+        try:
+            return SDK_PROCESSES.owner_socket(home)
+        except FileNotFoundError:
+            return socket_candidates(home)[0]
     for candidate in socket_candidates(home):
         if candidate.exists():
             return candidate
@@ -261,8 +282,11 @@ class OwnedNode:
         # Standard output goes to the same file: the node says there when it restarts in place.
         output = subprocess.DEVNULL if self.daemon_log is None else self.daemon_log
         try:
+            argv = [str(self.programs.directory / "lastdbd"), "--data-dir", str(self.home)]
+            if SDK_PROCESSES is not None:
+                return SDK_PROCESSES.launch_process(argv, environment, output, detached=True)
             return subprocess.Popen(
-                [str(self.programs.directory / "lastdbd"), "--data-dir", str(self.home)],
+                argv,
                 env=environment, stdin=subprocess.DEVNULL, stdout=output,
                 stderr=output, start_new_session=True,
             )

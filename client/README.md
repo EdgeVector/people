@@ -179,3 +179,13 @@ Grant access with a circle or `people grant set` before sealing. Then
 `people.inviteReader(database, { name, nodeKey, contactPath })` or
 `people.sealInvitation(databaseId, nodeKey)` returns a People consent code.
 People reuses verified contacts, so later consent codes can omit `contactPath`.
+
+## Local Org development
+
+From your app directory, run `lastdb dev up --preset org`. The developer CLI
+uses the installed People source, or a checkout selected with
+`--people-source /absolute/path/to/people`. The preset creates four local
+identities, exchanges verified contacts, grants each member its role, and
+delivers the invitations through People. Run your app with
+`lastdb dev exec writer -- <command>`. Read `LASTDB_DEV_DATABASE_ID` and
+name that database on each SDK read or write.

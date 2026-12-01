@@ -1,0 +1,7 @@
+{
+  "members": {
+    "writer": "write",
+    "contributor": "submit",
+    "reader": "read"
+  }
+}

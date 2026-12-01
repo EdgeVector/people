@@ -26,13 +26,13 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
         run: |
-          python3 -m py_compile src/*.py src/people ci/*.py ci/lib/*.py
+          python3 -m py_compile src/*.py src/people ci/*.py ci/lib/*.py client/dev_org.py
           node --check ci/people_sdk.mjs
           node --check client/index.mjs
       - name: Manifest and setup definitions
         run: |
           set -euo pipefail
-          for file in lastdb-app.json client/package.json setups/*/*.json; do python3 -m json.tool "$file" > /dev/null; done
+          for file in lastdb-app.json client/package.json client/dev-org.json setups/*/*.json; do python3 -m json.tool "$file" > /dev/null; done
           # The client ships with People, so the two carry one version.
           version() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$1"; }
           test "$(version client/package.json)" = "$(version lastdb-app.json)"

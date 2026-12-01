@@ -306,7 +306,6 @@ def owned_item(database, update):
             "key": record_key(update["key_value"])}
     if op != "delete":
         item["record"] = update["record"]
-        item["alternates"] = update.get("alternates") or {}
         for slot in ("file", "inline_file"):
             if slot in update:
                 item[slot] = update[slot]

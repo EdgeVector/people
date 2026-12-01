@@ -46,7 +46,7 @@ DECISIONS = []
 def change(node, database, key, text, revision=None):
     """One change through the LastDB app SDK's write call: a create, or a replace at `revision`."""
     item = {"database": database, "schema": SCHEMA, "op": "create", "key": {"hash": key},
-            "record": {"text": text}, "alternates": {}}
+            "record": {"text": text}}
     if revision is not None:
         item.update(op="replace", revision=revision)
     return sdk(node, "write", item=item)

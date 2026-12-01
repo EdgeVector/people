@@ -88,6 +88,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   and
   [relay-protocol.md](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/relay-protocol.md)
   before changing that path.
+- People names no alternate key and marks no field as one. A write sends no `alternates` member (LastDB refuses it).
 - LastDB access is by key and batched. No scan, no loop of one call per record.
 - No migration code and no readers for old formats.
 - Source file: 400 lines. Function: 100 lines.

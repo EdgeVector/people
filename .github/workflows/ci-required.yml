@@ -38,6 +38,10 @@ jobs:
           test "$(version client/package.json)" = "$(version lastdb-app.json)"
           entrypoint="$(python3 -c 'import json; print(json.load(open("lastdb-app.json"))["run"]["entrypoint"])')"
           test -x "$entrypoint"
+          # LastDB computes alternate keys from marked fields. People names no key and marks no field.
+          jq -e '[.schemas[].record_keys.alternates] | all(. == {})' lastdb-app.json > /dev/null
+          for file in setups/*/*.json; do jq -e '.schema.record_keys.alternates == {}' "$file" > /dev/null; done
+          if grep -n '"alternates"' src/*.py src/people client/index.mjs ci/*.py | grep -v record_keys; then echo "a write sends alternates"; exit 1; fi
       - name: Command grammar
         run: |
           set -euo pipefail

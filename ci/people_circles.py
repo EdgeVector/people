@@ -63,7 +63,7 @@ def declare(node, database, schema, *, expanded=False):
 
 def mutation(schema, definition, key, text):
     return {"type": "mutation", "schema": schema, "definition_id": definition,
-            "key_value": {"hash": key, "range": None}, "alternates": {},
+            "key_value": {"hash": key, "range": None},
             "mutation_type": "create", "expected": {"type": "absent"}, "record": {"text": text}}
 
 

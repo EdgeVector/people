@@ -264,7 +264,7 @@ def verify_shared_albums_setup(node, name):
 
 def reader_album(definition):
     return {"type": "mutation", "schema": SCHEMA, "definition_id": definition,
-            "key_value": {"hash": "reader-proposal", "range": None}, "alternates": {},
+            "key_value": {"hash": "reader-proposal", "range": None},
             "mutation_type": "create", "expected": {"type": "absent"},
             "record": {"title": "Reader proposal", "description": "Generated DEV record",
                        "cover_photo_id": "none", "created_at": "2026-11-13T00:00:00Z"}}

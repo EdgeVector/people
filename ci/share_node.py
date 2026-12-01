@@ -169,12 +169,12 @@ def declare(node, database):
 
 def note(text, key):
     return {"schema": SCHEMA, "key_value": {"hash": key}, "mutation_type": "create",
-            "record": {"text": text}, "alternates": {}}
+            "record": {"text": text}}
 
 
 def proposal(definition, key, text):
     return {"type": "mutation", "schema": SCHEMA, "definition_id": definition,
-            "key_value": {"hash": key, "range": None}, "alternates": {},
+            "key_value": {"hash": key, "range": None},
             "mutation_type": "create", "expected": {"type": "absent"}, "record": {"text": text}}
 
 

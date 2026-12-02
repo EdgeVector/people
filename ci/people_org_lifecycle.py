@@ -23,6 +23,14 @@ This recipe follows one org database through that life:
    those it did not plan: a connected node that a sweep pushed behind.
 
 The role rules at org size are people-org.
+
+Two legs run this life cycle side by side, each from its own fresh identities and each short
+enough for the CI gate (`LIFECYCLE_PART`, set by `dev-sharing.yml`):
+
+- `people-org-lifecycle` (part `renewal`): steps 1 to 3, then one last snapshot and sweep of
+  its own database so the relay holds only the newest snapshot of it, and step 7.
+- `people-org-restore` (part `restore`): step 1, the writer's first proposal, then steps 4 to 7.
+  Nobody is removed here, so the owner's node keeps renewing every grant through the run.
 """
 
 import json
@@ -274,6 +282,9 @@ def self_restarts(nodes):
            % (json.dumps(found, sort_keys=True), PLANNED_RESTARTS, sum(found.values()) - PLANNED_RESTARTS))
 
 
+PART = os.environ.get("LIFECYCLE_PART", "renewal")
+
+
 def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
     started = time.monotonic()
     members = (("Ana", ana), ("Cam", cam), ("Dan", dan))
@@ -285,10 +296,21 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
         handoff(publisher, node, database, person, publisher_key, "from-%s" % person.lower(), role, keys[person])
     for person, node in members:
         watch_rows(((person, node),), database, "seed", "lifecycle_seed", text_is("Seed"))
-    renewed(publisher, database, expected, first_ends)
-    end = remove_member(publisher, database, keys["Dan"])
-    still_served(publisher, ana, cam, database, keys, first_ends)
-    remaining = member_ended(publisher, ana, cam, dan, database, expected, keys, end)
+    if PART == "renewal":
+        renewed(publisher, database, expected, first_ends)
+        end = remove_member(publisher, database, keys["Dan"])
+        still_served(publisher, ana, cam, database, keys, first_ends)
+        member_ended(publisher, ana, cam, dan, database, expected, keys, end)
+        # This leg's own cleanup: the relay keeps only the newest snapshot of its database.
+        _last, text = snapshot_and_sweep(programs, publisher, database)
+        report("4. The renewal leg ended with %s. The life cycle took %.0fs." % (text, time.monotonic() - started))
+        self_restarts((("publisher", publisher), ("Ana", ana), ("Cam", cam), ("Dan", dan)))
+        return
+    everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
+    proposed(ana, database, "org-ana", "From the writer", None, "lifecycle_renewed_proposal", "published")
+    watch_rows(everyone, database, "org-ana", "lifecycle_renewed_proposal_visible",
+               text_is("From the writer", keys["Ana"], keys["Ana"]))
+    remaining = dict(expected)
     seq = cleanup(programs, publisher, ana, cam, database)
     returning_member(publisher, ana, cam, database, seq)
     with running(eve):

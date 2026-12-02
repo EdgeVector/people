@@ -190,6 +190,9 @@ def roles_only(programs, root, publisher, recipient):
         "share", "contact", "--out", str(root / "publisher.contact"),
     ])["recipient_public_key"]
     require(reader_key != publisher_key, "people_separate_identity")
+    person = people(publisher, "person", "add", "Ana", "--node-key", reader_key, "--contact", str(contact))
+    require(person == {"name": "Ana", "nodeKey": reader_key}
+            and person in people(publisher, "person", "list"), "people_app_saved_contact")
     check_role_and_overview(programs, root, publisher, None, name, contact, reader_key)
 
 

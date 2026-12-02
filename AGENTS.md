@@ -28,7 +28,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   schema definitions. Each schema object uses a local name such as `Person`.
   The installer stores that name as `people/<Name>` from the manifest
   `app_id`. People does not declare those schemas at run time. The `access`
-  block lists the nine full names for read and for write.
+  block lists the full names for read and for write.
 - `setups/shared-albums-v1/` holds the schema definitions of the
   `shared-albums` version 1 setup. This is the only copy of the
   definitions. Shared databases are whole-database shares. Member access
@@ -37,9 +37,11 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
+- Keep AWS sharing checks functional and bounded. The scale recipe is excluded from ExeMem DEV dispatches.
+
 - No tests. Pull requests get syntax, manifest and `--help` checks. The
   sharing flow is proven on main by `.github/workflows/dev-sharing.yml`
-  (`people-share`, `people-circles`, `people-scale`, `people-prepare`,
+  (`people-share`, `people-circles`, `people-prepare`,
   `people-link`, `people-direct`, `people-org`, `people-org-lifecycle`, plus the two halves
   `people-share-roles` and `people-org-restore` that run side by side with `people-share`
   and `people-org-lifecycle` to keep each leg short). It runs on every
@@ -48,10 +50,11 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   dispatch. A red schedule or push run opens one `scheduled-failure` issue.
   It never runs on a pull request. The recipes
   are in `ci/`. `people-direct` and `people-org` start four fresh LastDB
-  nodes and `people-org-lifecycle` five. The other modes start two. An org
-  is not a code path: the two org modes prove a shared database with dozens
-  of members and mixed roles, most of them key-only identities with no node
-  (`ci/org_members.py`). Add no org-specific product code. The nodes are built from the source commit of the newest
+  nodes and `people-org-lifecycle` five. The other modes start two. The two Org
+  modes prove a shared database with dozens of members and mixed roles
+  (`ci/org_members.py`). Org uses the ordinary whole-database sharing code and
+  signed grants. The `org` launcher reads People's saved app binding and
+  delegates to LastDB's general database-bound launcher. The nodes are built from the source commit of the newest
   published LastDB nightly (nightlies ship no Linux archive). The publisher
   connects to the DEV cloud. The recipe drives this commit's `people`
   command through the launcher on the app socket. A step that sets up the

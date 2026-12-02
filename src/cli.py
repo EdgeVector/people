@@ -55,6 +55,12 @@ COMMANDS = {
         "verify": ("Verify a database against a named setup", (
             flag("database", help="Exact database ID"), flag("--setup", required=True), SETUP_VERSION,
             flag("--finish", action="store_true", help="Install missing setup schemas in an owned database"))),
+        "attach-app": ("Prepare and save an installed app on an owned database", (
+            DATABASE, flag("app", help="Installed app ID"),
+            flag("--org", help="Organization name. Default: the database name"),
+            flag("--command", help="Installed command to launch. Default: the app ID"))),
+        "app-binding": ("Read the saved database for an organization and app", (
+            flag("org", help="Organization name"), flag("app", help="Installed app ID"))),
         "list": ("List owned and received databases", ()),
         "show": ("Show one database, its roster and any pending change", (DATABASE,)),
         "accept": ("Accept a People consent code", (

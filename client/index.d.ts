@@ -62,6 +62,13 @@ export interface PeopleDatabaseSetup {
   definitions: Record<string, string>;
 }
 
+export interface PeopleAppBinding {
+  org: string;
+  appId: string;
+  databaseId: string;
+  command: string;
+}
+
 /**
  * What the grant gives on the whole database: a signed role, or one of People's names for one
  * (`viewer` is `read`; `commenter` and `album-organizer` are `submit`).
@@ -103,6 +110,8 @@ export interface PeopleClient {
   createSharedDatabase(name: string): Promise<PeopleDatabase>;
   /** Open a versioned database setup using People's catalog. */
   setupDatabase(request: PeopleSetupRequest): Promise<PeopleDatabaseSetup>;
+  attachApp(database: string, appId: string, options?: { org?: string; command?: string }): Promise<PeopleAppBinding>;
+  getAppBinding(org: string, appId: string): Promise<PeopleAppBinding>;
   /** Mint a consent code. Grant access with a circle or `grant set` first. Omit contactPath when People already remembers the recipient. */
   inviteReader(database: string, recipient: {
     name: string;

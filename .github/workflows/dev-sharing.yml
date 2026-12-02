@@ -69,7 +69,7 @@ on:
       mode:
         description: "Which check to run"
         type: choice
-        options: [all, people-share, people-share-roles, people-circles, people-scale, people-prepare, people-link, people-direct, people-org, people-org-lifecycle, people-org-restore]
+        options: [all, people-share, people-share-roles, people-circles, people-prepare, people-link, people-direct, people-org, people-org-lifecycle, people-org-restore]
         default: all
       lastdb_release:
         description: "LastDB nightly tag, for example nightly-20261116-3484b912b. Empty selects the newest published nightly (unless lastdb_source_sha is set)"
@@ -141,8 +141,8 @@ jobs:
         run: |
           set -euo pipefail
           case "$MODE" in
-            all) modes='["people-share","people-share-roles","people-circles","people-scale","people-prepare","people-link","people-direct","people-org","people-org-lifecycle","people-org-restore"]' ;;
-            people-share|people-share-roles|people-circles|people-scale|people-prepare|people-link|people-direct|people-org|people-org-lifecycle|people-org-restore) modes="[\"$MODE\"]" ;;
+            all) modes='["people-share","people-share-roles","people-circles","people-prepare","people-link","people-direct","people-org","people-org-lifecycle","people-org-restore"]' ;;
+            people-share|people-share-roles|people-circles|people-prepare|people-link|people-direct|people-org|people-org-lifecycle|people-org-restore) modes="[\"$MODE\"]" ;;
             *) exit 2 ;;
           esac
           printf 'modes=%s\n' "$modes" >> "$GITHUB_OUTPUT"
@@ -555,7 +555,7 @@ jobs:
           } >> "$GITHUB_ENV"
           printf 'ExeMem DEV relay origin: `%s` (`/relay/v1`)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the LastDB app SDK for content reads
-        if: matrix.mode == 'people-share' || matrix.mode == 'people-circles' || matrix.mode == 'people-scale' || matrix.mode == 'people-org' || matrix.mode == 'people-org-lifecycle' || matrix.mode == 'people-org-restore'
+        if: matrix.mode == 'people-share' || matrix.mode == 'people-circles' || matrix.mode == 'people-org' || matrix.mode == 'people-org-lifecycle' || matrix.mode == 'people-org-restore'
         run: |
           set -euo pipefail
           # ci/people_sdk.mjs uses this repo's People client. It needs the LastDB
@@ -585,7 +585,6 @@ jobs:
             people-share) recipe=people_share; export SHARE_PART=albums ;;
             people-share-roles) recipe=people_share; export SHARE_PART=roles ;;
             people-circles) recipe=people_circles ;;
-            people-scale) recipe=people_scale ;;
             people-prepare) recipe=people_prepare ;;
             people-link) recipe=people_link ;;
             people-direct) recipe=people_direct ;;

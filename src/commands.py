@@ -3,6 +3,7 @@
 import json
 import sys
 
+import app_bindings
 import changes
 from lastdb import PeopleError
 from consent import read_consent
@@ -56,6 +57,18 @@ def db_create(app, args):
 def db_verify(app, args):
     return app.setup_database({"setupName": args.setup, "requiredVersion": args.version,
                                "databaseId": args.database, "finishExisting": args.finish})
+
+
+def db_attach_app(app, args):
+    database = app.owned_whole(args.database)
+    org = args.org or database.get("name")
+    if not org or database.get("state") != "ready":
+        raise PeopleError("select a ready owned database and provide an organization name")
+    return app_bindings.save(app.node, database, org, args.app, args.command or args.app)
+
+
+def db_app_binding(app, args):
+    return app_bindings.resolve(app.node, args.org, args.app)
 
 
 def db_list(app, _args):
@@ -145,6 +158,7 @@ HANDLERS = {
     "circle list": circle_list, "circle show": circle_show, "circle set": circle_set,
     "circle remove": circle_remove,
     "db create": db_create, "db verify": db_verify, "db list": db_list, "db show": db_show,
+    "db attach-app": db_attach_app, "db app-binding": db_app_binding,
     "db accept": db_accept, "db retry": db_retry,
     "grant list": grant_list, "grant set": grant_set, "grant remove": grant_remove,
     "invite": invite,

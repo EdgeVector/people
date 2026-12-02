@@ -94,6 +94,19 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
       return parseSetup(await run(['db', 'verify'], [...args, '--', request.databaseId]), request);
     },
 
+    /** Prepare an installed command and save its organization database. */
+    async attachApp(database, appId, { org, command } = {}) {
+      const args = [];
+      if (org !== undefined) args.push(`--org=${org}`);
+      if (command !== undefined) args.push(`--command=${command}`);
+      return parseAppBinding(await run(['db', 'attach-app'], [...args, '--', database, appId]), org, appId);
+    },
+
+    /** Read the database and installed command saved for an organization and app. */
+    async getAppBinding(org, appId) {
+      return parseAppBinding(await run(['db', 'app-binding'], ['--', org, appId]), org, appId);
+    },
+
     /** Mint a hand-off consent code. Grant access with a circle or `grant set` first. Omit contactPath when People already remembers the recipient. */
     async inviteReader(database, recipient) {
       const args = [`--name=${recipient.name}`];
@@ -129,6 +142,13 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
 function parseDatabase(value) {
   if (isObject(value) && isHex32(value.id)) return value;
   throw invalid('People returned an invalid database');
+}
+
+function parseAppBinding(value, expectedOrg, appId) {
+  if (isObject(value) && value.appId === appId && isHex32(value.databaseId)
+    && typeof value.org === 'string' && (expectedOrg === undefined || value.org === expectedOrg)
+    && typeof value.command === 'string') return value;
+  throw invalid('People returned an invalid app binding');
 }
 
 function parseSharingStatus(value, expectedId) {

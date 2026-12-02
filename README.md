@@ -57,6 +57,8 @@ error prints one `people:` line on standard error and exits non-zero.
 | `circle remove CIRCLE` | Remove a circle and the access it grants |
 | `db create NAME [--setup shared-albums]` | Create a whole-database share, optionally from a named setup |
 | `db verify ID --setup NAME [--finish]` | Verify a database against a named setup |
+| `db attach-app DB APP [--org NAME] [--command NAME]` | Prepare an installed app and save its database for Org |
+| `db app-binding ORG APP` | Read an app's saved database and command |
 | `db list`, `db show DB` | Databases. One database with its roster, circles, and pending change |
 | `db accept [FILE] --publisher KEY [--name NAME]` | Accept a People consent code (file or stdin) |
 | `db retry [DB]` | Resume unfinished sharing updates |
@@ -285,6 +287,24 @@ entry. A grant that exists only in People is never authoritative.
 [Relay protocol](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/relay-protocol.md)
 
 ## Org
+
+An owner can use an installed LastDB app in a shared database through the
+`org` command installed with People. On a build that supports database-bound
+app launches, with Brain already installed:
+
+```sh
+people --data-dir ~/.lastdb db create work
+people --data-dir ~/.lastdb db attach-app work brain
+org work brain init
+org work brain get project-note
+```
+
+People stores one binding per organization name and app ID. By default the
+organization name is the database name and the command is the app ID.
+Use `--org` or `--command` to override those defaults. The attach command
+prepares the app's declared schemas before saving the binding. Org uses the
+saved database ID for reads and writes. The ordinary `brain` command still uses
+personal. This workflow covers publisher-owned databases.
 
 People has three presets of the signed roles. Deliver is `read` for anyone (`grant#any`).
 Share is `submit`: the publisher's node accepts a member's new records and its changes

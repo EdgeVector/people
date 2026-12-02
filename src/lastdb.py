@@ -255,12 +255,14 @@ class LastDB:
         written = self.write([record_mutation(schema, key, fields, previous)])
         return {"revision": written["revisions"][0]}
 
+    def argv(self, *arguments):
+        return [str(self.executable), "--data-dir", str(self.home), *arguments]
+
     def command(self, *arguments):
         # `share contact` and `share verify-contact` read the data directory
         # and do not open a socket. The program name is `lastdb`, so the
         # launcher does not intercept this child.
-        command = [str(self.executable), "--data-dir", str(self.home), *arguments]
-        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        result = subprocess.run(self.argv(*arguments), capture_output=True, text=True, timeout=20)
         if result.returncode:
             raise PeopleError(result.stderr.strip() or f"LastDB {arguments[0]} failed")
         return json.loads(result.stdout)

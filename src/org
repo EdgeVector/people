@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Launch an installed app against the database selected in People."""
+
+import argparse
+from http.client import HTTPException
+import os
+from pathlib import Path
+import shutil
+import sys
+
+sys.dont_write_bytecode = True
+
+from app_bindings import resolve
+from lastdb import LastDB, PeopleError
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="org", description=__doc__)
+    parser.add_argument("--data-dir", default=os.environ.get("LASTDB_HOME") or Path.home() / ".lastdb", type=Path)
+    parser.add_argument("--lastdb", type=Path, help="LastDB executable. Default: lastdb on PATH")
+    parser.add_argument("org", help="Organization name saved in People")
+    parser.add_argument("app", help="Installed app ID")
+    parser.add_argument("args", nargs=argparse.REMAINDER, help="Arguments for the app's command")
+    args = parser.parse_args()
+    try:
+        executable = args.lastdb or shutil.which("lastdb")
+        if not executable:
+            raise PeopleError("supply --lastdb or put lastdb on PATH")
+        node = LastDB(args.data_dir, executable)
+        binding = resolve(node, args.org, args.app)
+        command = node.argv("--db", binding["databaseId"], "app", "run", binding["appId"],
+                            binding["command"], *args.args)
+        os.execv(command[0], command)
+    except (PeopleError, OSError, HTTPException, ValueError) as error:
+        print(f"org: {' '.join(str(error).split())}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

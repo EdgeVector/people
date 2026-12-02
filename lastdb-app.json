@@ -1,6 +1,6 @@
 {
   "app_id": "people",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "source": "https://github.com/EdgeVector/people.git",
   "audience": "public",
   "metadata": {
@@ -257,6 +257,23 @@
         "ready": "Whether People confirmed the complete schema setup."
       },
       "owner_app_id": "people"
+    },
+    {
+      "name": "DatabaseApp",
+      "descriptive_name": "Database App",
+      "purpose_statement": "An installed app and command for one organization's LastDB database, keyed by organization name and app ID.",
+      "schema_type": "HashRange",
+      "record_keys": {
+        "primary": {"kind": "hash_range", "range_type": "String"},
+        "alternates": {}
+      },
+      "fields": ["database_id", "command"],
+      "field_types": {"database_id": "String", "command": "String"},
+      "field_descriptions": {
+        "database_id": "Stable ID of the selected owned database.",
+        "command": "Installed app command to run against that database."
+      },
+      "owner_app_id": "people"
     }
   ],
   "access": {
@@ -269,7 +286,8 @@
       "people/CirclePolicy",
       "people/SharingRequest",
       "people/PendingSharingRequest",
-      "people/DatabaseSetup"
+      "people/DatabaseSetup",
+      "people/DatabaseApp"
     ],
     "write": [
       "people/Person",
@@ -280,7 +298,8 @@
       "people/CirclePolicy",
       "people/SharingRequest",
       "people/PendingSharingRequest",
-      "people/DatabaseSetup"
+      "people/DatabaseSetup",
+      "people/DatabaseApp"
     ],
     "extensions": ["databases"]
   },
@@ -289,6 +308,10 @@
       {
         "source": "src/people",
         "command": "people"
+      },
+      {
+        "source": "src/org",
+        "command": "org"
       }
     ],
     "probe": [

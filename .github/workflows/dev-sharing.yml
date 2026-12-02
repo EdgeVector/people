@@ -69,7 +69,7 @@ on:
       mode:
         description: "Which check to run"
         type: choice
-        options: [all, people-share, people-circles, people-scale, people-prepare, people-link, people-direct, people-org, people-org-lifecycle]
+        options: [all, people-share, people-share-roles, people-circles, people-scale, people-prepare, people-link, people-direct, people-org, people-org-lifecycle, people-org-restore]
         default: all
       lastdb_release:
         description: "LastDB nightly tag, for example nightly-20261116-3484b912b. Empty selects the newest published nightly (unless lastdb_source_sha is set)"
@@ -141,8 +141,8 @@ jobs:
         run: |
           set -euo pipefail
           case "$MODE" in
-            all) modes='["people-share","people-circles","people-scale","people-prepare","people-link","people-direct","people-org","people-org-lifecycle"]' ;;
-            people-share|people-circles|people-scale|people-prepare|people-link|people-direct|people-org|people-org-lifecycle) modes="[\"$MODE\"]" ;;
+            all) modes='["people-share","people-share-roles","people-circles","people-scale","people-prepare","people-link","people-direct","people-org","people-org-lifecycle","people-org-restore"]' ;;
+            people-share|people-share-roles|people-circles|people-scale|people-prepare|people-link|people-direct|people-org|people-org-lifecycle|people-org-restore) modes="[\"$MODE\"]" ;;
             *) exit 2 ;;
           esac
           printf 'modes=%s\n' "$modes" >> "$GITHUB_OUTPUT"
@@ -310,6 +310,14 @@ jobs:
           printf 'LASTDB_SOURCE_COMMIT=%s\n' "$LASTDB_SOURCE_SHA" >> "$GITHUB_ENV"
       - name: Install Rust for a pinned LastDB SHA build
         uses: dtolnay/rust-toolchain@stable
+      # The registry and dependency builds are cached, keyed by Cargo.lock of the pinned source.
+      # The LastDB crates themselves always rebuild from the pinned commit.
+      - name: Cache the dependency build
+        uses: Swatinem/rust-cache@v2.7.8
+        with:
+          workspaces: ${{ runner.temp }}/lastdb-source -> target
+          shared-key: lastdb-release-build
+          save-if: true  # TEMP-BRANCH-PROOF
       - name: Build LastDB binaries from the pinned SHA
         id: stamp
         env:
@@ -318,7 +326,8 @@ jobs:
         run: |
           set -euo pipefail
           cd "$LASTDB_SOURCE"
-          cargo build --locked --release -p lastdb_node --bins
+          # The recipes use lastdb and lastdbd only (`Programs` in ci/lib/node.py).
+          cargo build --locked --release -p lastdb_node --bin lastdb --bin lastdbd
           bin="$RUNNER_TEMP/lastdb-bin"
           mkdir -m 700 "$bin"
           cp -f target/release/lastdb target/release/lastdbd "$bin/"
@@ -547,7 +556,7 @@ jobs:
           } >> "$GITHUB_ENV"
           printf 'ExeMem DEV relay origin: `%s` (`/relay/v1`)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the LastDB app SDK for content reads
-        if: matrix.mode == 'people-share' || matrix.mode == 'people-circles' || matrix.mode == 'people-scale' || matrix.mode == 'people-org' || matrix.mode == 'people-org-lifecycle'
+        if: matrix.mode == 'people-share' || matrix.mode == 'people-circles' || matrix.mode == 'people-scale' || matrix.mode == 'people-org' || matrix.mode == 'people-org-lifecycle' || matrix.mode == 'people-org-restore'
         run: |
           set -euo pipefail
           # ci/people_sdk.mjs uses this repo's People client. It needs the LastDB
@@ -574,14 +583,16 @@ jobs:
         run: |
           set -euo pipefail
           case "$OPERATION" in
-            people-share) recipe=people_share ;;
+            people-share) recipe=people_share; export SHARE_PART=albums ;;
+            people-share-roles) recipe=people_share; export SHARE_PART=roles ;;
             people-circles) recipe=people_circles ;;
             people-scale) recipe=people_scale ;;
             people-prepare) recipe=people_prepare ;;
             people-link) recipe=people_link ;;
             people-direct) recipe=people_direct ;;
             people-org) recipe=people_org ;;
-            people-org-lifecycle) recipe=people_org_lifecycle ;;
+            people-org-lifecycle) recipe=people_org_lifecycle; export LIFECYCLE_PART=renewal ;;
+            people-org-restore) recipe=people_org_lifecycle; export LIFECYCLE_PART=restore ;;
             *) exit 2 ;;
           esac
           export PYTHONPATH="$GITHUB_WORKSPACE/ci/lib"

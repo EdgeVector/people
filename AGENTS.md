@@ -40,7 +40,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 - No tests. Pull requests get syntax, manifest and `--help` checks. The
   sharing flow is proven on main by `.github/workflows/dev-sharing.yml`
   (`people-share`, `people-circles`, `people-scale`, `people-prepare`,
-  `people-link`, `people-direct`, `people-org`, `people-org-lifecycle`). It runs on every
+  `people-link`, `people-direct`, `people-org`, `people-org-lifecycle`, plus the two halves
+  `people-share-roles` and `people-org-restore` that run side by side with `people-share`
+  and `people-org-lifecycle` to keep each leg short). It runs on every
   push to main, hourly at minute 41 UTC when the newest published LastDB
   nightly has not yet been attempted, daily at 09:23 UTC, and by manual
   dispatch. A red schedule or push run opens one `scheduled-failure` issue.

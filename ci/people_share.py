@@ -1,4 +1,9 @@
-"""Exercise People sharing with two isolated LastDB nodes in DEV."""
+"""Exercise People sharing with two isolated LastDB nodes in DEV.
+
+Two legs run it side by side, each from its own fresh identities (`SHARE_PART`, set by `dev-sharing.yml`):
+`people-share` runs the shared albums, and `people-share-roles` runs the role check, whose
+short grant period (`SHORT_GRANT`) is a fixed wait.
+"""
 
 import fcntl
 import json
@@ -18,6 +23,7 @@ SCHEMA = "social/Album"
 ALBUMS = ("Before sharing", "While shared")
 # The role-check grant period is short so the run can watch the grant end after
 # `grant remove`. The owner's node renews it until then.
+PART = os.environ.get("SHARE_PART", "albums")
 SHORT_GRANT = "4m"
 SHORT_GRANT_S = 240
 GRANT_END_MARGIN_S = 30
@@ -170,7 +176,26 @@ def mint_consent(publisher, database, contact, node_key):
     return receipt
 
 
+def roles_only(programs, root, publisher, recipient):
+    """The role check, from its own publisher: a short grant, a weaker request, a removal and its end."""
+    name = f"ci-people-roles-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+    if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
+        install(publisher, root, revision)
+    connect(programs, publisher)
+    contact = root / "reader.contact"
+    reader_key = programs.command(recipient.home, [
+        "share", "contact", "--out", str(contact),
+    ])["recipient_public_key"]
+    publisher_key = programs.command(publisher.home, [
+        "share", "contact", "--out", str(root / "publisher.contact"),
+    ])["recipient_public_key"]
+    require(reader_key != publisher_key, "people_separate_identity")
+    check_role_and_overview(programs, root, publisher, None, name, contact, reader_key)
+
+
 def transfer(programs, root, publisher, recipient):
+    if PART == "roles":
+        return roles_only(programs, root, publisher, recipient)
     name = f"ci-people-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
     if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
         install(publisher, root, revision)
@@ -208,7 +233,6 @@ def transfer(programs, root, publisher, recipient):
             and person in people(publisher, "person", "list"), "people_app_saved_contact")
     share_albums(publisher, recipient, root, name, database, reader_key, publisher_key,
                  definitions[SCHEMA])
-    check_role_and_overview(programs, root, publisher, database, name, contact, reader_key)
 
 
 def finish_shared_albums(node, database):

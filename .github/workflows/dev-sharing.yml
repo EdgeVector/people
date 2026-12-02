@@ -317,7 +317,7 @@ jobs:
         with:
           workspaces: ${{ runner.temp }}/lastdb-source -> target
           shared-key: lastdb-release-build
-          save-if: true  # TEMP-BRANCH-PROOF
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build LastDB binaries from the pinned SHA
         id: stamp
         env:

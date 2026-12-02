@@ -12,10 +12,11 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      lastdb_source_sha:
-        description: "Exact LastDB commit for the optional loopback Org owner operation"
+      run_org_owner:
+        description: "Run the loopback Org owner operation with the pinned LastDB commit"
         required: false
-        type: string
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -58,24 +59,20 @@ jobs:
 
   org-owner:
     name: Org owner on loopback
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.lastdb_source_sha != '' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_org_owner }}
     runs-on: macos-15
     timeout-minutes: 30
     env:
-      LASTDB_SOURCE_SHA: ${{ inputs.lastdb_source_sha }}
       CARGO_BUILD_JOBS: "3"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Validate commit input
-        run: |
-          [[ "$LASTDB_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: EdgeVector/lastdb
-          ref: ${{ inputs.lastdb_source_sha }}
+          ref: 2545869771c17c4da9af7c479888fd4c6002a190 # LastDB #2124
           path: lastdb-source
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -100,11 +97,12 @@ jobs:
       - name: Run People and Org with stock Brain
         run: |
           set -euo pipefail
+          lastdb_source_sha="$(git -C lastdb-source rev-parse HEAD)"
           python3 -B ci/org_owner.py --cli lastdb-source/target/debug/lastdb | tee "$RUNNER_TEMP/org-owner.log"
           {
             echo "## People Org owner"
             echo "People: $GITHUB_SHA"
-            echo "LastDB: $LASTDB_SOURCE_SHA"
+            echo "LastDB: $lastdb_source_sha"
             cat "$RUNNER_TEMP/org-owner.log"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -143,7 +141,7 @@ jobs:
         env:
           RESULTS: ${{ needs.check.result }},${{ needs.diff_file_size.result }},${{ needs.secret_scan.result }}
           ORG_OWNER_RESULT: ${{ needs.org-owner.result }}
-          ORG_OWNER_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.lastdb_source_sha != '' }}
+          ORG_OWNER_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.run_org_owner }}
         run: |
           set -euo pipefail
           echo "Required job results: $RESULTS"

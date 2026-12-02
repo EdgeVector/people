@@ -11,6 +11,9 @@ connected ExeMem account.
 The LastDB launcher starts an installed People command. It sets
 `LASTDB_SOCKET_PATH` to the app socket (`<home>/apps.sock`) and
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
+Standalone owner commands discover the socket from the `socket` field of
+`lastdb --data-dir HOME status --json`. The matching CLI reports the path
+for its build. A launcher-supplied path always takes precedence.
 
 Private records use `POST /v1/read` and `POST /v1/write`. The installer places
 the schemas in `lastdb-app.json`. People does not declare those while it runs.

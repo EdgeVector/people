@@ -58,7 +58,8 @@ def scale(programs, root, publisher, recipient):
     name = f"ci-scale-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
     created = sdk(publisher, "create-shared", name=name)
     database = hex32_id(created["id"], "people_scale_database")
-    require(created.get("sharingMode") == "whole_database", "people_scale_database")
+    require(created.get("default") is False and (created.get("may") or {}).get("grant") is True,
+            "people_scale_database")
     summary(f"Owned DEV database `{database}` for `{name}`.")
     print(f"People DEV scale database {database}", flush=True)
     schema = json.loads((SETUP / "Album.json").read_text())
@@ -92,7 +93,7 @@ def scale(programs, root, publisher, recipient):
             and receipt["consent"].startswith("people-consent-v1."), "people_scale_consent")
     received = sdk(recipient, "accept", publisher=publisher_key, name="scale",
                    receipt={"consent": receipt["consent"], "databaseId": receipt["databaseId"]})
-    require(received.get("id") == database and received.get("sharingMode") == "whole_database",
+    require(received.get("id") == database and received.get("default") is False,
             "people_scale_received")
     wait_for_album(recipient, database, 0)
 

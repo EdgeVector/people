@@ -15,7 +15,6 @@ from support import CREDENTIALS_FILE, OperationError, decode_json, require, retr
 
 ROOT = Path(__file__).resolve().parents[1]
 SETUP = ROOT / "setups/shared-albums-v1"
-SPEC = {"name": "whole-database", "version": 1}
 GROUPS = ("person", "circle", "db", "grant", "request")
 APP = "people"
 RECEIPT = "lastdb-app-install.json"
@@ -217,10 +216,9 @@ def expect_setup_offline(node, name):
     return created
 
 
-def pick(node, spec, intent, database):
-    """Check one database selection. The result is its id, name and spec."""
-    return people(node, "pick-database", "--spec", spec["name"], "--version", str(spec["version"]),
-                  "--intent", intent, "--database", database)
+def pick(node, intent, database):
+    """Check one database selection. The result is its id and name."""
+    return people(node, "pick-database", "--intent", intent, "--database", database)
 
 
 def content(node, app, method, path, body=None, status=200):
@@ -315,11 +313,10 @@ def owned_item(database, update):
 
 
 def open_content_apps(recipient, database):
-    choices = people(recipient, "pick-database", "--spec", SPEC["name"], "--version", str(SPEC["version"]),
-                     "--intent", "read")
+    choices = people(recipient, "pick-database", "--intent", "read")
     require(any(row["databaseId"] == database for row in choices), "people_picker_received_database")
-    selections = [(name, pick(recipient, SPEC, "read", database)) for name in ("album-viewer", "photo-journal")]
-    require(all(selection["databaseId"] == database and selection["spec"] == SPEC
+    selections = [(name, pick(recipient, "read", database)) for name in ("album-viewer", "photo-journal")]
+    require(all(selection["databaseId"] == database
                 for _, selection in selections), "people_picker_shared_database")
     refused = {"database": database, "schema": "social/Album", "op": "create",
                "key": {"hash": "album-refused"}, "record": {"title": "refused"}}

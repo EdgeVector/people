@@ -82,7 +82,7 @@ def setup(session):
     # never received its ID. Each session owns a fresh publisher identity.
     db = LastDB(owner.home, Path(owner.cli))
     db.app_id, db.socket = "people", Path(owner.env["LASTDB_SOCKET_PATH"])
-    database = db.databases("create", name="dev-org", sharingMode="whole_database",
+    database = db.databases("create", name="dev-org",
                             request_id="lastdb-dev-org-v1")["database"]["id"]
     if session.get("database") not in (None, database):
         raise ValueError("the owner returned a different org database")

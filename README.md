@@ -67,7 +67,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `invite DB --open [--out FILE]` | Mint a Deliver consent code after `grant#any` |
 | `request submit`, `request status ID` | For apps: propose a sharing change, read its outcome |
 | `request list`, `request show ID`, `request approve ID`, `request decline ID` | For the owner: review and decide app proposals |
-| `pick-database --spec NAME --version N --intent read\|write` | List the databases an app can use, or select one. `write` lists the received databases where the member may propose changes |
+| `pick-database --intent read\|write [--database ID]` | List the databases an app can use, or select one. `write` lists the received databases where the member may propose changes |
 | `check` | Report that the People command started |
 
 `PERSON` is a saved contact's name, or a node key. `DB` is a database name or
@@ -319,9 +319,12 @@ path.
 
 ## Choosing a database for an app
 
-`people pick-database --spec whole-database --version 1 --intent read` lists
-the databases that match. Add `--database ID` to check one selection. The
-command returns that database's id, name, and spec. The app names that id in
+`people pick-database --intent read` lists the databases this node can use
+(every database but the default one where the node may read, or write for
+`--intent write`). Add `--database ID` to check one selection. The command
+returns that database's id and name. The `--spec` and `--version` flags are
+removed: a database carries no sharing spec, and a share is decided by what the
+node reports for it (`default` and `may`). The app names that id in
 the `database` field of each `POST /v1/read` and `POST /v1/write` item. A
 `/v1/write` to a received database is a proposal for a `submit` or `write`
 member (see Org and How sharing works), and is refused for a reader. LastDB

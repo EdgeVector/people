@@ -1,8 +1,8 @@
 """Publish state from a received database, for a people-direct failure.
 
 The row is the one `people db show` returns. That command reads the databases
-list and selects this database. `people db list` keeps only a database that
-carries a spec, and a whole-database share has none.
+list and selects this database. `people db list` omits only the default
+database.
 
 Ana's timeline keeps the first pending count and each later change of
 outcome or status. The node warns once per such pair, so the line shows one

@@ -18,7 +18,6 @@ from share_photo import prove_shared_photo
 from support import OperationError, require, retry, run_operation, summary
 
 
-SCOPE = {"name": "whole-database", "version": 1}
 SCHEMA = "social/Album"
 ALBUMS = ("Before sharing", "While shared")
 # The role-check grant period is short so the run can watch the grant end after
@@ -206,8 +205,8 @@ def transfer(programs, root, publisher, recipient):
     expect_setup_offline(recipient, name + "-offline")
     created = sdk(publisher, "create-shared", name=name)
     database = hex32_id(created["id"], "people_share_database")
-    require(database == created["id"] and created.get("sharingMode") == "whole_database"
-            and created.get("spec") == SCOPE, "people_created_database")
+    require(database == created["id"] and created.get("default") is False
+            and (created.get("may") or {}).get("grant") is True, "people_created_database")
     summary(f"Owned DEV mutation log `{database}` for `{name}`.")
     print(f"People DEV database {database}", flush=True)
     schema = json.loads((SETUP / "Album.json").read_text())
@@ -269,7 +268,7 @@ def verify_shared_albums_setup(node, name):
     people(node, "db", "verify", database, "--setup", setup["setupName"], "--version", "2",
            refusal=b"supported People database setup")
     write_album(node, database, 0)
-    selections = [(app, pick(node, SCOPE, "read", database))
+    selections = [(app, pick(node, "read", database))
                   for app in ("album-viewer", "photo-journal")]
     require(all(selection["databaseId"] == database for _, selection in selections)
             and read_album(node, selections, database, "album-0", ALBUMS[0]),
@@ -306,15 +305,14 @@ def share_albums(publisher, recipient, root, name, database, reader_key, publish
     # Hand the consent code string from publisher to recipient (no ExeMem invite).
     received = sdk(recipient, "accept", publisher=publisher_key, name="family",
                    receipt={"consent": receipt["consent"], "databaseId": receipt["databaseId"]})
-    require(received.get("id") == database and received.get("sharingMode") == "whole_database"
-            and received.get("spec") == SCOPE, "people_received_metadata")
+    require(received.get("id") == database and received.get("default") is False, "people_received_metadata")
     wait_for_album(recipient, database, 0)
     recipient.stop()
     recipient.start()
     listed = next(row for row in recipient.call("/api/databases")["databases"]
                   if row["id"] == database)
-    require(listed.get("sharingMode") == "whole_database" and listed.get("spec") == SCOPE,
-            "people_spec_after_restart")
+    require(listed.get("default") is False and listed.get("state") == "ready",
+            "people_database_after_restart")
     observe_access(recipient, database, "active")
     selections = open_content_apps(recipient, database)
     require(read_album(recipient, selections, database, "album-0", ALBUMS[0]), "people_apps_initial_album")
@@ -345,7 +343,7 @@ def share_albums(publisher, recipient, root, name, database, reader_key, publish
 def check_role_and_overview(programs, root, publisher, other_database, name, contact, reader_key):
     created = people(publisher, "db", "create", f"{name}-roles")
     database = hex32_id(created["id"], "people_share_database")
-    require(created.get("sharingMode") == "whole_database" and created.get("spec") == SCOPE,
+    require(created.get("default") is False and (created.get("may") or {}).get("grant") is True,
             "people_role_database")
     summary(f"Owned DEV role-check database `{database}`.")
     print(f"People DEV role-check database {database}", flush=True)

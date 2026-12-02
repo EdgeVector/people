@@ -81,11 +81,7 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
 
     /** Create an empty named whole-database share for an app's own schemas. */
     async createSharedDatabase(name) {
-      const database = parseDatabase(await run(['db', 'create'], ['--', name]));
-      if (database.sharingMode !== 'whole_database') {
-        throw invalid('People did not create a whole-database share');
-      }
-      return database;
+      return parseDatabase(await run(['db', 'create'], ['--', name]));
     },
 
     /** Open a versioned database setup using People's catalog. */

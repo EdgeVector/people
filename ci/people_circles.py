@@ -21,7 +21,6 @@ from share_node import connect, ensure_relay, hex32_id
 from people_declarations import configure_bindings, external_changes, independent_update
 from support import OperationError, decode_json, run_operation, summary
 
-SCOPE = {"name": "whole-database", "version": 1}
 ALBUM = "dev-albums/Album"
 COMMENT = "dev-comments/Comment"
 STANDARD_COMMENT = "social/Comment"
@@ -175,8 +174,9 @@ def _transfer(programs, root, publisher, recipient, name, state):
         install(publisher, root, revision)
     expect_setup_offline(recipient, f"{name}-offline")
     created = sdk(publisher, "create-shared", name=name)
-    check(created["sharingMode"] == "whole_database" and created["name"] == name, "circle_sdk_create",
-          saw("create", mode=created.get("sharingMode"), name_match=created.get("name") == name))
+    may_grant = (created.get("may") or {}).get("grant") is True and created.get("default") is False
+    check(may_grant and created["name"] == name, "circle_sdk_create",
+          saw("create", may_grant=may_grant, name_match=created.get("name") == name))
     database = hex32_id(created["id"], "circle_database")
     state["database"] = database
     report(f"Owned DEV mutation log {database} for {name} through the packaged SDK.")
@@ -291,8 +291,8 @@ def wait_cloud(stage, node, database):
 
 def exercise(publisher, recipient, database, receipt, definitions):
     accepted = sdk(recipient, "accept", receipt=receipt, publisher=receipt["publisher"], name="family")
-    check(accepted["id"] == database and accepted["sharingMode"] == "whole_database", "circle_received_database",
-          saw("accept", id_match=accepted.get("id") == database, mode=accepted.get("sharingMode")))
+    check(accepted["id"] == database and accepted.get("default") is False, "circle_received_database",
+          saw("accept", id_match=accepted.get("id") == database, default=accepted.get("default")))
     for schema in (ALBUM, COMMENT):
         wait_text("Ana", recipient, database, schema, "seed", f"Initial {schema}", "circle_whole_database_read")
     album = sdk(recipient, "read", database=database, schema=ALBUM, key="seed")

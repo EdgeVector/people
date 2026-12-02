@@ -65,8 +65,7 @@ def can_manage_sharing(database):
 
     The default database (the one a call reaches when it names none) is never offered.
     """
-    return (may(database, "grant") and not database.get("default")
-            and database.get("sharingMode") == "whole_database")
+    return may(database, "grant") and not database.get("default")
 
 
 def member_row(node_key, role):
@@ -108,8 +107,7 @@ class Sharing:
         """Create a whole-database share. `request_id` is a retry key: the same key
         returns the same database. The id is in the reply, not the key."""
         return self.node.databases(
-            "create", name=name, sharingMode="whole_database",
-            request_id=request_id)["database"]
+            "create", name=name, request_id=request_id)["database"]
 
     def databases(self):
         return self.node.databases("list")["databases"]

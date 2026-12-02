@@ -23,7 +23,7 @@ def public_person(person):
 def can_submit_received(row):
     """This node's key may propose a change to this database. The publisher's node
     decides it by the member's role."""
-    return row.get("sharingMode") == "whole_database" and may(row, "propose")
+    return not row.get("default") and may(row, "propose")
 
 
 class PeopleApp:
@@ -98,7 +98,7 @@ class PeopleApp:
         return self.sharing.accept(consent, publisher, checked_name(name) if name else None)
 
     def home(self):
-        databases = [row for row in self.sharing.databases() if row.get("spec")]
+        databases = [row for row in self.sharing.databases() if not row.get("default")]
         return {"people": self.people_list(),
                 "databases": sorted(databases, key=lambda row: (row.get("name") or row["id"]).casefold())}
 
@@ -127,10 +127,8 @@ class PeopleApp:
         members = config.get("members", [])
         contacts = self.people.by_keys([item["nodeKey"] for item in members])
         result = {"database": row, "sharing": config, "pendingEdit": self.sharing.pending_edit(row["id"])}
-        circles = []
-        if row.get("sharingMode") == "whole_database":
-            circles = self.circles.describe(row["id"])
-            result.update(circles=circles, schemas=self.circles.schemas(row["id"]))
+        circles = self.circles.describe(row["id"])
+        result.update(circles=circles, schemas=self.circles.schemas(row["id"]))
         for member in members:
             person = contacts.get(member["nodeKey"])
             member["name"] = person["display_name"] if person else None
@@ -205,25 +203,23 @@ class PeopleApp:
 
     def owned_whole(self, selector, rows=None):
         database = self.selected(selector, rows)
-        if database.get("sharingMode") != "whole_database" or not can_manage_sharing(database):
+        if not can_manage_sharing(database):
             raise PeopleError(f"{selector} needs an owned whole-database share")
         return database
 
-    def picker(self, spec, intent):
-        if (not isinstance(spec, dict) or not isinstance(spec.get("name"), str)
-                or type(spec.get("version")) is not int
-                or not 1 <= spec["version"] <= 4_294_967_295 or intent not in ("read", "write")):
-            raise PeopleError("select a database spec and a read or write intent")
-        return [{"databaseId": row["id"], "name": row["name"], "spec": row["spec"],
+    def picker(self, intent):
+        if intent not in ("read", "write"):
+            raise PeopleError("select a read or write intent")
+        return [{"databaseId": row["id"], "name": row["name"],
                  "state": row["state"], "may": row.get("may"), "role": row.get("role")}
-                for row in self.sharing.databases() if row.get("spec") == spec and not row.get("default")
+                for row in self.sharing.databases() if not row.get("default")
                 and (may(row, "write") or (row["state"] == "ready"
                                            and (intent == "read" or can_submit_received(row))))]
 
-    def pick(self, spec, intent, database_id):
-        for choice in self.picker(spec, intent):
+    def pick(self, intent, database_id):
+        for choice in self.picker(intent):
             if choice["databaseId"] == database_id:
-                return {key: choice[key] for key in ("databaseId", "name", "spec")}
+                return {key: choice[key] for key in ("databaseId", "name")}
         raise PeopleError("this database cannot be selected for the requested use")
 
 

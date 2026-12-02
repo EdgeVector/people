@@ -38,9 +38,10 @@ def create(publisher, name):
     try:
         database = hex32_id(database, "direct_database")
     except OperationError:
-        fail("direct_database", "id=%s mode=%s" % (yes(False), label(created.get("sharingMode"))))
-    if created.get("sharingMode") != "whole_database":
-        fail("direct_database", "id=%s mode=%s" % (yes(True), label(created.get("sharingMode"))))
+        fail("direct_database", "id=%s may_grant=%s" % (yes(False), yes(False)))
+    if created.get("default") is not False or (created.get("may") or {}).get("grant") is not True:
+        fail("direct_database", "id=%s may_grant=%s" % (
+            yes(True), yes((created.get("may") or {}).get("grant") is True)))
     report("Owned DEV mutation log %s for %s." % (database, name))
     return database
 
@@ -74,9 +75,9 @@ def handoff(publisher, member, database, person, publisher_key, local_name, role
     expect_member(publisher, database, node_key, role=role)
     accepted = people(member, "db", "accept", "--publisher", publisher_key, "--name", local_name,
                       stdin=consent)
-    if accepted.get("id") != database or accepted.get("sharingMode") != "whole_database":
-        fail("direct_accept", "id=%s mode=%s" % (
-            yes(accepted.get("id") == database), label(accepted.get("sharingMode"))))
+    if accepted.get("id") != database or accepted.get("default") is not False:
+        fail("direct_accept", "id=%s default=%s" % (
+            yes(accepted.get("id") == database), label(accepted.get("default"))))
     expect_self_role(member, database, role)
 
 

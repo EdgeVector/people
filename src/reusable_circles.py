@@ -23,7 +23,7 @@ class ReusableCircles:
 
     def owned(self):
         return {row["id"]: row for row in self.sharing.databases()
-                if row.get("sharingMode") == "whole_database" and can_manage_sharing(row)}
+                if can_manage_sharing(row)}
 
     def change(self, args, *, apply=False, token=None, defer=False):
         """Preview one edit under the lock, and apply that same preview when asked.

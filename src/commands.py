@@ -128,8 +128,7 @@ def request_decline(app, args):
 
 
 def pick_database(app, args):
-    spec = {"name": args.spec, "version": args.version}
-    return app.pick(spec, args.intent, args.database) if args.database else app.picker(spec, args.intent)
+    return app.pick(args.intent, args.database) if args.database else app.picker(args.intent)
 
 
 def check(_app, _args):

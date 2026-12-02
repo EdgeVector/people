@@ -87,7 +87,6 @@ COMMANDS = {
         "decline": ("Decline a proposal", (flag("request_id"),)),
     }),
     "pick-database": ("List databases an app can use, or select one by ID", (
-        flag("--spec", required=True), flag("--version", required=True, type=int),
         flag("--intent", required=True, choices=("read", "write")), flag("--database", help="Exact database ID"))),
     "check": ("Report that the People command started", ()),
 }

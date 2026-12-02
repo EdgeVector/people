@@ -28,8 +28,6 @@ export interface PeopleDatabase {
   may?: Record<string, boolean>;
   /** The role this node's grants give it, when a grant does. */
   role?: string;
-  sharingMode?: 'whole_database';
-  spec?: { name: string; version: number } | null;
   state?: string;
   [field: string]: unknown;
 }

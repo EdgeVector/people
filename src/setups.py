@@ -65,8 +65,7 @@ class Setups:
 
     def database(self, database_id):
         row = next((row for row in self.sharing.databases() if row["id"] == database_id), None)
-        if (row is None or row.get("sharingMode") != "whole_database"
-                or row.get("default") or row.get("state") != "ready"):
+        if row is None or row.get("default") or row.get("state") != "ready":
             raise PeopleError("select a ready whole-database share by ID")
         return row
 

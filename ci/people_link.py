@@ -23,7 +23,8 @@ AFTER = "After public read"
 def create(publisher, name):
     created = people(publisher, "db", "create", name)
     database = hex32_id(created["id"], "link_database")
-    require(created.get("sharingMode") == "whole_database", "link_database_mode")
+    require(created.get("default") is False and (created.get("may") or {}).get("grant") is True,
+            "link_database_may_grant")
     report("Owned DEV database %s for Deliver %s." % (database, name))
     return database
 

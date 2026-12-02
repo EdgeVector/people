@@ -277,7 +277,7 @@ def _statuses(results):
 
 
 def _same_database(node, database):
-    chosen = pick(node, _recipe().SCOPE, "write", database)
+    chosen = pick(node, "write", database)
     match = isinstance(chosen, dict) and chosen.get("databaseId") == database
     check(match, "circle_picker_write", saw("picker", id_match=match))
 

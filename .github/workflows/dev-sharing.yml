@@ -322,7 +322,6 @@ jobs:
         id: stamp
         env:
           CARGO_TERM_COLOR: always
-          CARGO_BUILD_JOBS: "2"
         run: |
           set -euo pipefail
           cd "$LASTDB_SOURCE"

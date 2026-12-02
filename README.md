@@ -9,7 +9,7 @@ connected ExeMem account.
 ## How People talks to LastDB
 
 The LastDB launcher starts an installed People command. It sets
-`LASTDB_SOCKET_PATH` to the app socket (`<home>/data/apps.sock`) and
+`LASTDB_SOCKET_PATH` to the app socket (`<home>/apps.sock`) and
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
 
 Private records use `POST /v1/read` and `POST /v1/write`. The installer places

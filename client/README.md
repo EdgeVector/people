@@ -50,7 +50,7 @@ import { peopleClient } from '@lastdb/people-client';
 const people = peopleClient({ dataDir: publisherHome });
 const root = await connect({
   appId: 'photo-journal',
-  socketPath: join(publisherHome, 'data', 'folddb.sock'),
+  socketPath: join(publisherHome, 'folddb.sock'),
 });
 const database = await people.createSharedDatabase('family-trips');
 const trips = root.select(database.id);
@@ -74,7 +74,7 @@ const recipientPeople = peopleClient({ dataDir: recipientHome });
 const received = await recipientPeople.acceptInvitation(receipt, verifiedPublisherKey, 'family-trips');
 const recipient = await connect({
   appId: 'photo-journal',
-  socketPath: join(recipientHome, 'data', 'folddb.sock'),
+  socketPath: join(recipientHome, 'folddb.sock'),
 });
 
 // Wait for this ID to be ready in listDatabases() before reading its content.

@@ -29,7 +29,6 @@ export interface PeopleDatabase {
   /** The role this node's grants give it, when a grant does. */
   role?: string;
   state?: string;
-  policy?: "multi_writer";
   [field: string]: unknown;
 }
 
@@ -109,7 +108,7 @@ export interface PeopleClient {
   getSharingStatus(requestId: string): Promise<PeopleSharingStatus>;
   /** Create an empty named whole-database share for an app's own schemas. */
   createSharedDatabase(name: string): Promise<PeopleDatabase>;
-  /** Create a database where members publish their own records. */
+  /** Create an organization database. Grant writers `write` so they publish directly. */
   createOrgDatabase(name: string): Promise<PeopleDatabase>;
   /** Open a versioned database setup using People's catalog. */
   setupDatabase(request: PeopleSetupRequest): Promise<PeopleDatabaseSetup>;

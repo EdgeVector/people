@@ -1,8 +1,8 @@
 """Describe what the database grants to this member."""
 
-# On a publisher-led share, the publisher decides each proposal by the member's role.
+# Grants decide publication: write publishes directly; submit sends proposals.
 MEMBER_TEXT = {
-    "write": "Your changes are proposals. The publisher's node accepts a change to any record.",
+    "write": "You can publish changes directly. Organization members can read the published records.",
     "submit": "Your changes are proposals. The publisher's node accepts new records "
               "and changes to records you created.",
 }
@@ -11,8 +11,10 @@ MEMBER_TEXT = {
 def member_write_access(row):
     """The current authority reported by LastDB, in one sentence."""
     may = row.get("may") or {}
-    if row.get("policy") == "multi_writer" and may.get("write") is True:
-        return "You can publish changes directly. Organization members can read the published records."
-    if may.get("write") is True or may.get("propose") is not True:
+    if may.get("grant") is True or row.get("default"):
         return None
-    return MEMBER_TEXT.get(row.get("role"))
+    if may.get("write") is True:
+        return MEMBER_TEXT["write"]
+    if may.get("propose") is True:
+        return MEMBER_TEXT["submit"]
+    return None

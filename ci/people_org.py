@@ -1,13 +1,12 @@
 """Prove Org against the DEV cloud: one shared database with an org-sized roster of mixed roles.
 
 An org is not a code path. It is a shared database with many members and the roles
-People's presets give them: `read`, `submit` (Share) and `write` (Org). LastDB and the
-relay see only the grants. Only the publisher's signature changes a database, so every
-member change is a proposal, and the publisher's node decides it by the member's role:
-`write` may change any record, `submit` may create records and change the ones it
-created, `read` cannot propose. The app calls the LastDB app SDK's `write`, and the node
-answers `pending` for every member change: a member's `/v1/write` to a database its node
-received is a proposal. A reader's is refused.
+People's presets give them: `read`, `submit` (Share proposals) and `write` (Org direct
+publish). LastDB and the relay see only the grants. A `write` grant publishes Direct
+entries on the member's own stream. A `submit` grant sends Proposals the publisher
+decides: new records and changes to records that member created. `read` cannot write.
+The app calls the LastDB app SDK's `write`, and the node answers `applied` for a write
+grant and `pending` for a submit grant. A reader's is refused.
 
 The recipe starts four nodes: the publisher, a writer (Ana), a contributor (Bo) and a
 reader (Cam). The other members are key-only identities (`org_members.py`). The org's
@@ -34,11 +33,12 @@ sys.path.append(str(ROOT / "src"))
 from org import MEMBER_TEXT  # noqa: E402
 
 # Key-only members beside the three real ones: 63 signed grants in all. Every member
-# that may propose (`submit` or `write`) costs each node one relay listing in each sync
-# turn, because a node lists the streams of one writer per call. Measured on the DEV
-# relay, from `pending` to the decision on the member's node: about 10 seconds with 2
-# such members, 13 with 4, 42 with 26 and 50 with 38. The recipe keeps 18, inside its
-# 150 second waits, and reports how long its proposals took.
+# that may propose (`submit`) costs each node one relay listing in each sync turn,
+# because a node lists the streams of one writer per call. Write-grant streams are
+# also discoverable. Measured on the DEV relay, from `pending` to the decision on the
+# member's node: about 10 seconds with 2 such members, 13 with 4, 42 with 26 and 50
+# with 38. The recipe keeps 18 depositors (8 submit + 8 write key-only, plus Bo and
+# Ana), inside its 150 second waits, and reports how long its proposals took.
 KEY_ONLY = {"read": 44, "submit": 8, "write": 8}
 DECISIONS = []
 
@@ -53,7 +53,7 @@ def change(node, database, key, text, revision=None):
 
 
 def proposed(node, database, key, text, revision, stage, outcome):
-    """Propose one change. The node answers pending, keeps its copy, and the publisher decides."""
+    """Propose one change (submit grant). The node answers pending until the publisher decides."""
     before = keyed(node, database, [key])[0]
     answer = change(node, database, key, text, revision)
     sequence = answer.get("submission_sequence")
@@ -68,6 +68,16 @@ def proposed(node, database, key, text, revision, stage, outcome):
         fail("%s_outcome" % stage, "status=%s expected=%s" % (found[0] if found else "-", outcome))
 
 
+def published(node, database, key, text, revision, stage):
+    """Direct write (write grant). The node answers applied and the record lands locally."""
+    answer = change(node, database, key, text, revision)
+    if answer.get("status") != "applied":
+        fail("%s_not_applied" % stage, "status=%s" % (answer.get("status") or answer.get("refused") or "-"))
+    row = keyed(node, database, [key])[0]
+    if not row or row["fields"].get("text") != text:
+        fail("%s_missing" % stage, "the applied write left no matching local record")
+
+
 def text_is(text, author=None, creator=None):
     def done(rows):
         return all(row and row["fields"].get("text") == text
@@ -77,19 +87,18 @@ def text_is(text, author=None, creator=None):
 
 
 def writer_creates(ana, everyone, database, keys):
-    proposed(ana, database, "org-1", "From the writer", None, "org_writer_create", "published")
+    published(ana, database, "org-1", "From the writer", None, "org_writer_create")
     watch_rows(everyone, database, "org-1", "org_writer_create_visible",
                text_is("From the writer", keys["Ana"], keys["Ana"]))
-    report("The writer's new record answered pending, was accepted by the publisher's node, "
-           "and reached everyone with the writer as author.")
+    report("The writer's new record answered applied and reached everyone with the writer as author.")
 
 
 def writer_changes_seed(ana, everyone, database, keys):
     seed = keyed(ana, database, ["seed"])[0]
-    proposed(ana, database, "seed", "Changed by the writer", seed["revision"], "org_writer_seed", "published")
+    published(ana, database, "seed", "Changed by the writer", seed["revision"], "org_writer_seed")
     watch_rows(everyone, database, "seed", "org_writer_seed_visible",
                text_is("Changed by the writer", keys["Ana"]))
-    report("The writer's change to the publisher's own record was accepted and reached everyone.")
+    report("The writer's direct change to the publisher's own record reached everyone.")
 
 
 def shown_text(member, publisher, database, role):
@@ -138,10 +147,10 @@ def contributor_rules(ana, bo, everyone, database, keys):
     report("The contributor's new record and its change to that record were accepted. Its change to "
            "the writer's record %s, and changed no node." % foreign)
     theirs = keyed(ana, database, ["org-bo"])[0]
-    proposed(ana, database, "org-bo", "Changed by the writer", theirs["revision"], "org_writer_foreign", "published")
+    published(ana, database, "org-bo", "Changed by the writer", theirs["revision"], "org_writer_foreign")
     watch_rows(everyone, database, "org-bo", "org_writer_foreign_visible",
                text_is("Changed by the writer", keys["Ana"], keys["Bo"]))
-    report("The writer's change to the contributor's record was accepted: write may change any record.")
+    report("The writer's direct change to the contributor's record reached everyone.")
 
 
 def differences(names, keys, found):
@@ -182,9 +191,10 @@ def converged(everyone, database):
                              socket_refusal=error.socket_refusal) from error
     if any(row is not None for rows in state["found"] for row in rows[3:]):
         fail("org_refused_record_kept", "a refused change left a record on a node")
+    timing = (" The %d proposals took %.0fs to %.0fs each from pending to the decision on the "
+              "member's node." % (len(DECISIONS), min(DECISIONS), max(DECISIONS)) if DECISIONS else "")
     report("The publisher, the writer, the contributor and the reader hold the same records, with the "
-           "same creator and last author. The %d proposals took %.0fs to %.0fs each from pending "
-           "to the decision on the member's node." % (len(DECISIONS), min(DECISIONS), max(DECISIONS)))
+           "same creator and last author.%s" % timing)
 
 
 def org_roster(programs, root, publisher, database, keys, granted):
@@ -220,12 +230,12 @@ def share(programs, root, publisher, ana, bo, cam, database, granted):
     shown_text(bo, publisher, database, "submit")
     writer_creates(ana, everyone, database, keys)
     writer_changes_seed(ana, everyone, database, keys)
-    outcomes = {}
-    for name, node in (("Ana", ana), ("Bo", bo)):
-        # Each member writes its own key: a write by a member that may propose is a proposal.
-        outcomes[name] = member_write(node, name, database, "org-direct-%s" % name.lower(), "org_member_write")
-    report("The writer's and the contributor's /v1/write to the received database were queued as "
-           "proposals (%s), and neither node changed its own copy." % outcomes)
+    outcomes = {
+        "Ana": member_write(ana, "Ana", database, "org-direct-ana", "org_member_write", expect="applied"),
+        "Bo": member_write(bo, "Bo", database, "org-direct-bo", "org_member_write", expect="pending"),
+    }
+    report("The writer's /v1/write applied directly (%s); the contributor's was queued as a "
+           "proposal (%s)." % (outcomes["Ana"], outcomes["Bo"]))
     contributor_rules(ana, bo, everyone, database, keys)
     reader_refused(cam, publisher, database)
     weaker_grant_kept(publisher, ana, database, keys, granted)

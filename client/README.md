@@ -88,12 +88,13 @@ const trip = page.records?.[0];
 
 A change to that received database goes through the one write call, as every
 write does: `@lastdb/app-sdk`'s `write([item])` posts `POST /v1/write`. The
-node asks what its key may do there. A `submit` or `write` member gets
-`status: "pending"` with `mutation_id`: the write is a proposal, and the call
-does not write a record locally. Show the change as pending from
-`getWriteStatus(mutationId)` until the publisher decides. The state is
-`pending`, then `published` (accepted) or `not_accepted` (final). A reader's
-write is refused (403).
+node asks what its key may do there. A `write` member gets
+`status: "applied"` and publishes Direct entries on its own stream. A
+`submit` member gets `status: "pending"` with `mutation_id`: the write is a
+proposal, and the call does not write a record locally. Show a proposal as
+pending from `getWriteStatus(mutationId)` until the publisher decides. The
+state is `pending`, then `published` (accepted) or `not_accepted` (final). A
+reader's write is refused (403).
 
 Use the same id in the `database` field when another app reads this share on
 Ana's device. The owner manages access in People. Grants only add: there is
@@ -135,12 +136,12 @@ this node's key may do in each database: `may` (`read`, `write`, `propose`,
 `attach_files`, `grant`, `snapshot`, `cleanup`, each true or false), `role`
 (`"read" | "submit" | "write"`, when the grants give one) and `default` (true for
 the one database a call reaches when it names none). People's picker returns
-`may` with each choice. Use `may.propose` to decide whether the app offers changes.
-Every change from a member is a proposal. A `write` member may propose any
-change. A `submit` member may create records and change its own. The
-publisher decides each proposal and may sign `not_accepted`. The member's own
-node refuses a change that rule does not allow before it sends it: the error
-code is `not_record_creator` (403) or `expected_state_mismatch` (409).
+`may` with each choice. Use `may.write` for direct publish and `may.propose`
+for proposals. A `write` grant publishes Direct entries on the member's own
+stream. A `submit` grant may create records and change its own; the publisher
+decides each proposal and may sign `not_accepted`. The member's own node
+refuses a change that rule does not allow before it sends it: the error code
+is `not_record_creator` (403) or `expected_state_mismatch` (409).
 
 ## Use a named database setup
 
@@ -162,8 +163,8 @@ albums.rememberDefinition('social/Album', verified.definitions['social/Album']!)
 ```
 
 Access comes from publisher-signed grant entries on the LastDB chain. The
-member role is `read`, `submit`, or `write`. There is no
-database-wide write map.
+member role is `read`, `submit`, or `write` (`write` = direct, `submit` =
+proposal). There is no birth policy and no database-wide write map.
 
 Verification by ID also works on a received share once it has synced its
 schemas. Setup version 1 requires the catalog's schema shapes and leaves

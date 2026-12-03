@@ -2,21 +2,23 @@
 
 An org is a shared database with many members. It runs the personal database's code:
 grants that end and renew, one owner snapshot, and a cleanup that is only that snapshot.
+Writers hold `write` and publish directly; contributors hold `submit` and propose.
 This recipe follows one org database through that life:
 
 1. People grants 43 members their roles for a short grant length (`--grant-length`).
    Three run a node: a writer (Ana), a reader (Cam) and a contributor (Dan). The
    others are key-only identities (`org_members.py`).
 2. The owner's node renews every grant before it ends, with no People command. After
-   the first grant end has passed, the members still receive records and propose.
+   the first grant end has passed, the members still receive records and the writer
+   publishes directly.
 3. `people grant remove` stops renewal for Dan. After his grant end the relay refuses
    him, he receives nothing new, and every other member stays active.
 4. The owner takes the snapshot of the org database and sweeps the relay
    (`lastdb backup snapshot|reclaim --database`, the personal commands). Cam is
    stopped before it.
 5. Cam restarts behind what the relay kept, restores from the snapshot and converges.
-   A new member (Eve) is granted after the cleanup, restores from the snapshot and
-   proposes. Ana, who never stopped, proposes again.
+   A new member (Eve) is granted `write` after the cleanup, restores from the snapshot
+   and publishes. Ana, who never stopped, publishes again.
 6. The run ends with one more snapshot and sweep, so the relay holds the newest
    snapshot of the run's database and what follows it.
 7. The recipe counts how often each node restarted itself in place, and how many of
@@ -29,8 +31,9 @@ enough for the CI gate (`LIFECYCLE_PART`, set by `dev-sharing.yml`):
 
 - `people-org-lifecycle` (part `renewal`): steps 1 to 3, then one last snapshot and sweep of
   its own database so the relay holds only the newest snapshot of it, and step 7.
-- `people-org-restore` (part `restore`): step 1, the writer's first proposal, then steps 4 to 7.
-  Nobody is removed here, so the owner's node keeps renewing every grant through the run.
+- `people-org-restore` (part `restore`): step 1, the writer's first direct write, then steps
+  4 to 7. Nobody is removed here, so the owner's node keeps renewing every grant through
+  the run.
 """
 
 import json
@@ -46,7 +49,7 @@ from org_members import (
 from people_app import install, people, write_owned
 from people_chain_views import self_role
 from people_direct import create, enroll, fail, handoff
-from people_org import proposed, text_is
+from people_org import published, text_is
 from share_node import (
     await_empty_grants, connect, declare, ensure_relay, keyed, local_node, no_cloud_account, node_key, note,
     report,
@@ -131,16 +134,16 @@ def remove_member(publisher, database, key):
 
 
 def still_served(publisher, ana, cam, database, keys, first_ends):
-    """Step 2b. After the first grant end, a renewed member still reads and proposes."""
+    """Step 2b. After the first grant end, a renewed member still reads and publishes."""
     sleep_until(max(first_ends[keys["Ana"]], first_ends[keys["Cam"]]))
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
     owner_note(publisher, everyone, database, "after-first-end", "After the first grant end",
                "lifecycle_after_first_end")
-    proposed(ana, database, "org-ana", "From the writer", None, "lifecycle_renewed_proposal", "published")
-    watch_rows(everyone, database, "org-ana", "lifecycle_renewed_proposal_visible",
+    published(ana, database, "org-ana", "From the writer", None, "lifecycle_renewed_write")
+    watch_rows(everyone, database, "org-ana", "lifecycle_renewed_write_visible",
                text_is("From the writer", keys["Ana"], keys["Ana"]))
     report("2b. After the first grant end the reader and the writer received a new record, "
-           "and the writer's proposal was published: the relay serves renewed members.")
+           "and the writer's direct write reached everyone: the relay serves renewed members.")
 
 
 def relay_refusal(node, database):
@@ -239,7 +242,7 @@ def returning_member(publisher, ana, cam, database, seq):
 
 
 def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key, keys, seq):
-    """Step 5b. A member granted after the cleanup restores from the snapshot and proposes."""
+    """Step 5b. A write member granted after the cleanup restores and publishes directly."""
     no_cloud_account(eve)
     keys["Eve"] = node_key(programs, eve, root, "Eve")
     people(publisher, "person", "add", "Eve", "--node-key", keys["Eve"], "--contact", str(root / "Eve.contact"))
@@ -250,17 +253,17 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
         watch_rows((("Eve", eve),), database, key, "lifecycle_new_member_records", text_is(text))
     held = installed(eve, "Eve", database, seq)
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam), ("Eve", eve))
-    proposed(eve, database, "org-eve", "From the new member", None, "lifecycle_new_member_proposal", "published")
+    published(eve, database, "org-eve", "From the new member", None, "lifecycle_new_member_write")
     watch_rows(everyone, database, "org-eve", "lifecycle_new_member_visible",
                text_is("From the new member", keys["Eve"], keys["Eve"]))
     mine = keyed(ana, database, ["org-ana"])[0]
-    proposed(ana, database, "org-ana", "Changed after the cleanup", mine["revision"],
-             "lifecycle_writer_after_cleanup", "published")
+    published(ana, database, "org-ana", "Changed after the cleanup", mine["revision"],
+              "lifecycle_writer_after_cleanup")
     watch_rows(everyone, database, "org-ana", "lifecycle_writer_after_cleanup_visible",
                text_is("Changed after the cleanup", keys["Ana"], keys["Ana"]))
-    report("5b. A member granted after the cleanup installed the owner's snapshot %d, holds the records "
-           "from before it, and its proposal was published on every node. The writer, who never stopped, "
-           "proposed again and was published." % held)
+    report("5b. A write member granted after the cleanup installed the owner's snapshot %d, holds the "
+           "records from before it, and its direct write reached every node. The writer, who never "
+           "stopped, published again." % held)
     return everyone
 
 
@@ -307,8 +310,8 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
         self_restarts((("publisher", publisher), ("Ana", ana), ("Cam", cam), ("Dan", dan)))
         return
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
-    proposed(ana, database, "org-ana", "From the writer", None, "lifecycle_renewed_proposal", "published")
-    watch_rows(everyone, database, "org-ana", "lifecycle_renewed_proposal_visible",
+    published(ana, database, "org-ana", "From the writer", None, "lifecycle_writer_first")
+    watch_rows(everyone, database, "org-ana", "lifecycle_writer_first_visible",
                text_is("From the writer", keys["Ana"], keys["Ana"]))
     remaining = dict(expected)
     seq = cleanup(programs, publisher, ana, cam, database)

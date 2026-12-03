@@ -54,8 +54,9 @@ def parse_grant_length(text):
 def may(database, permission):
     """Whether the node says its key may do `permission` in this database now.
 
-    The node's list of databases reports `may` for every database, from the birth and the
-    grants it holds. People asks nothing else about a database to know what it can do there.
+    The node's list of databases reports `may` for every database from the grants it holds
+    (`write` = direct on the member's stream, `submit` = proposal, `read`/`any` = read only).
+    People asks nothing else about a database to know what it can do there.
     """
     return (database.get("may") or {}).get(permission) is True
 
@@ -103,12 +104,10 @@ class Sharing:
         self.people = people
         self.grant_length_ms = grant_length_ms
 
-    def create(self, name, *, request_id=None, multi_writer=False):
+    def create(self, name, *, request_id=None):
         """Create a whole-database share. `request_id` is a retry key: the same key
         returns the same database. The id is in the reply, not the key."""
-        fields = {"multi_writer": True} if multi_writer else {}
-        return self.node.databases(
-            "create", name=name, request_id=request_id, **fields)["database"]
+        return self.node.databases("create", name=name, request_id=request_id)["database"]
 
     def databases(self):
         return self.node.databases("list")["databases"]

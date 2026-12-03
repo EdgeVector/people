@@ -53,7 +53,8 @@ def db_create(app, args):
             raise PeopleError("--org creates an empty organization database; attach apps after creation")
         return app.setup_database({"setupName": args.setup, "requiredVersion": args.version,
                                    "localName": args.name})
-    return app.create(args.name, multi_writer=args.org)
+    # --org is a product label: Org writers get `write` grants later. Create is the same share.
+    return app.create(args.name)
 
 
 def db_verify(app, args):
@@ -66,7 +67,7 @@ def db_attach_app(app, args):
     org = args.org or database.get("name")
     permissions = database.get("may") or {}
     owner = permissions.get("grant") is True and not database.get("default")
-    member = database.get("policy") == "multi_writer" and permissions.get("read") is True
+    member = (not owner and not database.get("default") and permissions.get("read") is True)
     if not org or database.get("state") != "ready" or not (owner or member):
         raise PeopleError("select a ready owned database or joined organization and give it a name")
     return app_bindings.save(app.node, database, org, args.app, args.command or args.app)

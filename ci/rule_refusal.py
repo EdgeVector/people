@@ -1,10 +1,11 @@
 """A change the publisher's record rule does not accept.
 
-The publisher's node decides a proposal with one rule: a `write` member may change any
-record, a `submit` member may create a record and change one it created, and the record
-must be in the state the proposal expects. Since EdgeVector/lastdb#2041 a member's node
-runs the same rule on its own proposal before it signs it. A change the publisher would
-not accept is refused at once, and nothing is sent:
+The publisher's node decides a proposal with one rule: a `submit` member may create
+a record and change one it created, and the record must be in the state the proposal
+expects. A `write` grant publishes directly and does not propose. Since
+EdgeVector/lastdb#2041 a member's node runs the same rule on its own proposal before
+it signs it. A change the publisher would not accept is refused at once, and nothing
+is sent:
 
 - HTTP 403, `{"error": {"code": "not_record_creator"}}`: a `submit` member's change to a
   record another node created;

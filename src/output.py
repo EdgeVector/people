@@ -23,7 +23,7 @@ def render(value):
 
 
 # What each signed role lets a member do, in People's words.
-ROLE = {"read": "read only", "submit": "can submit changes", "write": "can propose a change to any record"}
+ROLE = {"read": "read only", "submit": "can submit changes", "write": "can publish changes directly"}
 
 
 def grant(member):

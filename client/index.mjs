@@ -84,7 +84,7 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
       return parseDatabase(await run(['db', 'create'], ['--', name]));
     },
 
-    /** Create a database where members publish their own records. */
+    /** Create an organization database. Grant writers `write` so they publish directly. */
     async createOrgDatabase(name) {
       return parseDatabase(await run(['db', 'create'], ['--org', '--', name]));
     },

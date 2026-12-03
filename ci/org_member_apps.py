@@ -58,7 +58,12 @@ def run(cli, scratch):
             raise RuntimeError("the operation requires its own loopback relay")
         for role in ("owner", "writer", "reader"):
             dev("install", role, PEOPLE, timeout=180)
-            dev("exec", role, "--", cli, "setup", "--app", "brain", "--non-interactive",
+            app_home = scratch / f"install-{role}"
+            app_bin = app_home / ".local" / "bin"
+            app_bin.mkdir(mode=0o700, parents=True)
+            (app_bin / "lastdb").symlink_to(cli)
+            dev("exec", role, "--", "/usr/bin/env", f"HOME={app_home}", cli,
+                "setup", "--app", "brain", "--non-interactive",
                 "--env", "prod", "--channel", "next", "--json", timeout=300)
 
         owner_key, _ = contact("owner")

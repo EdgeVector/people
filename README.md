@@ -310,6 +310,16 @@ Org's CI runs stock Brain with the installed People binding command on a loopbac
 relay. It exercises isolated app data, member publication while the owner is offline,
 and persistence across restarts.
 
+## Registry publication
+
+People's product validation runs in CI, including `people-prepare`. Publish
+accepted source with the registry's generic `scripts/dev_node.py` procedure,
+owned by [Standing DEV node](https://github.com/EdgeVector/lastdb-app-registry#standing-dev-node)
+and the brain SOP `sop-publish-app-to-dev-registry`. The publisher places the
+manifest schemas and verifies the exact signed listing through the native
+LastDB registry client. Use a LastDB release that supports versioned app
+dependencies.
+
 ## What members can change
 
 | Database | Role given to a member | Publication |

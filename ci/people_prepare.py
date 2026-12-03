@@ -80,7 +80,9 @@ def require_listing(listed, payload, source):
         reason = (listed.stderr.strip().splitlines() or ["no output"])[-1][:300]
         summary(f"No readable DEV `next` listing of People for LastDB API {api_version}: `{reason}`.\n\n"
                 "If the listing is missing, install and upgrade refuse on this LastDB build until People "
-                "is published with `python3 ci/publish_dev.py --publish`. An installed copy keeps running.")
+                "is published through the [standing DEV node procedure]"
+                "(https://github.com/EdgeVector/lastdb-app-registry#standing-dev-node). "
+                "The brain SOP is `sop-publish-app-to-dev-registry`. An installed copy keeps running.")
         # A missing list file answers 403 or 404; a list without People names the app.
         missing = "no app '" in reason or "returned 403" in reason or "returned 404" in reason
         raise OperationError("people_dev_listing_missing_for_api" if missing else "people_dev_listing_read_failed")

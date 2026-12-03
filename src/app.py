@@ -85,8 +85,8 @@ class PeopleApp:
             raise PeopleError("save this person's verified contact first")
         return keys
 
-    def create(self, name):
-        return self.sharing.create(checked_name(name))
+    def create(self, name, *, multi_writer=False):
+        return self.sharing.create(checked_name(name), multi_writer=multi_writer)
 
     def setup_database(self, args):
         return self.setups.open(args)

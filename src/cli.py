@@ -49,13 +49,13 @@ COMMANDS = {
             flag("circle", help="Circle name or ID"), RESOLVE, DEFER, *APPLY)),
     }),
     "db": ("Shared databases", {
-        "create": ("Create a whole-database share", (
-            flag("name"), flag("--setup", help="Install a named setup, for example shared-albums"),
+        "create": ("Create a share or an organization database", (
+            flag("name"), flag("--org", action="store_true", help="Let members publish their own writes"), flag("--setup", help="Install a named setup, for example shared-albums"),
             SETUP_VERSION)),
         "verify": ("Verify a database against a named setup", (
             flag("database", help="Exact database ID"), flag("--setup", required=True), SETUP_VERSION,
             flag("--finish", action="store_true", help="Install missing setup schemas in an owned database"))),
-        "attach-app": ("Prepare and save an installed app on an owned database", (
+        "attach-app": ("Save an installed app on an owned database or a joined organization database", (
             DATABASE, flag("app", help="Installed app ID"),
             flag("--org", help="Organization name. Default: the database name"),
             flag("--command", help="Installed command to launch. Default: the app ID"))),

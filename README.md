@@ -286,6 +286,18 @@ only and bootstraps the first relay URL from a publisher-signed `relays`
 entry. A grant that exists only in People is never authoritative.
 [Relay protocol](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/relay-protocol.md)
 
+### Organization databases
+
+Run `people db create work --org` to create an organization database on a
+relay that supports member publication. Set named `read` or `write` grants
+and issue People invitations as usual. The owner prepares an installed app
+with `people db attach-app work brain`. Members accept the invitation and
+run the same attach command after the schema arrives. Then
+`org work brain …` runs the installed Brain against the database selected
+in People. A writer publishes directly under their device's key, and each
+member can read the published records. Use `people db create work` for a
+publisher-led share.
+
 ## Org
 
 An owner can use an installed LastDB app in a shared database through the

@@ -49,9 +49,11 @@ def circle_remove(app, args):
 
 def db_create(app, args):
     if args.setup:
+        if args.org:
+            raise PeopleError("--org creates an empty organization database; attach apps after creation")
         return app.setup_database({"setupName": args.setup, "requiredVersion": args.version,
                                    "localName": args.name})
-    return app.create(args.name)
+    return app.create(args.name, multi_writer=args.org)
 
 
 def db_verify(app, args):
@@ -60,10 +62,13 @@ def db_verify(app, args):
 
 
 def db_attach_app(app, args):
-    database = app.owned_whole(args.database)
+    database = app.selected(args.database)
     org = args.org or database.get("name")
-    if not org or database.get("state") != "ready":
-        raise PeopleError("select a ready owned database and provide an organization name")
+    permissions = database.get("may") or {}
+    owner = permissions.get("grant") is True and not database.get("default")
+    member = database.get("policy") == "multi_writer" and permissions.get("read") is True
+    if not org or database.get("state") != "ready" or not (owner or member):
+        raise PeopleError("select a ready owned database or joined organization and give it a name")
     return app_bindings.save(app.node, database, org, args.app, args.command or args.app)
 
 

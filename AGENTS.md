@@ -68,15 +68,16 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   version: with `people_dev_listing_mismatch` when the list command falls back
   to an entry for an older API version, and with
   `people_dev_listing_missing_for_api` when it finds none. The fix is to
-  republish, not to change the recipe. `ci/publish_dev.py` does that by hand;
-  its docstring has the command. DEV follows the PROD rule: a node publishes
-  with its own key under its own ExeMem account. The command builds a fresh
-  home for the standing DEV node from its identity seed on standard input and
-  runs plain `lastdb app publish`: no key file, no `EXEMEM_DEV_API_KEY`. It
-  is not part of the workflow, and CI holds neither the seed nor a publisher key.
-  Use a dependency-aware LastDB release. The helper verifies publication with
-  native `lastdb app list`, checking the signed entry's exact source, version,
-  API, build, dependency declaration and standing DEV publisher identity.
+  republish, not to change the recipe. Publication belongs to the registry's
+  generic `scripts/dev_node.py` procedure: follow its
+  [Standing DEV node](https://github.com/EdgeVector/lastdb-app-registry#standing-dev-node)
+  instructions and `brain get sop-publish-app-to-dev-registry --type sop`.
+  It uses the standing node's own key and ExeMem account, places manifest
+  schemas, publishes and verifies the exact signed entry with native
+  `lastdb app list`. Use a dependency-aware LastDB release. People's product
+  validation runs in CI through `ci/people_prepare.py`; publication does not
+  run People product operations on the host. CI holds neither the standing
+  identity seed nor a publisher key.
 - Versioned app dependencies are approved in
   `decision-2026-12-03-versioned-app-dependencies`. People declares
   `dependencies: {}`; Org declares its supported People range. If an older

@@ -12,6 +12,11 @@ PEOPLE = Path(__file__).resolve().parents[1]
 SLUG = "ci-org-owner-note"
 
 
+def require_refusal(result, expected):
+    if result.returncode == 0 or expected not in result.stderr:
+        raise RuntimeError(f"expected refusal {expected!r}, got {result.stderr.strip()[-600:]!r}")
+
+
 def exercise(cli, scratch):
     links = scratch / ".local" / "bin"
     links.mkdir(mode=0o700, parents=True)
@@ -30,6 +35,20 @@ def exercise(cli, scratch):
     def people(command, *args, **options):
         return dev("exec", "--as-app", "people", "owner", "--", PEOPLE / "src" / command, *args, **options)
 
+    def binding(org):
+        return json.loads(people("people", "db", "app-binding", org, "brain").stdout)
+
+    def brain(scope, *args, **options):
+        if scope is None:
+            return dev("exec", "owner", "--", links / "brain", *args, **options)
+        return people("org", scope, "brain", *args, **options)
+
+    def expect_notes(notes):
+        for scope, expected in notes:
+            result = brain(scope, "get", SLUG, "--type", "concept", "--json")
+            if json.loads(result.stdout)["body"] != expected:
+                raise RuntimeError(f"Brain read a different note in {scope or 'personal'}")
+
     try:
         info = json.loads(dev("up", "--json", timeout=180).stdout)
         if info["relay"]["kind"] != "local" or not info["relay"]["url"].startswith("http://127.0.0.1:"):
@@ -37,30 +56,34 @@ def exercise(cli, scratch):
         dev("install", "owner", PEOPLE, timeout=180)
         dev("exec", "owner", "--", cli, "setup", "--app", "brain", "--non-interactive",
             "--env", "prod", "--channel", "next", "--json", timeout=300)
-        database = json.loads(people("people", "db", "create", "work").stdout)
-        refused = people("org", "work", "brain", "get", SLUG, check=False)
-        if refused.returncode == 0 or "has no binding" not in refused.stderr:
-            raise RuntimeError("an unconfigured Org launch did not stop at lookup")
-        binding = json.loads(people("people", "db", "attach-app", "work", "brain", timeout=150).stdout)
-        if binding["databaseId"] != database["id"]:
+        require_refusal(brain("work", "get", SLUG, check=False), "work has no binding")
+        work = json.loads(people("people", "db", "create", "work").stdout)
+        family = json.loads(people("people", "db", "create", "family").stdout)
+        attach_work = ("people", "db", "attach-app", "work", "brain")
+        attach_family = ("people", "db", "attach-app", "family", "brain", "--org", "home")
+        work_binding = json.loads(people(*attach_work, timeout=150).stdout)
+        home_binding = json.loads(people(*attach_family, timeout=150).stdout)
+        if work_binding["databaseId"] != work["id"] or home_binding["databaseId"] != family["id"]:
             raise RuntimeError("People stored a different database ID")
-        if json.loads(people("people", "db", "app-binding", "work", "brain").stdout) != binding:
-            raise RuntimeError("People did not read back its saved binding")
+        if json.loads(people(*attach_work, timeout=150).stdout) != work_binding:
+            raise RuntimeError("repeating attach changed the binding")
+        conflict = people("people", "db", "attach-app", "family", "brain", "--org", "work", check=False)
+        require_refusal(conflict, "work already has a different binding for brain")
+        if binding("work") != work_binding or binding("home") != home_binding:
+            raise RuntimeError("People did not preserve the saved bindings")
+        print("Missing bindings were refused, repeat attach preserved the binding, and a conflicting attach was refused.")
 
-        def brain(*args, **options):
-            return dev("exec", "owner", "--", links / "brain", *args, **options)
-
-        def org_brain(*args, **options):
-            return people("org", "work", "brain", *args, **options)
-
-        for launch, value in ((brain, "Personal note"), (org_brain, "Work note")):
-            launch("init")
-            launch("put", SLUG, input=f"---\ntype: concept\ntitle: Org owner proof\n---\n{value}\n")
-        personal = json.loads(brain("get", SLUG, "--type", "concept", "--json").stdout)["body"]
-        work = json.loads(org_brain("get", SLUG, "--type", "concept", "--json").stdout)["body"]
-        if (personal, work) != ("Personal note", "Work note"):
-            raise RuntimeError("the two Brain commands did not read their own writes")
-        print("Stock Brain read distinct values at the same slug through plain Brain and org work brain.")
+        notes = ((None, "Personal note"), ("work", "Work note"), ("home", "Family note"))
+        for scope, value in notes:
+            brain(scope, "init")
+            brain(scope, "put", SLUG, input=f"---\ntype: concept\ntitle: Org owner proof\n---\n{value}\n")
+        expect_notes(notes)
+        dev("down")
+        dev("up", "--json", timeout=180)
+        if binding("work") != work_binding or binding("home") != home_binding:
+            raise RuntimeError("an Org binding changed across the node restart")
+        expect_notes(notes)
+        print("Stock Brain read three different values under the same slug across personal and two Org databases, before and after restart.")
     finally:
         dev("down", "--delete")
 

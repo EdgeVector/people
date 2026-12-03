@@ -306,6 +306,10 @@ prepares the app's declared schemas before saving the binding. Org uses the
 saved database ID for reads and writes. The ordinary `brain` command still uses
 personal. This workflow covers publisher-owned databases.
 
+People CI runs this flow with stock Brain on a loopback LastDB instance.
+It checks database isolation, repeat and conflicting attachments, and
+whether the saved bindings and notes survive a restart.
+
 People has three presets of the signed roles. Deliver is `read` for anyone (`grant#any`).
 Share is `submit`: the publisher's node accepts a member's new records and its changes
 to records it created. Org is `write`: the publisher's node accepts a member's change

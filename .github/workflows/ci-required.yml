@@ -1,8 +1,8 @@
 name: ci-required
 
 # Gate of record for EdgeVector/people. CI runs no tests (Tom, 2026-10-09).
-# `check` covers syntax, the manifest and the command grammar. `org-owner`
-# runs the installed Brain flow on loopback. DEV sharing has its own workflow.
+# `check` covers syntax, the manifest and the command grammar. Org owns its
+# launcher operation. DEV sharing has its own workflow.
 # The final job `ci-required` is the protected status name. Keep it verbatim.
 
 on:
@@ -11,12 +11,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      run_org_owner:
-        description: "Include the loopback Org owner operation in this manual run"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -32,7 +26,7 @@ jobs:
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
         run: |
-          python3 -m py_compile src/*.py src/people src/org ci/*.py ci/lib/*.py client/dev_org.py
+          python3 -m py_compile src/*.py src/people ci/*.py ci/lib/*.py client/dev_org.py
           node --check ci/people_sdk.mjs
           node --check client/index.mjs
       - name: Manifest and setup definitions
@@ -44,8 +38,7 @@ jobs:
           test "$(version client/package.json)" = "$(version lastdb-app.json)"
           entrypoint="$(python3 -c 'import json; print(json.load(open("lastdb-app.json"))["run"]["entrypoint"])')"
           test -x "$entrypoint"
-          jq -e 'any(.install.links[]; .command == "org" and .source == "src/org")' lastdb-app.json > /dev/null
-          test -x src/org
+          jq -e '[.install.links[].command] == ["people"]' lastdb-app.json > /dev/null
           # LastDB computes alternate keys from marked fields. People names no key and marks no field.
           jq -e '[.schemas[].record_keys.alternates] | all(. == {})' lastdb-app.json > /dev/null
           for file in setups/*/*.json; do jq -e '.schema.record_keys.alternates == {}' "$file" > /dev/null; done
@@ -56,58 +49,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B src/people --help > /dev/null
-          python3 -B src/org --help > /dev/null
+          python3 -B src/people db app-binding --help > /dev/null
           for noun in person circle db grant request; do python3 -B src/people "$noun" --help > /dev/null; done
-
-  org-owner:
-    name: Org owner and members on loopback
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_org_owner }}
-    runs-on: macos-15
-    timeout-minutes: 30
-    env:
-      CARGO_BUILD_JOBS: "3"
-      CARGO_PROFILE_DEV_DEBUG: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: EdgeVector/lastdb
-          ref: 5cf5bb5529acaaf51632ff9661148daf7a57a17d # LastDB #2160 merged
-          path: lastdb-source
-          persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: "22"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: "1.3.10"
-      # PRs run the app code on an isolated runner without a shared build cache.
-      - name: Build LastDB in CI
-        working-directory: lastdb-source
-        run: |
-          set -euo pipefail
-          rustup toolchain install
-          brew list --versions openssl@3 > /dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install openssl@3
-          OPENSSL_DIR="$(brew --prefix openssl@3)"
-          export OPENSSL_DIR
-          cargo build --locked -p lastdb_node --bin lastdb --bin lastdbd
-      - name: Run People and Org with stock Brain
-        run: |
-          set -euo pipefail
-          lastdb_source_sha="$(git -C lastdb-source rev-parse HEAD)"
-          python3 -B ci/org_owner.py --cli lastdb-source/target/debug/lastdb | tee "$RUNNER_TEMP/org-owner.log"
-          python3 -B ci/org_member_apps.py --cli lastdb-source/target/debug/lastdb | tee "$RUNNER_TEMP/org-members.log"
-          {
-            echo "## People Org owner and members"
-            echo "People: $GITHUB_SHA"
-            echo "LastDB: $lastdb_source_sha"
-            cat "$RUNNER_TEMP/org-owner.log" "$RUNNER_TEMP/org-members.log"
-          } >> "$GITHUB_STEP_SUMMARY"
 
   diff_file_size:
     name: Changed-file size lint
@@ -136,21 +79,14 @@ jobs:
   ci-required:
     name: ci-required
     if: ${{ always() }}
-    needs: [check, diff_file_size, secret_scan, org-owner]
+    needs: [check, diff_file_size, secret_scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every needed job to succeed
         env:
           RESULTS: ${{ needs.check.result }},${{ needs.diff_file_size.result }},${{ needs.secret_scan.result }}
-          ORG_OWNER_RESULT: ${{ needs.org-owner.result }}
-          ORG_OWNER_REQUESTED: ${{ github.event_name != 'workflow_dispatch' || inputs.run_org_owner }}
         run: |
           set -euo pipefail
           echo "Required job results: $RESULTS"
           test "$RESULTS" = "success,success,success"
-          if [[ "$ORG_OWNER_REQUESTED" == true ]]; then
-            test "$ORG_OWNER_RESULT" = "success"
-          else
-            test "$ORG_OWNER_RESULT" = "skipped"
-          fi

@@ -40,9 +40,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 - Keep AWS sharing checks functional and bounded. The scale recipe is excluded from ExeMem DEV dispatches.
 
 - No tests. Pull requests get syntax, manifest and `--help` checks.
-  `ci-required.yml` also runs `ci/org_owner.py` on pull requests and main pushes.
-  It uses a pinned LastDB commit and a loopback relay to exercise stock Brain
-  in personal and two Org databases. The DEV sharing flow is proven on main
+  The Org repository runs the launcher operation against People's `db app-binding`
+  command and stock Brain on loopback. Keep the lookup's JSON fields compatible.
+  The DEV sharing flow is proven on main
   by `.github/workflows/dev-sharing.yml`
   (`people-share`, `people-circles`, `people-prepare`,
   `people-link`, `people-direct`, `people-org`, `people-org-lifecycle`, plus the two halves

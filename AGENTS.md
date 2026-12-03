@@ -79,16 +79,13 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   instructions and `brain get sop-publish-app-to-dev-registry --type sop`.
   It uses the standing node's own key and ExeMem account, places manifest
   schemas, publishes and verifies the exact signed entry with native
-  `lastdb app list`. Use a dependency-aware LastDB release. People's product
-  validation runs in CI through `ci/people_prepare.py`; publication does not
-  run People product operations on the host. CI holds neither the standing
-  identity seed nor a publisher key.
-- Versioned app dependencies are approved in
-  `decision-2026-12-03-versioned-app-dependencies`. People declares
-  `dependencies: {}`; Org declares its supported People range. If an older
-  nightly rejects that object, validate with the compatible LastDB source and
-  release the updated CLI. Keep the approved declaration intact. Required CI
-  checks the empty dependency map so an array cannot silently replace it.
+  `lastdb app list`. People's product validation runs in CI through
+  `ci/people_prepare.py`; publication does not run People product operations
+  on the host. CI holds neither the standing identity seed nor a publisher key.
+- `lastdb app publish` rejects a manifest whose `dependencies` is not a list
+  ("manifest dependencies must be a list of app ids"); there is no object/map
+  form. People declares `dependencies: []`. Required CI checks the empty list
+  so an object cannot silently replace it.
 - People 1.0.17's actual install probe, `people check`, requires owner API 55
   within the daemon's advertised supported window. Only this probe may read
   `GET /api/version` on the selected home's native owner socket: the restricted

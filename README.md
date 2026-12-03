@@ -332,8 +332,7 @@ accepted source with the registry's generic `scripts/dev_node.py` procedure,
 owned by [Standing DEV node](https://github.com/EdgeVector/lastdb-app-registry#standing-dev-node)
 and the brain SOP `sop-publish-app-to-dev-registry`. The publisher places the
 manifest schemas and verifies the exact signed listing through the native
-LastDB registry client. Use a LastDB release that supports versioned app
-dependencies.
+LastDB registry client.
 
 ## What members can change
 

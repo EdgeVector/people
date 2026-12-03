@@ -1,6 +1,6 @@
 {
   "app_id": "people",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "source": "https://github.com/EdgeVector/people.git",
   "audience": "public",
   "metadata": {
@@ -15,7 +15,7 @@
     "runtime": "command",
     "entrypoint": "src/people"
   },
-  "dependencies": [],
+  "dependencies": {},
   "schemas": [
     {
       "name": "Person",

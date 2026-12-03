@@ -77,6 +77,12 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   Use a dependency-aware LastDB release. The helper verifies publication with
   native `lastdb app list`, checking the signed entry's exact source, version,
   API, build, dependency declaration and standing DEV publisher identity.
+- Versioned app dependencies are approved in
+  `decision-2026-12-03-versioned-app-dependencies`. People declares
+  `dependencies: {}`; Org declares its supported People range. If an older
+  nightly rejects that object, validate with the compatible LastDB source and
+  release the updated CLI. Keep the approved declaration intact. Required CI
+  checks the empty dependency map so an array cannot silently replace it.
 - `ci/lib/` holds the node helpers the recipes need (`support`, `node`,
   `harness`, `node_auth`, the BIP39 word list). They were carried from
   LastDB's scripts and belong to this repo now: they use only the LastDB

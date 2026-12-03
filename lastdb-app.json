@@ -15,7 +15,7 @@
     "runtime": "command",
     "entrypoint": "src/people"
   },
-  "dependencies": [],
+  "dependencies": {},
   "schemas": [
     {
       "name": "Person",

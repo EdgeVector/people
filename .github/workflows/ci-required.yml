@@ -39,6 +39,8 @@ jobs:
           entrypoint="$(python3 -c 'import json; print(json.load(open("lastdb-app.json"))["run"]["entrypoint"])')"
           test -x "$entrypoint"
           jq -e '[.install.links[].command] == ["people"]' lastdb-app.json > /dev/null
+          # Versioned app dependencies are the accepted declaration contract.
+          jq -e '.dependencies == {}' lastdb-app.json > /dev/null
           # LastDB computes alternate keys from marked fields. People names no key and marks no field.
           jq -e '[.schemas[].record_keys.alternates] | all(. == {})' lastdb-app.json > /dev/null
           for file in setups/*/*.json; do jq -e '.schema.record_keys.alternates == {}' "$file" > /dev/null; done

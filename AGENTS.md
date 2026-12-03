@@ -10,19 +10,20 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   calls use `POST /v1/read` and `POST /v1/write`.
 - `ci/` holds the DEV sharing recipes run by `dev-sharing.yml`. Database and
   stream/device ids are Hex32 (64 lowercase hex), not UUID. DEV sharing takes
-  a `RELAY_URL` (ExeMem DEV origin for `/relay/v1`) and defaults
-  `lastdb_source_sha` to the #1805 merge on LastDB main until a post-#1805
-  nightly is selected. A database row reports `default`, `may` and `role`; People reads no `kind`, `access` or `selfAccess`. `relays` is read-only;
+  a `RELAY_URL` (ExeMem DEV origin for `/relay/v1`). Pin `lastdb_source_sha` at
+  or after the EdgeVector/lastdb#2186 merge
+  `4ede9c2c55c1ad13063d067b897e68acaa41ad08` (API_VERSION 55; grants decide
+  direct vs proposal writes; no `multi_writer` / birth `policy`). Hosted DEV
+  legs that publish member Direct entries also need exemem-infra serving relay
+  revision 7. A database row reports `default`, `may` and `role`; People reads
+  no `kind`, `access`, `selfAccess` or `policy`. `relays` is read-only;
   nodes also get `LASTDB_RELAY_URL`. There is no revoke: grants only add,
   and access ends only when a grant's `until_ms` passes.
   `people-share` writes a `social/Photo` with a full `file` and a ≤64 KiB
   `inline_file` thumbnail after accept; that step needs LastDB shared file
-  sync and app API v48 (EdgeVector/lastdb#1956 squash
-  `b6e7233138b8b5c7afa5c719ed409f259969de92` on LastDB main). Until a
-  nightly includes that, dispatch with `lastdb_source_sha` set to that
-  commit. Cloud legs run on `main`, or on a `workflow_dispatch` that sets
-  `lastdb_source_sha` (including from a PR branch, so the Photo proof can
-  run before merge). Recipe CI gates accept that source-pin dispatch the
+  sync and app API v48 (included in the #2186 pin above). Cloud legs run on
+  `main`, or on a `workflow_dispatch` that sets `lastdb_source_sha` (including
+  from a PR branch). Recipe CI gates accept that source-pin dispatch the
   same way as main. A `pull_request` event still gets syntax only.
 - `lastdb-app.json` is the app manifest and the source of People's private
   schema definitions. Each schema object uses a local name such as `Person`.
@@ -33,7 +34,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `shared-albums` version 1 setup. This is the only copy of the
   definitions. Shared databases are whole-database shares. Member access
   is the per-member chain role (`read`, `submit`, or `write`)
-  from publisher-signed grant entries. There is no database-wide write map.
+  from publisher-signed grant entries: `write` publishes Direct entries on the
+  member's own stream, `submit` sends Proposals, `read`/`any` are read only.
+  There is no birth policy, no `multi_writer` kind, and no database-wide write map.
 
 ## Rules
 
@@ -56,9 +59,11 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   nodes and `people-org-lifecycle` five. The other modes start two. The two Org
   modes prove a shared database with dozens of members and mixed roles
   (`ci/org_members.py`). Org uses the ordinary whole-database sharing code and
-  signed grants. The `org` launcher reads People's saved app binding and
+  signed grants (Org writers get `write`; Share proposal-only members get
+  `submit`). The `org` launcher reads People's saved app binding and
   delegates to LastDB's general database-bound launcher. The nodes are built from the source commit of the newest
-  published LastDB nightly (nightlies ship no Linux archive). The publisher
+  published LastDB nightly (nightlies ship no Linux archive), or from a pinned
+  `lastdb_source_sha` at or after #2186. The publisher
   connects to the DEV cloud. The recipe drives this commit's `people`
   command through the launcher on the app socket. A step that sets up the
   node keeps the owner socket. A change that alters command output or behaviour must update

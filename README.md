@@ -55,7 +55,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `circle list`, `circle show CIRCLE` | Circles, their members, and their linked databases |
 | `circle set CIRCLE [--members A,B] [--link DB=ROLE] [--unlink DB] [--rename NAME]` | Create a circle, or change the named parts of one |
 | `circle remove CIRCLE` | Remove a circle and the access it grants |
-| `db create NAME [--setup shared-albums]` | Create a whole-database share, optionally from a named setup |
+| `db create NAME [--org] [--setup shared-albums]` | Create a whole-database share or an Org database (writers get `write` grants), optionally from a named setup |
 | `db verify ID --setup NAME [--finish]` | Verify a database against a named setup |
 | `db attach-app DB APP [--org NAME] [--command NAME]` | Prepare an installed app and save its database for Org |
 | `db app-binding ORG APP` | Read an app's saved database and command |
@@ -69,7 +69,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `invite DB --open [--out FILE]` | Mint a Deliver consent code after `grant#any` |
 | `request submit`, `request status ID` | For apps: propose a sharing change, read its outcome |
 | `request list`, `request show ID`, `request approve ID`, `request decline ID` | For the owner: review and decide app proposals |
-| `pick-database --intent read\|write [--database ID]` | List the databases an app can use, or select one. `write` lists the received databases where the member may propose changes |
+| `pick-database --intent read\|write [--database ID]` | List the databases an app can use, or select one. `write` lists received databases where the member may propose (`submit`) or publish directly (`write`) |
 | `check` | Report that the People command started |
 
 `PERSON` is a saved contact's name, or a node key. `DB` is a database name or
@@ -234,50 +234,48 @@ outside that trust boundary before treating owner approval as app isolation.
 
 ## How sharing works
 
-Only the publisher's signature puts a record into a shared database. Every
-member change is a proposal. An active member with role `write` or `submit` can propose
-a change. There is one write call for every database: the receiver posts
+Grants alone decide direct versus proposal writes in every database (Tom,
+2026-12-03; EdgeVector/lastdb#2186, API_VERSION 55). There is no birth policy
+and no `multi_writer` database kind. A `write` grant means Direct entries on
+the member's own stream. A `submit` grant means Proposals. `read` / `any`
+means read only.
+
+There is one write call for every database: the receiver posts
 `POST /v1/write` with one mutation that names the database, and may send an
 `Idempotency-Key` header (one non-nil lowercase UUID) to choose the id. The
 node asks what its key may do in that database. Where it may write directly
-(the publisher's node), the write is applied and the call answers 200 with
-`status: applied`. Where it may only propose, the call answers 202 with
-`status: pending`, `mutation_id`, and `submission_sequence`. It does not
-write a record on the receiver, and the local copy stays as it was until the
-publisher accepts the proposal and the receiver pulls it. A write that waits
-is one mutation with no file. An unknown id answers 404. A member whose role
-is `read` is refused: HTTP 403, code `permission_denied`, message
+(the publisher, or a member holding `write`), the write is applied and the
+call answers 200 with `status: applied`. Where it may only propose (`submit`),
+the call answers 202 with `status: pending`, `mutation_id`, and
+`submission_sequence`. It does not write a record on the receiver, and the
+local copy stays as it was until the publisher accepts the proposal and the
+receiver pulls it. A write that waits is one mutation with no file. An unknown
+id answers 404. A member whose role is `read` is refused: HTTP 403, code
+`permission_denied`, message
 `this node holds no permission to write in this database`, and no
-`Retry-After`. Do not retry. The publisher does not receive that
-proposal. Only the publisher's LastDB can read pending changes. It
-incorporates accepted proposals onto the signed history. Receivers follow
-that log and can read the resulting record after it syncs, with
-`POST /v1/read` and the `database` field. An app that wants to show the
-sender's own change before the publisher accepts it uses
-`"action": "write_status"` (`POST /v1/x/databases`, with `database` and
-`mutation_id`) and shows that pending state. The status is `pending` (the
-publisher has not decided), `published` (accepted), `not_accepted` (the
-publisher said no, and the answer is final) or `unknown` (this node signed no
-pending write under that id; a write the node applied itself has no status). The publisher accepts any create,
-replace or delete from a `write` member. It accepts a create from a `submit`
-member, and a replace or delete only of a record that member created. The
-`expected` check still applies. Since EdgeVector/lastdb#2041 the member's own
-node runs that rule first, on its own copy of the database: a `submit`
-member's replace or delete of a record another node created is refused with
-HTTP 403 and the code `not_record_creator`, and a change whose `expected`
-state the copy does not have is refused with HTTP 409 and the code
-`expected_state_mismatch`. Such a change is never sent, and its id stays
-`unknown`. A change that passes is sent, and the publisher still decides it.
-When two members create the same key, the
-first proposal the publisher processes is `published` and the other is
-`not_accepted`. An accepted change carries the proposing member's key as
-`created_by` and `updated_by`.
-`POST /v1/write` to a received database is refused for every member, whatever
-its role: HTTP 403, `a received database is read only`. A node with the one
-write call (LastDB one-database-type step 7) answers by what the member's key
-may do instead: `pending` (HTTP 202) for a member that may propose, and HTTP
-403 for one that may not. The CI recipes accept both until People moves to
-that call.
+`Retry-After`. Do not retry. The publisher does not receive that proposal.
+Only the publisher's LastDB can read pending changes. It incorporates accepted
+proposals onto the signed history. Receivers follow that log and can read the
+resulting record after it syncs, with `POST /v1/read` and the `database`
+field. An app that wants to show the sender's own change before the publisher
+accepts it uses `"action": "write_status"` (`POST /v1/x/databases`, with
+`database` and `mutation_id`) and shows that pending state. The status is
+`pending` (the publisher has not decided), `published` (accepted),
+`not_accepted` (the publisher said no, and the answer is final) or `unknown`
+(this node signed no pending write under that id; a write the node applied
+itself has no status). The publisher accepts a create from a `submit` member,
+and a replace or delete only of a record that member created. The `expected`
+check still applies. Since EdgeVector/lastdb#2041 the member's own node runs
+that rule first, on its own copy of the database: a `submit` member's replace
+or delete of a record another node created is refused with HTTP 403 and the
+code `not_record_creator`, and a change whose `expected` state the copy does
+not have is refused with HTTP 409 and the code `expected_state_mismatch`. Such
+a change is never sent, and its id stays `unknown`. A change that passes is
+sent, and the publisher still decides it. When two `submit` members create the
+same key, the first proposal the publisher processes is `published` and the
+other is `not_accepted`. An accepted change carries the proposing member's key
+as `created_by` and `updated_by`. Write-grant members publish on their own
+streams; readers and the publisher discover those streams and fold them.
 [How sharing works](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/cloud-api.md)
 
 People turns Share, Deliver and Org into publisher-signed grant
@@ -288,9 +286,10 @@ entry. A grant that exists only in People is never authoritative.
 
 ## Org
 
-Create an organization database on a LastDB node and relay that support
-member publication. With [Org](https://github.com/EdgeVector/org) and Brain
-installed, the owner can run:
+Create an organization database and grant writers `write` so they publish
+directly (grants only; no birth policy). With
+[Org](https://github.com/EdgeVector/org) and Brain installed, the owner can
+run:
 
 ```sh
 people db create work --org
@@ -308,7 +307,8 @@ attach command to customize the local label or command. The ordinary
 
 Org's CI runs stock Brain with the installed People binding command on a loopback
 relay. It exercises isolated app data, member publication while the owner is offline,
-and persistence across restarts.
+and persistence across restarts. Member direct publish needs a relay at revision 7+
+(EdgeVector/lastdb#2186).
 
 ## Registry publication
 
@@ -324,15 +324,15 @@ dependencies.
 
 | Database | Role given to a member | Publication |
 | --- | --- | --- |
-| Share | `read`, `submit`, or `write` | The publisher accepts proposals. `submit` covers new records and records the member created. `write` can propose changes to any record. |
+| Share | `read` or `submit` (proposal-only members); `write` if they should publish directly | `submit` proposals: new records and records the member created. `write` publishes Direct entries on the member's own stream. |
 | Deliver | `grant#any` with `read` | The publisher provides read access. |
-| Org | Named `read` or `write` | Writers sign and publish their own record changes. All members receive the published records. |
+| Org | Named `read` or `write` (and `submit` for contributors) | Writers hold `write` and publish directly. Contributors hold `submit` and propose. All members receive published records. |
 
-Use `people db create NAME` for the publisher policy or
-`people db create NAME --org` for member publication.
+Use `people db create NAME` for a share, or `people db create NAME --org` for
+an organization database (same create; Org writers get `write` grants).
 `people db show DB` reports the role, the node's current permissions,
-and what a writer can do. Apps use the ordinary LastDB write call.
-An applied write answers `applied`. A Share proposal answers `pending`
+and what a member can do. Apps use the ordinary LastDB write call.
+An applied write answers `applied`. A proposal answers `pending`
 and the app can follow it with `getWriteStatus(mutationId)`.
 
 ## Choosing a database for an app
@@ -344,8 +344,8 @@ returns that database's id and name. The `--spec` and `--version` flags are
 removed: a database carries no sharing spec, and a share is decided by what the
 node reports for it (`default` and `may`). The app names that id in
 the `database` field of each `POST /v1/read` and `POST /v1/write` item. A
-`/v1/write` follows the received database's signed policy and the member's
-grant. LastDB applies the app's schema permissions to each call.
+`/v1/write` follows the member's grant (`write` = direct, `submit` = proposal).
+LastDB applies the app's schema permissions to each call.
 
 JavaScript and TypeScript apps use [`@lastdb/people-client`](client/README.md)
 in `client/`. Its `peopleClient` runs these commands and checks their output.
@@ -374,14 +374,15 @@ A pull request gets syntax, manifest and command-grammar checks
 - Every day at 09:23 UTC (`23 9 * * *`).
 - A manual dispatch from `main`. Leave `lastdb_release` empty to use the
   newest published nightly, or set it to a tag. Or set `lastdb_source_sha` to
-  a 40-hex LastDB commit that includes the People UDS grants (mutually
-  exclusive with `lastdb_release`); the job builds `lastdb`/`lastdbd` from
-  that public SHA (default on dispatch: the #1839 squash on main (members propose, the
-  publisher accepts or signs not accepted)
-  `ea3d7f72b2b5a6d7966552978e7507420b291b9f`). Set `relay_url` to the ExeMem
-  DEV HTTP origin (`https://….execute-api….amazonaws.com`, no `/relay` path,
-  no credentials). Empty `relay_url` uses `environments.dev.exemem_api` from
-  the LastDB source under test.
+  a 40-hex LastDB commit that includes grant-only writes (mutually exclusive
+  with `lastdb_release`); the job builds `lastdb`/`lastdbd` from that public
+  SHA (pin at or after EdgeVector/lastdb#2186 merge
+  `4ede9c2c55c1ad13063d067b897e68acaa41ad08`, API_VERSION 55 / relay revision
+  7). Set `relay_url` to the ExeMem DEV HTTP origin
+  (`https://….execute-api….amazonaws.com`, no `/relay` path, no credentials).
+  Empty `relay_url` uses `environments.dev.exemem_api` from the LastDB source
+  under test. Hosted DEV sharing that exercises member direct publish waits on
+  exemem-infra serving relay revision 7.
 
 Push runs and the daily run also use the newest published nightly and the
 default DEV relay origin.
@@ -408,23 +409,27 @@ gh workflow run dev-sharing.yml -R EdgeVector/people --ref main \
   -f mode=all -f lastdb_source_sha=<40-hex> -f relay_url=https://….execute-api….amazonaws.com
 ```
 
-`people-share`'s Photo file + `inline_file` thumbnail step needs LastDB app
-API v48 and shared-database file sync (EdgeVector/lastdb#1956, squash
-`b6e7233138b8b5c7afa5c719ed409f259969de92` on LastDB main). Until a
-published nightly includes that, pin that SHA. Dispatch on `main`, or on a
-PR branch that contains the Photo recipe (non-main dispatch requires the
-pin):
+Grant-only writes and member direct publish need LastDB at or after
+EdgeVector/lastdb#2186 (`4ede9c2c55c1ad13063d067b897e68acaa41ad08`,
+API_VERSION 55) and a relay at revision 7+. `people-share`'s Photo file +
+`inline_file` thumbnail also needs LastDB app API v48 and shared-database file
+sync (included in that pin). Dispatch on `main`, or on a PR branch (non-main
+dispatch requires the pin):
 
 ```
 gh workflow run dev-sharing.yml -R EdgeVector/people \
-  --ref cursor/shared-photo-file-inline-proof-7075 \
+  --ref main \
   -f mode=all \
-  -f lastdb_source_sha=b6e7233138b8b5c7afa5c719ed409f259969de92
+  -f lastdb_source_sha=4ede9c2c55c1ad13063d067b897e68acaa41ad08
 ```
 
 The existing DEV modes named `people-org` and `people-org-lifecycle`
-exercise publisher-led sharing with larger rosters. `people-org` needs a LastDB build with the one write call and `getWriteStatus` (EdgeVector/lastdb#2046 and #2048), the list of databases that reports `may` (EdgeVector/lastdb#2049), and the owner inbox that accepts proposals as owner writes (EdgeVector/lastdb#1977).
-`people-org-lifecycle` also needs the shared-database snapshot, cleanup and restore of unified sharing (EdgeVector/lastdb#1995) and a relay that accepts them (the ExeMem DEV relay does).
+exercise whole-database sharing with larger rosters and grant-only roles.
+`people-org` needs a LastDB build with the one write call and `getWriteStatus`
+(EdgeVector/lastdb#2046 and #2048), the list of databases that reports `may`
+(EdgeVector/lastdb#2049), grant-only direct vs proposal writes (#2186), and a
+relay at revision 7+. `people-org-lifecycle` also needs the shared-database
+snapshot, cleanup and restore of unified sharing (EdgeVector/lastdb#1995).
 
 A red run on `main` from a schedule or a push opens or updates one GitHub
 issue in this repository. The issue is labeled `scheduled-failure`, assigned
@@ -450,11 +455,11 @@ the app socket, with `people` registered:
 | `people-circles` | Circles grant submit from the chain role, Comment proposals, app sharing requests, grants changed outside People, direct grant, and circle edits that keep the stronger grant |
 | `people-prepare` | The manifest and schemas produce a valid unsigned registry declaration for this commit on a fresh node |
 | `people-link` | Deliver via `grant#any` plus a People consent-code hand-off |
-| `people-direct` | Share `submit` members propose, the publisher accepts them with the member as author, two members that propose the same key end with one `published` and one `not_accepted`, a reader is refused on the submissions route, `/v1/write` to a received database is refused with 403, and a member can change only its own record (its own node refuses the change to another member's record; a node from before lastdb#2041 sends it and the publisher signs `not_accepted`) |
-| `people-org` | Org at org size, with mixed roles: People saves 60 key-only contacts and gives 63 members their roles (45 `read` and 9 `submit` through two circles and `grant set`, 9 `write` through the Org preset), and both People views name exactly those members. A `write` member's `changeRecord` answers `pending` and leaves its copy unchanged; the publisher's node accepts its new record, its change to the publisher's record and its change to a contributor's record. A `submit` member's new record and its change to that record are accepted, and its change to another member's record is refused by its own node (`not_record_creator`), or ends `not_accepted` on a node from before lastdb#2041. A reader is refused. `/v1/write` is refused with 403 for members. People shows each member what the publisher accepts. A weaker grant for the writer leaves it a writer. The four nodes end with the same records, creators and last authors, and the run reports how long each proposal waited for its decision |
+| `people-direct` | Share `submit` members propose, the publisher accepts them with the member as author, two members that propose the same key end with one `published` and one `not_accepted`, a reader is refused, a plain `/v1/write` by a submit member is `pending`, and a member can change only its own record (its own node refuses the change to another member's record; a node from before lastdb#2041 sends it and the publisher signs `not_accepted`) |
+| `people-org` | Org at org size, with mixed roles: People saves 60 key-only contacts and gives 63 members their roles (45 `read` and 9 `submit` through two circles and `grant set`, 9 `write` through the Org preset), and both People views name exactly those members. A `write` member's write answers `applied` and lands locally; its new record, its change to the publisher's record and its change to a contributor's record reach everyone. A `submit` member's new record and its change to that record are accepted, and its change to another member's record is refused by its own node (`not_record_creator`), or ends `not_accepted` on a node from before lastdb#2041. A reader is refused. People shows each member what its grant allows. A weaker grant for the writer leaves it a writer. The four nodes end with the same records, creators and last authors, and the run reports how long each proposal waited for its decision |
 | `people-share-roles` | The role check that `people-share` used to end with, from its own publisher: a short grant, a weaker role request that waits for the next period, `grant remove`, and the grant end within one short period |
-| `people-org-restore` | The snapshot half of `people-org-lifecycle` from its own database: People grants the 43 members, the writer proposes, the owner snapshots and sweeps, a stopped reader restores, a member granted after the sweep restores and proposes, and a last snapshot and sweep |
-| `people-org-lifecycle` | (Renewal half; its snapshot half is `people-org-restore`, and this leg ends with one snapshot and sweep of its own database.) The life of an org database: People grants 43 members (17 `read`, 17 `submit`, 9 `write`; three run a node) with `--grant-length 90s`. The owner's node renews every grant before its end, and after the first grant end a reader and a writer still receive records and the writer's proposal is published. `people grant remove` stops renewal for one member; after its grant end the relay refuses its node (HTTP 403), it receives nothing new and holds no role, and the other 42 stay active. The owner takes the one snapshot of the org database and sweeps the relay (`lastdb backup snapshot --database` and `lastdb backup reclaim --database`, the personal commands). A reader that was stopped before the sweep restarts, installs the snapshot and converges. A member granted after the sweep installs the snapshot and its proposal is published; the writer, who never stopped, proposes again. The run ends with one more snapshot and sweep, so the relay holds the newest snapshot and what follows it |
+| `people-org-restore` | The snapshot half of `people-org-lifecycle` from its own database: People grants the 43 members, the writer publishes directly, the owner snapshots and sweeps, a stopped reader restores, a write member granted after the sweep restores and publishes, and a last snapshot and sweep |
+| `people-org-lifecycle` | (Renewal half; its snapshot half is `people-org-restore`, and this leg ends with one snapshot and sweep of its own database.) The life of an org database: People grants 43 members (17 `read`, 17 `submit`, 9 `write`; three run a node) with `--grant-length 90s`. The owner's node renews every grant before its end, and after the first grant end a reader and a writer still receive records and the writer's direct write reaches everyone. `people grant remove` stops renewal for one member; after its grant end the relay refuses its node (HTTP 403), it receives nothing new and holds no role, and the other 42 stay active. The owner takes the one snapshot of the org database and sweeps the relay (`lastdb backup snapshot --database` and `lastdb backup reclaim --database`, the personal commands). A reader that was stopped before the sweep restarts, installs the snapshot and converges. A write member granted after the sweep installs the snapshot and publishes; the writer, who never stopped, publishes again. The run ends with one more snapshot and sweep, so the relay holds the newest snapshot and what follows it |
 
 Where a recipe is the node owner, it keeps the owner socket. That is schema
 placement, roster reads and writes, share settings, a snapshot, an open

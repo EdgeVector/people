@@ -216,12 +216,17 @@ def keyed(node, database, keys):
 def write_member(node, database, update, mutation_id=None):
     """POST /v1/write to a database this node received. The node asks what its key may do there.
 
-    "pending" (202): the member may propose, and the write is a proposal the publisher decides.
+    "applied" (200): the member holds `write` and publishes directly on its own stream.
+    "pending" (202): the member holds `submit` and the write is a proposal the publisher decides.
     "refused" (403): the member may neither write nor propose. Anything else fails.
     """
     headers = {"Idempotency-Key": mutation_id} if mutation_id else None
     status, raw = exchange(node, "POST", "/v1/write", {"mutations": [owned_item(database, update)]},
                            headers=headers)
+    if status == 200:
+        value = decode_json(raw)
+        require(value.get("status") == "applied", "member_write_applied")
+        return "applied"
     if status == 202:
         value = decode_json(raw)
         require(value.get("status") == "pending" and (mutation_id is None or value.get("mutation_id") == mutation_id),

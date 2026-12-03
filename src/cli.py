@@ -50,7 +50,10 @@ COMMANDS = {
     }),
     "db": ("Shared databases", {
         "create": ("Create a share or an organization database", (
-            flag("name"), flag("--org", action="store_true", help="Let members publish their own writes"), flag("--setup", help="Install a named setup, for example shared-albums"),
+            flag("name"),
+            flag("--org", action="store_true",
+                 help="Organization database: grant writers `write` so they publish directly"),
+            flag("--setup", help="Install a named setup, for example shared-albums"),
             SETUP_VERSION)),
         "verify": ("Verify a database against a named setup", (
             flag("database", help="Exact database ID"), flag("--setup", required=True), SETUP_VERSION,

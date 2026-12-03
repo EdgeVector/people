@@ -1,12 +1,10 @@
 """Prove Share proposals with real LastDB nodes against the selected relay.
 
 People saves the contacts, grants submit or read, mints consent codes, and accepts
-them by hand-off. Only the publisher's signature puts a record into the
-database. A member proposes a change on the
-node's submissions route. The publisher accepts it (published) or signs not
-accepted. A /v1/write to a received database is refused for every member. People
-has no command for those socket steps. Org `write` members, whose proposals may
-change any record: that is people-org.
+them by hand-off. Share proposal-only members get `submit`: each change is a
+proposal the publisher accepts (published) or signs not accepted. A reader is
+refused. Org `write` members publish directly on their own stream: that is
+people-org.
 """
 
 import os
@@ -161,21 +159,25 @@ def follow(everyone, database, definition, author):
 def member_write(node, name, database, key, stage, expect="pending"):
     """A /v1/write by a member to a database its node received. The node asks what its key may do.
 
-    A member that may propose gets `pending`: the write is a proposal, and the publisher decides it.
-    A member that may not gets `refused` (403). Either way the node does not change its own copy.
-    Any other answer than `expect` fails.
+    A `write` grant gets `applied` and the record lands locally. A `submit` grant gets
+    `pending`: the write is a proposal, and the local copy stays until the publisher decides.
+    A member that may not write gets `refused` (403) and no local record. Any other answer
+    than `expect` fails.
     """
     outcome = write_member(node, database, note("Direct write", key))
     if outcome != expect:
         fail(stage, "outcome=%s expected=%s" % (label(outcome), expect))
     row = keyed(node, database, [key])[0]
-    if row is not None:
+    if expect == "applied":
+        if row is None or row["fields"].get("text") != "Direct write":
+            fail("%s_missing" % stage, row_report((name,), [row], "differed"))
+    elif row is not None:
         fail("%s_kept" % stage, row_report((name,), [row], "differed"))
     return outcome
 
 
 def refuse_write(node, name, database, key, stage):
-    """A /v1/write by a member that may not propose is a 403, and no record lands locally."""
+    """A /v1/write by a member that may not write or propose is a 403, and no record lands locally."""
     return member_write(node, name, database, key, stage, expect="refused")
 
 

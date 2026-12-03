@@ -87,6 +87,7 @@ def run(cli, scratch):
                                                   "work", "brain", check=False))
             if json.loads(attached.stdout)["databaseId"] != work["id"]:
                 raise RuntimeError(f"{role} bound Brain to a different database")
+            installed(role, "org", "work", "brain", "init")
 
         dev("stop", "owner")
         if dev("exec", "owner", "--", "true", check=False).returncode == 0:

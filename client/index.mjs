@@ -84,6 +84,11 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
       return parseDatabase(await run(['db', 'create'], ['--', name]));
     },
 
+    /** Create a database where members publish their own records. */
+    async createOrgDatabase(name) {
+      return parseDatabase(await run(['db', 'create'], ['--org', '--', name]));
+    },
+
     /** Open a versioned database setup using People's catalog. */
     async setupDatabase(request) {
       const args = [`--setup=${request.setupName}`, `--version=${request.requiredVersion ?? 1}`];

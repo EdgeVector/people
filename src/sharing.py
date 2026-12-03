@@ -103,11 +103,12 @@ class Sharing:
         self.people = people
         self.grant_length_ms = grant_length_ms
 
-    def create(self, name, *, request_id=None):
+    def create(self, name, *, request_id=None, multi_writer=False):
         """Create a whole-database share. `request_id` is a retry key: the same key
         returns the same database. The id is in the reply, not the key."""
+        fields = {"multi_writer": True} if multi_writer else {}
         return self.node.databases(
-            "create", name=name, request_id=request_id)["database"]
+            "create", name=name, request_id=request_id, **fields)["database"]
 
     def databases(self):
         return self.node.databases("list")["databases"]

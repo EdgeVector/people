@@ -60,7 +60,7 @@ jobs:
           for noun in person circle db grant request; do python3 -B src/people "$noun" --help > /dev/null; done
 
   org-owner:
-    name: Org owner on loopback
+    name: Org owner and members on loopback
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_org_owner }}
     runs-on: macos-15
     timeout-minutes: 30
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: EdgeVector/lastdb
-          ref: 29654c3fca8855a6136cbfb6b3188399532ad8ef # LastDB #2124 on main
+          ref: 5cf5bb5529acaaf51632ff9661148daf7a57a17d # LastDB #2160 merged
           path: lastdb-source
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -101,11 +101,12 @@ jobs:
           set -euo pipefail
           lastdb_source_sha="$(git -C lastdb-source rev-parse HEAD)"
           python3 -B ci/org_owner.py --cli lastdb-source/target/debug/lastdb | tee "$RUNNER_TEMP/org-owner.log"
+          python3 -B ci/org_member_apps.py --cli lastdb-source/target/debug/lastdb | tee "$RUNNER_TEMP/org-members.log"
           {
-            echo "## People Org owner"
+            echo "## People Org owner and members"
             echo "People: $GITHUB_SHA"
             echo "LastDB: $lastdb_source_sha"
-            cat "$RUNNER_TEMP/org-owner.log"
+            cat "$RUNNER_TEMP/org-owner.log" "$RUNNER_TEMP/org-members.log"
           } >> "$GITHUB_STEP_SUMMARY"
 
   diff_file_size:

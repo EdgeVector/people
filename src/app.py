@@ -85,8 +85,8 @@ class PeopleApp:
             raise PeopleError("save this person's verified contact first")
         return keys
 
-    def create(self, name):
-        return self.sharing.create(checked_name(name))
+    def create(self, name, *, multi_writer=False):
+        return self.sharing.create(checked_name(name), multi_writer=multi_writer)
 
     def setup_database(self, args):
         return self.setups.open(args)
@@ -187,7 +187,9 @@ class PeopleApp:
         return self.sharing.mint_consent(database["id"], tip, self.node.own_key())
 
     def open_consent(self, database):
-        """Mint a consent code for Deliver (grant#any) or any owned shareable database."""
+        """Mint a consent code for Deliver (grant#any) or an owned publisher-led share."""
+        if database.get("policy") == "multi_writer":
+            raise PeopleError("invite a named organization member with a read or write grant")
         config = self.sharing.configuration(database["id"])
         if not isinstance(config.get("entryHash"), str) or not config["entryHash"]:
             raise PeopleError("grant chain tip is missing; retry after the grant is confirmed")

@@ -1,6 +1,6 @@
 {
   "app_id": "people",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "source": "https://github.com/EdgeVector/people.git",
   "audience": "public",
   "metadata": {

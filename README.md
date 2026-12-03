@@ -288,58 +288,42 @@ entry. A grant that exists only in People is never authoritative.
 
 ## Org
 
-An owner can use an installed LastDB app in a shared database through the
-`org` command installed with People. On a build that supports database-bound
-app launches, with Brain already installed:
+Create an organization database on a LastDB node and relay that support
+member publication. With Brain installed, the owner can run:
 
 ```sh
-people --data-dir ~/.lastdb db create work
-people --data-dir ~/.lastdb db attach-app work brain
+people db create work --org
+people db attach-app work brain
 org work brain init
 org work brain get project-note
 ```
 
-People stores one binding per organization name and app ID. By default the
-organization name is the database name and the command is the app ID.
-Use `--org` or `--command` to override those defaults. The attach command
-prepares the app's declared schemas before saving the binding. Org uses the
-saved database ID for reads and writes. The ordinary `brain` command still uses
-personal. This workflow covers publisher-owned databases.
+Use People to assign named `read` or `write` grants and send hand-off consent
+codes. Members accept their invitations, wait for the schemas to arrive,
+and run the same attach and launcher commands. Each binding stores the
+exact database ID and installed command. Use `--org` or `--command` on the
+attach command to customize the local label or command. The ordinary
+`brain` command selects the personal database.
 
-People CI runs this flow with stock Brain on a loopback LastDB instance.
-It checks database isolation, repeat and conflicting attachments, and
-whether the saved bindings and notes survive a restart.
-
-People has three presets of the signed roles. Deliver is `read` for anyone (`grant#any`).
-Share is `submit`: the publisher's node accepts a member's new records and its changes
-to records it created. Org is `write`: the publisher's node accepts a member's change
-to any record. In every preset only the publisher's node signs a change that counts,
-so a member's change takes effect once a publisher device is online to accept it.
-
-`people db show DB` prints `writeAccess` for a member with role `write` or `submit`:
-what the publisher's node accepts from it. The publisher's view has no `writeAccess`.
-
-People's commands do not change records of a received database. An app that does
-calls the LastDB app SDK's `write([item])` (`POST /v1/write`). A database the node may
-write directly answers `applied`. A received database answers `pending` (a proposal,
-`submission_sequence` set), and the app shows it as a proposal until
-`getWriteStatus(mutationId)` says `published` or `not_accepted`. A reader is
-refused, and a write that waits and carries a file is refused. `pick-database --intent write`
-lists a received database for any `submit` or `write` member.
+People's loopback CI uses stock Brain for owner-side isolation and
+member publication. A writer publishes with the owner stopped, a
+read-only member sees the write, and the database and bindings survive
+restart.
 
 ## What members can change
 
-There is no database-wide write map. Access is the per-member role on the
-publisher-signed grant chain: `read`, `submit`, or `write`. People
-reads that role from the grant, and its own role from `role` on the node's
-database row (what it may do there is `may`). Deliver uses `grant#any`/`read`. Org uses `write`. Share uses
-`submit` for proposals. A member with role `read` cannot submit. A circle
-link or a preset still chooses `read` or `submit` (or `write` for Org). A
-`write` member proposes changes to any record. A `submit` member proposes
-changes to its own records. The publisher decides each proposal.
-People invites are hand-off consent codes. LastDB authorizes access from
-signed grant entries on the chain; there is no ExeMem invite or share-config
-path.
+| Database | Role given to a member | Publication |
+| --- | --- | --- |
+| Share | `read`, `submit`, or `write` | The publisher accepts proposals. `submit` covers new records and records the member created. `write` can propose changes to any record. |
+| Deliver | `grant#any` with `read` | The publisher provides read access. |
+| Org | Named `read` or `write` | Writers sign and publish their own record changes. All members receive the published records. |
+
+Use `people db create NAME` for the publisher policy or
+`people db create NAME --org` for member publication.
+`people db show DB` reports the role, the node's current permissions,
+and what a writer can do. Apps use the ordinary LastDB write call.
+An applied write answers `applied`. A Share proposal answers `pending`
+and the app can follow it with `getWriteStatus(mutationId)`.
 
 ## Choosing a database for an app
 
@@ -350,9 +334,8 @@ returns that database's id and name. The `--spec` and `--version` flags are
 removed: a database carries no sharing spec, and a share is decided by what the
 node reports for it (`default` and `may`). The app names that id in
 the `database` field of each `POST /v1/read` and `POST /v1/write` item. A
-`/v1/write` to a received database is a proposal for a `submit` or `write`
-member (see Org and How sharing works), and is refused for a reader. LastDB
-limits an app by the schemas it declared, not by database.
+`/v1/write` follows the received database's signed policy and the member's
+grant. LastDB applies the app's schema permissions to each call.
 
 JavaScript and TypeScript apps use [`@lastdb/people-client`](client/README.md)
 in `client/`. Its `peopleClient` runs these commands and checks their output.
@@ -429,7 +412,8 @@ gh workflow run dev-sharing.yml -R EdgeVector/people \
   -f lastdb_source_sha=b6e7233138b8b5c7afa5c719ed409f259969de92
 ```
 
-`people-org` needs a LastDB build with the one write call and `getWriteStatus` (EdgeVector/lastdb#2046 and #2048), the list of databases that reports `may` (EdgeVector/lastdb#2049), and the owner inbox that accepts proposals as owner writes (EdgeVector/lastdb#1977).
+The existing DEV modes named `people-org` and `people-org-lifecycle`
+exercise publisher-led sharing with larger rosters. `people-org` needs a LastDB build with the one write call and `getWriteStatus` (EdgeVector/lastdb#2046 and #2048), the list of databases that reports `may` (EdgeVector/lastdb#2049), and the owner inbox that accepts proposals as owner writes (EdgeVector/lastdb#1977).
 `people-org-lifecycle` also needs the shared-database snapshot, cleanup and restore of unified sharing (EdgeVector/lastdb#1995) and a relay that accepts them (the ExeMem DEV relay does).
 
 A red run on `main` from a schedule or a push opens or updates one GitHub

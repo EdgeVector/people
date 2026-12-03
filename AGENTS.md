@@ -74,6 +74,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   home for the standing DEV node from its identity seed on standard input and
   runs plain `lastdb app publish`: no key file, no `EXEMEM_DEV_API_KEY`. It
   is not part of the workflow, and CI holds neither the seed nor a publisher key.
+  Use a dependency-aware LastDB release. The helper verifies publication with
+  native `lastdb app list`, checking the signed entry's exact source, version,
+  API, build, dependency declaration and standing DEV publisher identity.
 - `ci/lib/` holds the node helpers the recipes need (`support`, `node`,
   `harness`, `node_auth`, the BIP39 word list). They were carried from
   LastDB's scripts and belong to this repo now: they use only the LastDB

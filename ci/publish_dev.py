@@ -25,8 +25,11 @@ The account that owns the DEV listing and the key the listing must show are
 `DEV_NODE_ACCOUNT` and `DEV_NODE_PUBLISHER_KEY` below. The registry's README
 (`EdgeVector/lastdb-app-registry`, "Standing DEV node") is their source.
 
-`--bin-dir` holds `lastdb` and `lastdbd` as real files, not symlinks. Their
-API version is the one the listing gets.
+`--bin-dir` holds `lastdb` and `lastdbd` as real files, not symlinks. Use a
+LastDB release that supports versioned app dependencies. Its native `app list`
+verifies the signed registry and reads back the exact source, version, API,
+build and standing DEV publisher identity. Its API version is the one the
+listing gets.
 """
 
 import argparse
@@ -36,7 +39,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import urllib.request
 
 from node import OwnedNode, Programs
 from people_app import ROOT
@@ -52,7 +54,6 @@ SOURCE = "https://github.com/EdgeVector/people.git"
 FIELDS = ("app_id", "app_version", "sha", "api_version", "lastdb_build", "channel", "source")
 DEV_NODE_ACCOUNT = "c31273ae73b0eae74ba336e0559d106d"
 DEV_NODE_PUBLISHER_KEY = "xvVDMFJBvn9FwmVR0VvoCUK+Hsdqk0MrM2mxfbi+A50="
-DEV_LIST = "https://lastdb-app-registry-dev-152335099025.s3.us-east-1.amazonaws.com/v1/lists/next/api/{api}.json"
 
 
 def build_home(programs, home, seed):
@@ -71,12 +72,14 @@ def build_home(programs, home, seed):
     return built["account_id"]
 
 
-def listed_by_dev_node(payload):
-    """The signed DEV list shows this commit under the standing DEV node's key."""
-    with urllib.request.urlopen(DEV_LIST.format(api=payload["api_version"]), timeout=30) as response:
-        apps = json.load(response)["apps"]
-    entry = next((app for app in apps if app["app_id"] == APP_ID), {})
-    return (entry.get("sha") == payload["sha"] and entry.get("publisher_key") == DEV_NODE_PUBLISHER_KEY
+def listed_by_dev_node(programs, home, payload):
+    """Use the CLI's signed catalog verification, including versioned listings."""
+    entry = programs.command(home, ["app", "list", APP_ID, "--env", "dev", "--channel", "next",
+                                    "--catalog-entry", "--json"], timeout=60)
+    return (all(entry.get(name) == payload.get(name) for name in FIELDS)
+            and entry.get("status") == "listed"
+            and entry.get("dependencies") == payload.get("dependencies")
+            and entry.get("publisher_key") == DEV_NODE_PUBLISHER_KEY
             and entry.get("publisher_account") == DEV_NODE_ACCOUNT)
 
 
@@ -129,7 +132,7 @@ def publish():
                     reason = (done.stderr.decode("utf-8", "replace").strip().splitlines() or ["no output"])[-1]
                     print(json.dumps({**result, "refused": reason[:300]}), flush=True)
                     raise OperationError("publish_dev_refused")
-                require(listed_by_dev_node(payload), "publish_dev_listing_not_by_dev_node")
+                require(listed_by_dev_node(programs, home, payload), "publish_dev_listing_not_by_dev_node")
                 result["published"] = True
                 result["publisher_key"] = DEV_NODE_PUBLISHER_KEY
     print(json.dumps(result), flush=True)

@@ -1,8 +1,8 @@
 name: ci-required
 
 # Gate of record for EdgeVector/people. CI runs no tests (Tom, 2026-10-09).
-# `check` covers syntax, the manifest and the command grammar. The sharing
-# flow itself is proven on main by .github/workflows/dev-sharing.yml.
+# `check` covers syntax, the manifest and the command grammar. `org-owner`
+# runs the installed Brain flow on loopback. DEV sharing has its own workflow.
 # The final job `ci-required` is the protected status name. Keep it verbatim.
 
 on:
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       run_org_owner:
-        description: "Run the loopback Org owner operation with the pinned LastDB commit"
+        description: "Include the loopback Org owner operation in this manual run"
         required: false
         default: false
         type: boolean
@@ -44,6 +44,8 @@ jobs:
           test "$(version client/package.json)" = "$(version lastdb-app.json)"
           entrypoint="$(python3 -c 'import json; print(json.load(open("lastdb-app.json"))["run"]["entrypoint"])')"
           test -x "$entrypoint"
+          jq -e 'any(.install.links[]; .command == "org" and .source == "src/org")' lastdb-app.json > /dev/null
+          test -x src/org
           # LastDB computes alternate keys from marked fields. People names no key and marks no field.
           jq -e '[.schemas[].record_keys.alternates] | all(. == {})' lastdb-app.json > /dev/null
           for file in setups/*/*.json; do jq -e '.schema.record_keys.alternates == {}' "$file" > /dev/null; done
@@ -59,7 +61,7 @@ jobs:
 
   org-owner:
     name: Org owner on loopback
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_org_owner }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_org_owner }}
     runs-on: macos-15
     timeout-minutes: 30
     env:
@@ -72,7 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: EdgeVector/lastdb
-          ref: 2545869771c17c4da9af7c479888fd4c6002a190 # LastDB #2124
+          ref: 29654c3fca8855a6136cbfb6b3188399532ad8ef # LastDB #2124 on main
           path: lastdb-source
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -84,7 +86,7 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.3.10"
-      # This lane can build unmerged LastDB source. It uses no shared build cache.
+      # PRs run the app code on an isolated runner without a shared build cache.
       - name: Build LastDB in CI
         working-directory: lastdb-source
         run: |
@@ -141,7 +143,7 @@ jobs:
         env:
           RESULTS: ${{ needs.check.result }},${{ needs.diff_file_size.result }},${{ needs.secret_scan.result }}
           ORG_OWNER_RESULT: ${{ needs.org-owner.result }}
-          ORG_OWNER_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.run_org_owner }}
+          ORG_OWNER_REQUESTED: ${{ github.event_name != 'workflow_dispatch' || inputs.run_org_owner }}
         run: |
           set -euo pipefail
           echo "Required job results: $RESULTS"

@@ -1,4 +1,4 @@
-"""Prove that Share members propose changes to a shared database, against the DEV cloud.
+"""Prove Share proposals with real LastDB nodes against the selected relay.
 
 People saves the contacts, grants submit or read, mints consent codes, and accepts
 them by hand-off. Only the publisher's signature puts a record into the
@@ -42,7 +42,7 @@ def create(publisher, name):
     if created.get("default") is not False or (created.get("may") or {}).get("grant") is not True:
         fail("direct_database", "id=%s may_grant=%s" % (
             yes(True), yes((created.get("may") or {}).get("grant") is True)))
-    report("Owned DEV mutation log %s for %s." % (database, name))
+    report("Owned mutation log %s for %s." % (database, name))
     return database
 
 
@@ -244,12 +244,17 @@ def operation(programs, root, publisher, recipient):
     roster = [("publisher", publisher), ("Ana", recipient)]
     try:
         if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
+            if publisher.local_relay_publisher:
+                fail("direct_reference_relay_registry", "Use the People checkout in loopback CI.")
             install(publisher, root, revision)
         name = "ci-direct-%s-%s" % (os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"])
         database = create(publisher, name)
         definition = declare(publisher, database)
         write_owned(publisher, database, note("Seed", "seed"))
-        connect(programs, publisher)
+        if publisher.local_relay_publisher:
+            no_cloud_account(publisher)
+        else:
+            connect(programs, publisher)
         await_empty_grants(publisher, database)
         ensure_relay(publisher, database)
         member_b = local_node(programs, root, "bo")
@@ -271,4 +276,4 @@ if __name__ == "__main__":
     # OwnedNode discards daemon stderr unless this name is set. The failure
     # detail reads that file from each node home. Other recipes leave it unset.
     os.environ["PEOPLE_DIRECT_DAEMON_LOG"] = "daemon.log"
-    run_operation(operation)
+    run_operation(operation, allow_reference_relay=True)

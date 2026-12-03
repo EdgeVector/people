@@ -234,16 +234,25 @@ def accepted_ci():
     return bool(re.fullmatch(r"[0-9a-f]{40}", sha))
 
 
-def _run_two_node_operation(operation):
+def _run_two_node_operation(operation, allow_reference_relay):
     from node import OwnedNode, Programs
 
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=operation.__module__)
     parser.add_argument("--bin-dir", type=Path, required=True)
     parser.add_argument("--version", required=True)
+    if allow_reference_relay:
+        parser.add_argument("--reference-relay", action="store_true")
+    parser.set_defaults(reference_relay=False)
     args = parser.parse_args()
-    require(accepted_ci(), "share_accepted_ci_only")
-    dev_endpoint()
+    if args.reference_relay:
+        relay = os.environ.get("LASTDB_RELAY_URL", "")
+        require(os.environ.get("GITHUB_ACTIONS") == "true" and relay == os.environ.get("RELAY_URL")
+                and re.fullmatch(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}", relay),
+                "share_reference_relay_only")
+    else:
+        require(accepted_ci(), "share_accepted_ci_only")
+        dev_endpoint()
     programs = Programs(args.bin_dir.resolve(strict=True), args.version, dict(os.environ))
     with tempfile.TemporaryDirectory(prefix="ldb-share-", dir="/tmp") as temporary:
         root = Path(temporary).resolve()
@@ -258,19 +267,20 @@ def _run_two_node_operation(operation):
                  "--recovery-phrase-out", str(home / "recovery-phrase.txt"), "--json"],
                 timeout=20,
             )
-            return OwnedNode(home, programs, account=initialized["account_id"])
+            return OwnedNode(home, programs, account=initialized["account_id"],
+                             local_relay_publisher=args.reference_relay and name == "publisher")
 
         publisher, recipient = fresh("publisher"), fresh("recipient")
         with running(publisher, remove_saved=True), running(recipient):
             operation(programs, root, publisher, recipient)
-    message = "Both generated DEV daemons stopped cleanly and their temporary homes were removed."
+    message = "Both generated daemons stopped cleanly and their temporary homes were removed."
     print(message, flush=True)
     summary(message)
 
 
-def run_operation(operation):
+def run_operation(operation, *, allow_reference_relay=False):
     try:
-        _run_two_node_operation(operation)
+        _run_two_node_operation(operation, allow_reference_relay)
     except OperationError as error:
         print(json.dumps(failure(error)), flush=True)
         raise SystemExit(1) from None

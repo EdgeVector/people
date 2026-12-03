@@ -201,7 +201,9 @@ def socket_refusal(path, response):
 
 
 class OwnedNode:
-    def __init__(self, home, programs, account, *, isolated_copy=False, keep_saved_credentials=False):
+    def __init__(self, home, programs, account, *, isolated_copy=False,
+                 keep_saved_credentials=False, local_relay_publisher=False):
+        self.local_relay_publisher = local_relay_publisher
         self.home, self.programs = home, programs
         require(type(keep_saved_credentials) is bool, "keep_saved_credentials_flag")
         self.keep_saved_credentials = keep_saved_credentials
@@ -278,6 +280,8 @@ class OwnedNode:
             LASTDB_ISOLATED_COPY="1" if self.isolated_copy else "0",
             LASTDB_TTL_SWEEP="0",
         )
+        if self.local_relay_publisher:
+            environment["LASTDB_DEV_LOCAL_RELAY"] = "1"
         self.daemon_log = self.open_daemon_log()
         # Standard output goes to the same file: the node says there when it restarts in place.
         output = subprocess.DEVNULL if self.daemon_log is None else self.daemon_log

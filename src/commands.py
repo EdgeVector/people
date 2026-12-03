@@ -150,8 +150,8 @@ def pick_database(app, args):
     return app.pick(args.intent, args.database) if args.database else app.picker(args.intent)
 
 
-def check(_app, _args):
-    return {"ready": True}
+def check(app, _args):
+    return app.node.check_compatibility()
 
 
 def change_options(app, args):

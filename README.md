@@ -3,14 +3,29 @@
 People remembers verified contacts in the local personal database and manages
 access to owned named LastDB databases set up for sharing. This app was called
 Social before 2026-11-18. It is a command-line tool. Use Python 3.9 or later
-and the LastDB client and daemon from the same build. The publisher needs a
-connected ExeMem account.
+and the LastDB client and daemon from the same build. People 1.0.17 requires
+LastDB owner API 55 within the node's advertised supported API range. The
+install probe, `people check`, refuses an incompatible node before activation
+and says to upgrade LastDB and People together. An older default nightly that
+still reports API 54 is expected to refuse this release; use the compatible
+source pin or wait for the matching published program release.
+
+Contacts work offline. Publishing and sharing need a connected ExeMem account;
+direct member publication and whole-database stream discovery also require a
+relay serving revision 7. Upgrade that backend before publishing this app cohort.
 
 ## How People talks to LastDB
 
 The LastDB launcher starts an installed People command. It sets
 `LASTDB_SOCKET_PATH` to the app socket (`<home>/apps.sock`) and
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
+
+The install probe makes one narrow exception: it reads only `GET /api/version`
+from the selected home's Unix owner socket, with a five-second timeout, because
+the app socket does not serve daemon metadata. It requires owner API 55 to lie
+within `min_supported_api_version..api_version`. It makes no cloud or relay
+request. Record, database and app operations continue to use the restricted
+app socket; the probe grants no additional access.
 
 Private records use `POST /v1/read` and `POST /v1/write`. The installer places
 the schemas in `lastdb-app.json`. People does not declare those while it runs.
@@ -70,7 +85,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `request submit`, `request status ID` | For apps: propose a sharing change, read its outcome |
 | `request list`, `request show ID`, `request approve ID`, `request decline ID` | For the owner: review and decide app proposals |
 | `pick-database --intent read\|write [--database ID]` | List the databases an app can use, or select one. `write` lists received databases where the member may propose (`submit`) or publish directly (`write`) |
-| `check` | Report that the People command started |
+| `check` | Check the selected node's owner API compatibility before installation |
 
 `PERSON` is a saved contact's name, or a node key. `DB` is a database name or
 ID. `CIRCLE` is a circle name or ID.

@@ -26,6 +26,29 @@ from lastdb import LastDB  # noqa: E402
 APP_ID = "people"
 
 
+def probe_compatibility(node):
+    """Run the actual install probe with the installer's restricted socket context."""
+    manifest = json.loads((ROOT / "lastdb-app.json").read_text(encoding="utf-8"))
+    environment = dict(node.programs.environment)
+    environment.update({"LASTDB_HOME": str(node.home), "LASTDB_DATA_DIR": str(node.home),
+                        "LASTDB_SOCKET_PATH": str(node.home / "apps.sock"), "LASTDB_APP_ID": APP_ID,
+                        "PATH": str(node.programs.directory) + os.pathsep + environment["PATH"]})
+    environment.pop("LASTDB_APP", None)
+    environment.pop("LASTDB_SOCKET", None)
+    environment.pop("FOLDDB_SOCKET_PATH", None)
+    for step in manifest["install"]["probe"]:
+        result = subprocess.run(step["argv"], cwd=ROOT, env=environment, capture_output=True,
+                                text=True, timeout=step["timeout_s"])
+        require(result.returncode in step.get("accept_exit", [0]), "people_install_probe_incompatible",
+                result.stderr.strip())
+        checked = json.loads(result.stdout)
+        require(checked.get("ready") is True
+                and checked["minSupportedOwnerApiVersion"] <= 55 <= checked["ownerApiVersion"],
+                "people_install_probe_owner_api")
+    summary("The actual People install probe accepted owner API 55 in the restricted install context; "
+            "it read only owner version metadata, without a cloud account or relay request.")
+
+
 def prepare():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -44,6 +67,7 @@ def prepare():
         node = OwnedNode(home, programs, account=initialized["account_id"])
         declaration = root / "declaration.json"
         with running(node):
+            probe_compatibility(node)
             lastdb = LastDB(home, programs.directory / "lastdb")
             app = PeopleApp(lastdb, parse_grant_length(DEFAULT_GRANT_LENGTH))
             app.home()

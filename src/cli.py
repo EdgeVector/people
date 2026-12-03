@@ -97,7 +97,7 @@ COMMANDS = {
     }),
     "pick-database": ("List databases an app can use, or select one by ID", (
         flag("--intent", required=True, choices=("read", "write")), flag("--database", help="Exact database ID"))),
-    "check": ("Report that the People command started", ()),
+    "check": ("Check LastDB owner API compatibility before installation", ()),
 }
 
 

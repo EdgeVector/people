@@ -1,5 +1,10 @@
 # People client for JavaScript apps
 
+This client ships with People 1.0.17. Install a matching LastDB release whose
+supported owner API range includes 55. The People install probe checks that
+requirement without a cloud account; sharing additionally needs the matching
+revision-7 relay backend.
+
 `@lastdb/people-client` lets a JavaScript or TypeScript app use People. It is a
 thin wrapper: each method runs the installed `people` command, reads the JSON
 it prints, checks its shape, and returns it. It has no dependencies and no

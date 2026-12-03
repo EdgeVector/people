@@ -289,7 +289,8 @@ entry. A grant that exists only in People is never authoritative.
 ## Org
 
 Create an organization database on a LastDB node and relay that support
-member publication. With Brain installed, the owner can run:
+member publication. With [Org](https://github.com/EdgeVector/org) and Brain
+installed, the owner can run:
 
 ```sh
 people db create work --org
@@ -305,10 +306,9 @@ exact database ID and installed command. Use `--org` or `--command` on the
 attach command to customize the local label or command. The ordinary
 `brain` command selects the personal database.
 
-People's loopback CI uses stock Brain for owner-side isolation and
-member publication. A writer publishes with the owner stopped, a
-read-only member sees the write, and the database and bindings survive
-restart.
+Org's CI runs stock Brain with the installed People binding command on a loopback
+relay. It exercises isolated app data, member publication while the owner is offline,
+and persistence across restarts.
 
 ## What members can change
 

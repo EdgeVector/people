@@ -1,6 +1,6 @@
 {
   "app_id": "people",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "source": "https://github.com/EdgeVector/people.git",
   "audience": "public",
   "metadata": {
@@ -308,10 +308,6 @@
       {
         "source": "src/people",
         "command": "people"
-      },
-      {
-        "source": "src/org",
-        "command": "org"
       }
     ],
     "probe": [

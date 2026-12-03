@@ -37,7 +37,7 @@ def run(cli, scratch):
 
     def contact(role):
         target = scratch / f"{role}.contact"
-        result = dev("exec", role, "--", cli, "share", "contact", "--out", target)
+        result = dev("exec", role, "--", cli, "--data-dir", homes[role], "share", "contact", "--out", target)
         return json.loads(result.stdout)["recipient_public_key"], target
 
     def wait_for(description, operation):
@@ -56,6 +56,7 @@ def run(cli, scratch):
                                  "--json", timeout=240).stdout)
         if session["relay"]["kind"] != "local" or not session["relay"]["url"].startswith("http://127.0.0.1:"):
             raise RuntimeError("the operation requires its own loopback relay")
+        homes = {node["name"]: node["home"] for node in session["nodes"]}
         for role in ("owner", "writer", "reader"):
             dev("install", role, PEOPLE, timeout=180)
             app_home = scratch / f"install-{role}"

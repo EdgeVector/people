@@ -29,6 +29,7 @@ export interface PeopleDatabase {
   /** The role this node's grants give it, when a grant does. */
   role?: string;
   state?: string;
+  policy?: "multi_writer";
   [field: string]: unknown;
 }
 

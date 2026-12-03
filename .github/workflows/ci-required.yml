@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: EdgeVector/lastdb
-          ref: b7fcee1a8a798f1334b35e8df10c9aeec6122282 # LastDB #2160 candidate
+          ref: b017bde7f67a8356ab947754a2219624f3fcf199 # LastDB #2160 candidate
           path: lastdb-source
           persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

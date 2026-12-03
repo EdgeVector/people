@@ -1,9 +1,6 @@
-"""Org: the `write` role, and the plain text that says what a member can do."""
+"""Describe what the database grants to this member."""
 
-# Only the publisher's node signs a change that counts. A `write` or `submit`
-# member's change is a proposal, and the publisher's node decides it by the
-# member's role: `write` may change any record, `submit` may create records and
-# change the ones it created.
+# On a publisher-led share, the publisher decides each proposal by the member's role.
 MEMBER_TEXT = {
     "write": "Your changes are proposals. The publisher's node accepts a change to any record.",
     "submit": "Your changes are proposals. The publisher's node accepts new records "
@@ -12,8 +9,10 @@ MEMBER_TEXT = {
 
 
 def member_write_access(row):
-    """What this node can do in a database where its key may propose and not write, in one sentence."""
+    """The current authority reported by LastDB, in one sentence."""
     may = row.get("may") or {}
+    if row.get("policy") == "multi_writer" and may.get("write") is True:
+        return "You can publish changes directly. Organization members can read the published records."
     if may.get("write") is True or may.get("propose") is not True:
         return None
     return MEMBER_TEXT.get(row.get("role"))

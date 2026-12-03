@@ -102,6 +102,12 @@ def run(cli, scratch):
         if json.loads(after.stdout)["body"] != "Shared from the writer":
             raise RuntimeError("Brain lost the member's note across a reader restart")
         print("Stock Brain published from the writer and the reader read the note before and after restart with the owner offline.")
+    except RuntimeError:
+        for log in sorted(scratch.glob(".local/state/lastdb/sessions/*/*/process.log")):
+            lines = log.read_text(errors="replace").splitlines()
+            for line in [line for line in lines if "ERROR" in line or "socket path" in line][-5:]:
+                print(f"{log.parent.name}: {line[-400:]}")
+        raise
     finally:
         dev("down", "--delete")
 
@@ -112,7 +118,7 @@ def main():
     options = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("run this product operation in CI")
-    with tempfile.TemporaryDirectory(prefix="org-members-", dir="/tmp") as directory:
+    with tempfile.TemporaryDirectory(prefix="o-", dir="/tmp") as directory:
         run(options.cli.resolve(strict=True), Path(directory))
 
 

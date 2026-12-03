@@ -86,8 +86,8 @@ def raise_chain_refusal(error):
 
 
 class LocalConnection(http.client.HTTPConnection):
-    def __init__(self, path):
-        super().__init__("localhost", timeout=95)
+    def __init__(self, path, timeout=95):
+        super().__init__("localhost", timeout=timeout)
         self.path = str(path)
 
     def connect(self):
@@ -168,6 +168,29 @@ class LastDB:
         self.socket = Path(configured) if configured else resolve_owner_socket(self.home)
         self.executable = Path(executable).resolve()
         self.app_id = os.environ.get("LASTDB_APP")
+
+    def check_compatibility(self):
+        """Read only daemon version metadata; app operations keep their app socket."""
+        with closing(LocalConnection(resolve_owner_socket(self.home), timeout=5)) as connection:
+            connection.request("GET", "/api/version", headers={"X-LastDB-Client": "people"})
+            response = connection.getresponse()
+            raw = response.read(16385)
+            status = response.status
+        if status != 200 or len(raw) > 16384:
+            raise PeopleError("could not verify LastDB owner API; start a compatible LastDB node and retry")
+        try:
+            version = json.loads(raw)
+        except ValueError:
+            raise PeopleError("LastDB returned invalid owner version metadata") from None
+        if not isinstance(version, dict) or version.get("ok") is not True:
+            raise PeopleError("LastDB returned invalid owner version metadata")
+        current, minimum = (version.get(key) for key in ("api_version", "min_supported_api_version"))
+        if not (type(current) is int and type(minimum) is int and 0 < minimum <= current <= 0xffffffff):
+            raise PeopleError("LastDB returned invalid owner API compatibility metadata")
+        if not minimum <= 55 <= current:
+            raise PeopleError(f"People requires LastDB owner API 55; this node supports {minimum}..{current}. "
+                              "Upgrade LastDB and People to matching releases before installing People")
+        return {"ready": True, "ownerApiVersion": current, "minSupportedOwnerApiVersion": minimum}
 
     def state_dir(self):
         """People's own files. The launcher names this directory in LASTDB_APP_DATA."""

@@ -89,6 +89,17 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   nightly rejects that object, validate with the compatible LastDB source and
   release the updated CLI. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
+- People 1.0.17's actual install probe, `people check`, requires owner API 55
+  within the daemon's advertised supported window. Only this probe may read
+  `GET /api/version` on the selected home's native owner socket: the restricted
+  app socket does not expose version metadata. Keep the five-second timeout,
+  strict metadata validation, and every record/database/app operation on the
+  app socket. The check needs no account or relay. `ci/people_prepare.py` runs
+  the manifest probe in the real restricted install context before local
+  People operations. A source-pin dispatch at c4827d14322d1a4c66b2cb352b931cb882a8c90f
+  proves acceptance; an owner-54 build must refuse. Until a matching nightly
+  is released, a default old-nightly refusal is expected and is not a reason
+  to weaken the probe or revert the approved dependency declaration.
 - `ci/lib/` holds the node helpers the recipes need (`support`, `node`,
   `harness`, `node_auth`, the BIP39 word list). They were carried from
   LastDB's scripts and belong to this repo now: they use only the LastDB

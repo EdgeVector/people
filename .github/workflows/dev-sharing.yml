@@ -1,8 +1,9 @@
 name: DEV sharing
 
-# Real sharing checks for People. Each mode starts fresh LastDB nodes on the
-# runner, connects the publisher to the DEV cloud, and drives this commit's
-# `people` command against the ExeMem DEV relay (`/relay/v1`). people-direct
+# Sharing checks for People use fresh LastDB nodes and a source-matched
+# reference_relay in a loopback-only network namespace. One manually opted-in
+# mode can still connect to the DEV cloud while live-check ownership moves to
+# the consolidated LastDB daily review. people-direct
 # and people-org start four nodes and people-org-lifecycle five. The other
 # modes start a publisher and one recipient. The two org modes also grant
 # dozens of key-only member identities, which run no node.
@@ -11,36 +12,31 @@ name: DEV sharing
 # compiled endpoint profile, lastdb_node/environments.json, and the app SDK's
 # data client. people-org and people-org-lifecycle also use the SDK's write call and getWriteStatus.
 #
-# RELAY_URL is the ExeMem DEV HTTP API origin (no path, no credentials).
-# Recipes also export LASTDB_RELAY_URL, which lastdbd reads (#1805
-# `relays` UDS is read-only; there is no authoring action yet). Empty input
-# defaults to environments.dev.exemem_api from the LastDB source under test
-# (same origin #927 prove-dev-relay uses).
+# The local path exports a loopback RELAY_URL and LASTDB_RELAY_URL from the
+# ephemeral reference_relay. The explicit live path accepts the ExeMem DEV
+# HTTP API origin with no path or credentials; it defaults to the compiled
+# endpoint profile of the LastDB source under test.
 #
-# Cloud steps run on main (push, schedule, and dispatch), and on a
-# workflow_dispatch that sets `lastdb_source_sha` (so a PR branch can prove
-# against a pinned LastDB commit before merge). A pull_request event gets
-# the syntax job only and never starts sharing. The sharing job checks out
-# the event commit (`github.sha` for that ref).
+# Pull requests, main pushes and nightly schedules use the local reference_relay.
+# A single live mode remains available only by explicit
+# `live_check` dispatch while the consolidated LastDB daily check is proven.
 #
 # EdgeVector/lastdb `ci-required` dispatches this workflow on main (via
 # secrets.GH_PAT) with `lastdb_source_sha` set to the LastDB commit under
 # test. The run-name carries that SHA so the lastdb gate can wait on the
 # exact run.
 #
-# No secret and no shared account: every leg of every run makes a fresh node
-# identity offline (`lastdb admin backup init`), and the publisher enrolls it
-# with the DEV cloud by self-serve native registration (`lastdb backup connect
-# --dev`). The relay authenticates by node-key signature and bills the account
-# that key derives. The identities do not share state, but their writes use the
-# same relay log. The `turn` job orders main runs, and the matrix runs one
-# sharing leg at a time. A concurrency group cannot queue them safely: GitHub
-# keeps one pending run per group and cancels it when another arrives.
+# No secret and no shared account: each reference_relay leg creates fresh
+# publisher and receiver identities offline (`lastdb admin backup init`). The
+# local relay receives no AWS traffic. `people-prepare` still reads the DEV
+# registry and remains a targeted live dispatch. The live `people-share` check
+# also remains opt-in until the consolidated daily check owns that coverage.
 #
 # LastDB build under test (the new-nightly job selects it):
-# - lastdb_source_sha → build lastdb/lastdbd from that exact public commit.
+# - lastdb_source_sha → build lastdb/lastdbd/reference_relay from that exact public commit.
 #   The LastDB gate sets it for each pull request head.
-# - lastdb_release → that nightly tag's published Linux archive.
+# - lastdb_release → that nightly tag's published Linux archive. The local
+#   reference relay is built from the source commit named by the archive.
 # - Neither input (a push, the schedules, and a dispatch that names no build,
 #   such as the ExeMem deploy gate) → the newest published nightly of
 #   EdgeVector/lastdb, built from that nightly's source commit. Nightlies
@@ -72,6 +68,10 @@ on:
         type: choice
         options: [all, people-share, people-share-roles, people-circles, people-prepare, people-link, people-direct, people-org, people-org-lifecycle, people-org-restore]
         default: all
+      live_check:
+        description: "Opt into one bounded DEV cloud check while daily live-check ownership moves to LastDB"
+        type: boolean
+        default: false
       lastdb_release:
         description: "LastDB nightly tag, for example nightly-20261116-3484b912b. Empty selects the newest published nightly (unless lastdb_source_sha is set)"
         type: string
@@ -114,21 +114,39 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Require main, or a LastDB source pin, for a manual cloud run
+      - name: Validate the selected sharing lane
         if: github.event_name == 'workflow_dispatch'
         env:
           SELECTED_REF: ${{ github.ref }}
           LASTDB_SOURCE_SHA: ${{ inputs.lastdb_source_sha }}
+          MODE: ${{ inputs.mode }}
+          LIVE_CHECK: ${{ inputs.live_check }}
+          PEOPLE_INSTALL_REVISION: ${{ inputs.people_install_revision }}
         run: |
           set -euo pipefail
-          if [ "$SELECTED_REF" = refs/heads/main ]; then
-            exit 0
+          if [ "$SELECTED_REF" != refs/heads/main ] && [[ ! "${LASTDB_SOURCE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "A non-main workflow_dispatch requires lastdb_source_sha (40 hex)" >&2
+            exit 2
           fi
-          if [[ "${LASTDB_SOURCE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
-            exit 0
+          if [ "$LIVE_CHECK" = true ]; then
+            if [ "$MODE" != people-share ] && [ "$MODE" != people-prepare ]; then
+              echo "Live dispatch supports only people-share or people-prepare" >&2
+              exit 2
+            fi
+            if [ "$SELECTED_REF" != refs/heads/main ] && [[ ! "${LASTDB_SOURCE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "A non-main live dispatch requires lastdb_source_sha (40 hex)" >&2
+              exit 2
+            fi
+          else
+            if [ "$MODE" = people-prepare ]; then
+              echo "people-prepare reads the DEV registry; use live_check=true for that mode" >&2
+              exit 2
+            fi
+            if [ -n "$PEOPLE_INSTALL_REVISION" ]; then
+              echo "Signed registry installation is available only on the live dispatch" >&2
+              exit 2
+            fi
           fi
-          echo "Non-main workflow_dispatch requires lastdb_source_sha (40 hex)" >&2
-          exit 2
       - name: Check the recipe syntax
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
@@ -142,7 +160,7 @@ jobs:
         run: |
           set -euo pipefail
           case "$MODE" in
-            all) modes='["people-share","people-share-roles","people-circles","people-prepare","people-link","people-direct","people-org","people-org-lifecycle","people-org-restore"]' ;;
+            all) modes='["people-share","people-share-roles","people-circles","people-link","people-direct","people-org","people-org-lifecycle","people-org-restore"]' ;;
             people-share|people-share-roles|people-circles|people-prepare|people-link|people-direct|people-org|people-org-lifecycle|people-org-restore) modes="[\"$MODE\"]" ;;
             *) exit 2 ;;
           esac
@@ -150,12 +168,12 @@ jobs:
 
   new-nightly:
     name: New nightly
-    # pull_request: syntax only. main: all non-PR events. Other refs: only a
-    # workflow_dispatch that pins lastdb_source_sha (pre-merge DEV proof).
+    # Pull requests and main select the newest published nightly. Other refs
+    # need a workflow_dispatch that pins lastdb_source_sha (pre-merge proof).
     if: >-
-      github.event_name != 'pull_request' &&
-      (github.ref == 'refs/heads/main' ||
-       (github.event_name == 'workflow_dispatch' && inputs.lastdb_source_sha != ''))
+      github.event_name == 'pull_request' ||
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && inputs.lastdb_source_sha != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -326,12 +344,15 @@ jobs:
         run: |
           set -euo pipefail
           cd "$LASTDB_SOURCE"
-          # The recipes use lastdb and lastdbd only (`Programs` in ci/lib/node.py).
+          # The matrix uses lastdb, lastdbd and reference_relay from this commit.
           cargo build --locked --release -p lastdb_node --bin lastdb --bin lastdbd
+          cargo build --locked --release -p reference_relay --bin reference_relay
           bin="$RUNNER_TEMP/lastdb-bin"
           mkdir -m 700 "$bin"
           cp -f target/release/lastdb target/release/lastdbd "$bin/"
           chmod 700 "$bin/lastdb" "$bin/lastdbd"
+          cp -f target/release/reference_relay "$bin/"
+          chmod 700 "$bin/reference_relay"
           version="${FOLDDB_BUILD_VERSION_OVERRIDE:-}"
           version="${version#"${version%%[![:space:]]*}"}"
           version="${version%"${version##*[![:space:]]}"}"
@@ -372,14 +393,14 @@ jobs:
           retention-days: 1
           overwrite: true
 
-  # Each run has fresh identities, but its sharing legs still write to the
-  # same ExeMem DEV relay. Keep the relay's ordered log writer to one run at a
-  # time without GitHub cancelling an intervening required run.
+# Explicit live dispatches share the ExeMem DEV relay. Keep their ordered log
+# writer to one run at a time. Local reference_relay runs have isolated data.
   turn:
     name: Wait for the DEV relay turn
     needs: [recipe-syntax, new-nightly, build-lastdb]
     if: >-
       !cancelled() &&
+      inputs.live_check == true &&
       needs.recipe-syntax.result == 'success' &&
       needs.new-nightly.result == 'success' &&
       needs.new-nightly.outputs.run_sharing == 'true' &&
@@ -400,11 +421,16 @@ jobs:
         run: python3 ci/wait_for_turn.py
 
   sharing:
-    name: ${{ matrix.mode }} in DEV
+    name: ${{ matrix.mode }} on ${{ inputs.live_check == true && 'ExeMem DEV' || 'loopback reference_relay' }}
     needs: [recipe-syntax, new-nightly, build-lastdb, turn]
     if: >-
+      always() &&
       !cancelled() &&
-      needs.turn.result == 'success'
+      needs.recipe-syntax.result == 'success' &&
+      needs.new-nightly.result == 'success' &&
+      needs.new-nightly.outputs.run_sharing == 'true' &&
+      (needs.new-nightly.outputs.build_mode != 'source' || needs.build-lastdb.result == 'success') &&
+      (inputs.live_check != true || needs.turn.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ needs.new-nightly.outputs.build_mode == 'source' && 45 || 15 }}
     permissions:
@@ -545,7 +571,8 @@ jobs:
           version="$(tr -d '[:space:]' < "$bin/VERSION")"
           test -n "$version"
           test "$version" = "$EXPECTED_VERSION"
-          chmod 700 "$bin/lastdb" "$bin/lastdbd"
+          chmod 700 "$bin/lastdb" "$bin/lastdbd" "$bin/reference_relay"
+          test -f "$bin/reference_relay"
           for name in lastdb lastdbd; do
             got="$("$bin/$name" --version)"
             if [ "$got" != "$name $version" ]; then
@@ -562,7 +589,19 @@ jobs:
             printf 'LastDB version: `%s` (shared build)\n\n' "$version"
             printf 'People source: `%s`\n' "$GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install Rust for the explicit-release reference relay
+        if: env.BUILD_MODE == 'nightly' && inputs.live_check != true
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build the explicit-release reference relay
+        if: env.BUILD_MODE == 'nightly' && inputs.live_check != true
+        working-directory: ${{ runner.temp }}/lastdb-source
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p reference_relay --bin reference_relay
+          cp -f target/release/reference_relay "$RUNNER_TEMP/lastdb-bin/"
+          chmod 700 "$RUNNER_TEMP/lastdb-bin/reference_relay"
       - name: Resolve RELAY_URL
+        if: inputs.live_check == true
         env:
           INPUT_RELAY_URL: ${{ inputs.relay_url }}
         run: |
@@ -598,7 +637,15 @@ jobs:
       - name: Install the signed log read tool dependency
         if: matrix.mode == 'people-circles'
         run: python3 -m pip install --quiet cryptography==41.0.7
-      - name: Run the DEV check
+      - name: Run the local reference_relay check
+        if: inputs.live_check != true
+        env:
+          OPERATION: ${{ matrix.mode }}
+        run: |
+          set -euo pipefail
+          bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" "$OPERATION"
+      - name: Run the bounded DEV cloud check
+        if: inputs.live_check == true
         env:
           OPERATION: ${{ matrix.mode }}
           # Keep bytecode out of both checkouts. Publishing reads a clean checkout.
@@ -620,8 +667,7 @@ jobs:
             *) exit 2 ;;
           esac
           export PYTHONPATH="$GITHUB_WORKSPACE/ci/lib"
-          # RELAY_URL is already in the environment from Resolve RELAY_URL.
-          # people-prepare does not need the relay; recipes that share do.
+          # This explicitly opted-in path retains one selected live mode.
           python3 "ci/$recipe.py" --bin-dir "$LASTDB_BIN" --version "$LASTDB_VERSION"
 
   # LastDB's notify-scheduled-failure.yml checks out the caller and runs
@@ -629,7 +675,7 @@ jobs:
   # This job is that same issue lifecycle for People.
   notify:
     name: Notify on failure
-    needs: [recipe-syntax, new-nightly, build-lastdb, turn, sharing]
+    needs: [recipe-syntax, new-nightly, build-lastdb, sharing]
     if: >-
       always() &&
       !cancelled() &&
@@ -638,7 +684,6 @@ jobs:
       (needs.recipe-syntax.result == 'failure' ||
        needs.new-nightly.result == 'failure' ||
        needs.build-lastdb.result == 'failure' ||
-       needs.turn.result == 'failure' ||
        needs.sharing.result == 'failure' ||
        needs.sharing.result == 'success')
     runs-on: ubuntu-24.04
@@ -655,7 +700,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_FILE: dev-sharing.yml
-          JOB_RESULTS: ${{ needs.recipe-syntax.result }} ${{ needs.new-nightly.result }} ${{ needs.build-lastdb.result }} ${{ needs.turn.result }} ${{ needs.sharing.result }}
+          JOB_RESULTS: ${{ needs.recipe-syntax.result }} ${{ needs.new-nightly.result }} ${{ needs.build-lastdb.result }} ${{ needs.sharing.result }}
           SHARING_RESULT: ${{ needs.sharing.result }}
           NIGHTLY_TAG: ${{ needs.new-nightly.outputs.tag }}
         run: python3 ci/notify_scheduled_failure.py

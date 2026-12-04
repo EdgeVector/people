@@ -77,4 +77,4 @@ def operation(programs, root, publisher, recipient):
 
 
 if __name__ == "__main__":
-    run_operation(operation)
+    run_operation(operation, allow_reference_relay=True)

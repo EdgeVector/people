@@ -40,15 +40,15 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
-- Keep AWS sharing checks functional and bounded. The scale recipe is excluded from ExeMem DEV dispatches.
+- Main-push and nightly sharing recipes use `reference_relay` with fresh synthetic identities in a loopback-only CI network namespace. The scale recipe is excluded from ExeMem DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
 
 - No tests. Pull requests get syntax, manifest and `--help` checks.
   The Org repository runs the launcher operation against People's `db app-binding`
   command and stock Brain on loopback. Keep the lookup's JSON fields compatible.
-  The DEV sharing flow is proven on main
+  The reference-relay sharing flow is proven on main
   by `.github/workflows/dev-sharing.yml`
-  (`people-share`, `people-circles`, `people-prepare`,
-  `people-link`, `people-direct`, `people-org`, `people-org-lifecycle`, plus the two halves
+  (`people-share`, `people-circles`, `people-link`,
+  `people-direct`, `people-org`, `people-org-lifecycle`, plus the two halves
   `people-share-roles` and `people-org-restore` that run side by side with `people-share`
   and `people-org-lifecycle` to keep each leg short). It runs on every
   push to main, hourly at minute 41 UTC when the newest published LastDB
@@ -63,8 +63,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `submit`). The `org` launcher reads People's saved app binding and
   delegates to LastDB's general database-bound launcher. The nodes are built from the source commit of the newest
   published LastDB nightly (nightlies ship no Linux archive), or from a pinned
-  `lastdb_source_sha` at or after #2186. The publisher
-  connects to the DEV cloud. The recipe drives this commit's `people`
+  `lastdb_source_sha` at or after #2186. The reference-relay matrix uses fresh
+  synthetic publishers and recipients; the opted-in live path retains publisher enrollment. The recipe drives this commit's `people`
   command through the launcher on the app socket. A step that sets up the
   node keeps the owner socket. A change that alters command output or behaviour must update
   the recipes in the same PR.

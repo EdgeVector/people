@@ -421,7 +421,7 @@ jobs:
         run: python3 ci/wait_for_turn.py
 
   sharing:
-    name: ${{ matrix.mode }} in DEV
+    name: ${{ matrix.mode }} on ${{ inputs.live_check == true && 'ExeMem DEV' || 'loopback reference_relay' }}
     needs: [recipe-syntax, new-nightly, build-lastdb, turn]
     if: >-
       always() &&
@@ -571,7 +571,8 @@ jobs:
           version="$(tr -d '[:space:]' < "$bin/VERSION")"
           test -n "$version"
           test "$version" = "$EXPECTED_VERSION"
-          chmod 700 "$bin/lastdb" "$bin/lastdbd"
+          chmod 700 "$bin/lastdb" "$bin/lastdbd" "$bin/reference_relay"
+          test -f "$bin/reference_relay"
           for name in lastdb lastdbd; do
             got="$("$bin/$name" --version)"
             if [ "$got" != "$name $version" ]; then

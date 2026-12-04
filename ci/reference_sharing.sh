@@ -23,7 +23,10 @@ set -euo pipefail
 people_source="$1"
 work="$(mktemp -d "$RUNNER_TEMP/people-reference-relay.XXXXXXXX")"
 relay="$LASTDB_BIN/reference_relay"
-test -x "$relay"
+if [ ! -x "$relay" ]; then
+    printf 'reference_relay is missing or not executable: %s\n' "$relay" >&2
+    exit 1
+fi
 "$relay" --listen 127.0.0.1:0 --data-dir "$work/relay-data" > "$work/relay.addr" &
 relay_pid=$!
 cleanup() {

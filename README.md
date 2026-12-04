@@ -1,5 +1,7 @@
 # People
 
+Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
+
 People remembers verified contacts in the local personal database and manages
 access to owned named LastDB databases set up for sharing. This app was called
 Social before 2026-11-18. It is a command-line tool. Use Python 3.9 or later

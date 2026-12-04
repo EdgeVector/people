@@ -1,0 +1,20 @@
+# People compatibility contract
+
+People is a stable 1.x app. Its release follows the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
+
+## Supported public contract
+
+- The command names, options, exit behavior and JSON output documented in `README.md`, including contact and circle management, database setup, grants, sharing requests and `db app-binding`.
+- The ESM exports and TypeScript interfaces of `@lastdb/people-client` in `client/`; this client ships with the app and carries the same release version.
+- Existing `people/*` schema identities, primary keys and records, saved database/app bindings, contact verification, and the preview/token/apply behavior for permission changes.
+- Shared databases use publisher-signed grants. `write` permits direct publication, `submit` permits proposals, and `read` permits reads. Existing data and bindings remain usable across compatible app upgrades.
+
+People requires owner API 55 within the node's advertised supported window. Hosted sharing requires relay revision 7. The install probe retains its narrow owner-version metadata read; ordinary app operations use the restricted app socket.
+
+Breaking a supported command, JSON envelope, client interface, key layout or stored-data compatibility requires a major release. Compatible additions are minor releases; compatible fixes, documentation and release tooling are patches.
+
+## Version sources and release evidence
+
+`lastdb-app.json` and `client/package.json` produce the app release version. `scripts/check-app-versioning.py` checks their equality in the existing required source gate. Setup version 1, consent formats, owner API numbers and independently versioned dependencies are separate contracts and are not app release versions.
+
+The required workflow checks syntax, manifest definitions and command grammar. `.github/workflows/dev-sharing.yml` runs the real sharing operations on accepted source; Org's required loopback job exercises the saved binding and launcher with People and Brain. Review the actual applicable CI results before publication. A source check alone does not establish live compatibility.

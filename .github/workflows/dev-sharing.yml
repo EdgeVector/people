@@ -17,8 +17,8 @@ name: DEV sharing
 # HTTP API origin with no path or credentials; it defaults to the compiled
 # endpoint profile of the LastDB source under test.
 #
-# Main and nightly runs use the local reference_relay. A pull_request gets
-# syntax only. A single live mode remains available only by explicit
+# Pull requests, main pushes and nightly schedules use the local reference_relay.
+# A single live mode remains available only by explicit
 # `live_check` dispatch while the consolidated LastDB daily check is proven.
 #
 # EdgeVector/lastdb `ci-required` dispatches this workflow on main (via
@@ -168,12 +168,12 @@ jobs:
 
   new-nightly:
     name: New nightly
-    # pull_request: syntax only. main: all non-PR events. Other refs: only a
-    # workflow_dispatch that pins lastdb_source_sha (pre-merge DEV proof).
+    # Pull requests and main select the newest published nightly. Other refs
+    # need a workflow_dispatch that pins lastdb_source_sha (pre-merge proof).
     if: >-
-      github.event_name != 'pull_request' &&
-      (github.ref == 'refs/heads/main' ||
-       (github.event_name == 'workflow_dispatch' && inputs.lastdb_source_sha != ''))
+      github.event_name == 'pull_request' ||
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'workflow_dispatch' && inputs.lastdb_source_sha != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

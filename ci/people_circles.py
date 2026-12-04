@@ -329,4 +329,4 @@ def exercise(publisher, recipient, database, receipt, definitions):
 
 
 if __name__ == "__main__":
-    run_operation(transfer)
+    run_operation(transfer, allow_reference_relay=True)

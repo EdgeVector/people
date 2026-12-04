@@ -275,4 +275,4 @@ if __name__ == "__main__":
     # OwnedNode discards daemon stderr unless this name is set. The failure
     # detail reads that file from each node home.
     os.environ["PEOPLE_DIRECT_DAEMON_LOG"] = "daemon.log"
-    run_operation(operation)
+    run_operation(operation, allow_reference_relay=True)

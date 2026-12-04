@@ -260,6 +260,9 @@ def connect(programs, publisher):
     refuses share and grant routes (409 no_cloud_account) until the credentials
     are saved. The relay itself authenticates by node-key signature.
     """
+    if publisher.local_relay_publisher:
+        no_cloud_account(publisher)
+        return
     publisher.stop()
     try:
         receipt = programs.command(publisher.home, ["backup", "connect", "--dev", "--json"], timeout=60)

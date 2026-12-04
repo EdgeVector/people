@@ -387,4 +387,4 @@ def check_overview(publisher, busy_database, confirmed_database, reader_key):
 
 
 if __name__ == "__main__":
-    run_operation(transfer)
+    run_operation(transfer, allow_reference_relay=True)

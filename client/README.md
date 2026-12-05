@@ -47,15 +47,22 @@ The app declares the `databases` extension. Name the same database id in the
 LastDB limits the app by the schemas it declared, not by database. For
 standard album and comment schemas, use the setup below.
 
+Run each example through the LastDB launcher on the corresponding device.
+Use its home and app socket for that device. The app needs a grant for the
+schemas it uses.
+
 ```ts
-import { join } from 'node:path';
+import { dirname } from 'node:path';
 import { connect } from '@lastdb/app-sdk';
 import { peopleClient } from '@lastdb/people-client';
 
+const publisherSocket = process.env.LASTDB_SOCKET_PATH;
+if (!publisherSocket) throw new Error('Run through the LastDB launcher');
+const publisherHome = dirname(publisherSocket);
 const people = peopleClient({ dataDir: publisherHome });
 const root = await connect({
   appId: 'photo-journal',
-  socketPath: join(publisherHome, 'folddb.sock'),
+  socketPath: publisherSocket,
 });
 const database = await people.createSharedDatabase('family-trips');
 const trips = root.select(database.id);
@@ -75,11 +82,14 @@ On Ana's device, use a People client pointed at her home. Pass the publisher
 key verified independently of the receipt, and save the returned database ID.
 
 ```ts
+const recipientSocket = process.env.LASTDB_SOCKET_PATH;
+if (!recipientSocket) throw new Error('Run through the LastDB launcher');
+const recipientHome = dirname(recipientSocket);
 const recipientPeople = peopleClient({ dataDir: recipientHome });
 const received = await recipientPeople.acceptInvitation(receipt, verifiedPublisherKey, 'family-trips');
 const recipient = await connect({
   appId: 'photo-journal',
-  socketPath: join(recipientHome, 'folddb.sock'),
+  socketPath: recipientSocket,
 });
 
 // Wait for this ID to be ready in listDatabases() before reading its content.

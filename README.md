@@ -21,6 +21,9 @@ relay serving revision 7. Upgrade that backend before publishing this app cohort
 The LastDB launcher starts an installed People command. It sets
 `LASTDB_SOCKET_PATH` to the app socket (`<home>/apps.sock`) and
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
+Standalone owner commands discover the socket from the `socket` field of
+`lastdb --data-dir HOME status --json`. The matching CLI reports the path
+for its build. A launcher-supplied path always takes precedence.
 
 The install probe makes one narrow exception: it reads only `GET /api/version`
 from the selected home's Unix owner socket, with a five-second timeout, because

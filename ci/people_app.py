@@ -123,7 +123,7 @@ def sdk(node, action, **body):
     require(Path(node.programs.environment.get("LASTDB_APP_SDK", ""), "dist/index.js").is_file(),
             "lastdb_app_sdk_missing")
     result = subprocess.run(
-        ["node", str(ROOT / "ci/people_sdk.mjs"), action, *command(node)],
+        ["node", str(ROOT / "ci/people_sdk.mjs"), action, str(node.socket), *command(node)],
         input=json.dumps(body).encode(), capture_output=True, env=launcher_env(node), timeout=190,
     )
     if result.returncode != 0:

@@ -105,9 +105,12 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   LastDB's scripts and belong to this repo now: they use only the LastDB
   binaries' CLI and socket, so fix them here when a LastDB release changes
   that behaviour. Two things still come from `EdgeVector/lastdb`:
-  `lastdb_node/environments.json` (the endpoint profile of the build under
-  test) and the app SDK's data client, which `ci/people_sdk.mjs` uses to
-  read shared records. Both are taken at the nightly's source commit.
+  `lastdb_node/environments.json` (`prod` endpoints, plus legacy fallback if
+  `dev` is present) and the app SDK's data client, which `ci/people_sdk.mjs`
+  uses to read shared records. Both are taken at the nightly's source commit.
+  DEV endpoints come from `LASTDB_DEV_ENVIRONMENTS_JSON` (GitHub Actions
+  secret / env var) or `${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json`
+  for local runs.
 - `client/` is `@lastdb/people-client`, the JavaScript wrapper around the
   `people` command: plain ESM, no build step, no dependencies, types in
   `index.d.ts`. It replaced the adapter that lived in

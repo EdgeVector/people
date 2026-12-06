@@ -397,8 +397,9 @@ A pull request gets syntax, manifest and command-grammar checks
   `4ede9c2c55c1ad13063d067b897e68acaa41ad08`, API_VERSION 55 / relay revision
   7). Set `relay_url` to the ExeMem DEV HTTP origin
   (`https://….execute-api….amazonaws.com`, no `/relay` path, no credentials).
-  Empty `relay_url` uses `environments.dev.exemem_api` from the LastDB source
-  under test. Hosted DEV sharing that exercises member direct publish waits on
+  Empty `relay_url` resolves `exemem_api` from `LASTDB_DEV_ENVIRONMENTS_JSON`
+  (falling back to `${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json`
+  or `environments.dev.exemem_api` in the LastDB source under test). Hosted DEV sharing that exercises member direct publish waits on
   exemem-infra serving relay revision 7.
 
 Push runs and the daily run also use the newest published nightly and the
@@ -484,8 +485,9 @@ link, a member's proposal and its decision, the refused direct write, cloud back
 health. People's own commands do not use those routes.
 
 The recipes are in `ci/`, and the node helpers they use are in `ci/lib/`.
-Two things come from `EdgeVector/lastdb`: the endpoint profile
-`lastdb_node/environments.json` and the LastDB app SDK's data client, which
-`ci/people_sdk.mjs` uses to read shared records. Both are taken at the
-nightly's exact source commit. The People client the recipes exercise is this
-repo's `client/`.
+DEV endpoints are supplied via `LASTDB_DEV_ENVIRONMENTS_JSON` (or
+`${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json` locally),
+while `lastdb_node/environments.json` (`prod` endpoints and legacy `dev`
+fallback) and the LastDB app SDK's data client come from `EdgeVector/lastdb`
+at the nightly's exact source commit. The People client the recipes exercise
+is this repo's `client/`.

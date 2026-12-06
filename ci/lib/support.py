@@ -139,15 +139,62 @@ def read_json(path, max_bytes=262144):
     return decode_json(raw)
 
 
+def _unwrap_dev_environments(value):
+    require(isinstance(value, dict), "dev_environments_json")
+    environments = value.get("environments")
+    if isinstance(environments, dict):
+        dev = environments.get("dev")
+        if isinstance(dev, dict):
+            return dev
+    return value
+
+
+def _dev_environments_file(environ):
+    xdg = (environ.get("XDG_CONFIG_HOME") or "").strip()
+    if xdg:
+        return Path(xdg) / "lastdb/dev-environments.json"
+    home = (environ.get("HOME") or "").strip()
+    return Path(home) / ".config/lastdb/dev-environments.json" if home else None
+
+
+def dev_environments(env=None):
+    """Resolve DEV endpoints from env var, local config file, or LastDB source fallback."""
+    environ = os.environ if env is None else env
+    raw = (environ.get("LASTDB_DEV_ENVIRONMENTS_JSON") or "").strip()
+    if raw:
+        require(len(raw.encode("utf-8")) <= 65536, "dev_environments_size")
+        return _unwrap_dev_environments(decode_json(raw))
+    local_path = _dev_environments_file(environ)
+    if local_path is not None and local_path.is_file():
+        require(local_path.stat().st_size <= 65536, "dev_environments_size")
+        return _unwrap_dev_environments(decode_json(local_path.read_bytes()))
+    source = (environ.get("LASTDB_SOURCE") or "").strip()
+    source_path = Path(source) / "lastdb_node/environments.json" if source else None
+    if source_path is not None and source_path.is_file():
+        require(source_path.stat().st_size <= 65536, "compiled_profile")
+        environments = decode_json(source_path.read_bytes()).get("environments")
+        if isinstance(environments, dict) and isinstance(environments.get("dev"), dict):
+            return environments["dev"]
+    raise OperationError("dev_environments_missing")
+
+
+def environment_profile(name, env=None):
+    if name == "dev":
+        return dev_environments(env)
+    environ = os.environ if env is None else env
+    source = (environ.get("LASTDB_SOURCE") or "").strip()
+    path = Path(source) / "lastdb_node/environments.json" if source else None
+    require(path is not None and path.is_file() and path.stat().st_size <= 65536, "lastdb_source_missing")
+    environments = decode_json(path.read_bytes()).get("environments")
+    require(isinstance(environments, dict) and isinstance(environments.get(name), dict), "environment_missing")
+    return environments[name]
+
+
 def dev_endpoint():
-    # The compiled endpoint profile of the LastDB build under test.
-    path = Path(os.environ.get("LASTDB_SOURCE", "")) / "lastdb_node/environments.json"
-    require(path.is_file() and path.stat().st_size <= 65536, "compiled_profile")
-    value = decode_json(path.read_bytes())
-    endpoint = value["environments"]["dev"]["exemem_api"]
+    endpoint = dev_environments().get("exemem_api")
     require(
         isinstance(endpoint, str)
-        and re.fullmatch(r"https://[a-z0-9]+\.execute-api\.us-west-2\.amazonaws\.com", endpoint),
+        and re.fullmatch(r"https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com", endpoint),
         "compiled_dev_endpoint",
     )
     return endpoint

@@ -8,14 +8,15 @@ name: DEV sharing
 # modes start a publisher and one recipient. The two org modes also grant
 # dozens of key-only member identities, which run no node.
 # The recipes are in ci/ and their node helpers in ci/lib/. A checkout of
-# EdgeVector/lastdb, at the commit of the build under test, supplies the
-# compiled endpoint profile, lastdb_node/environments.json, and the app SDK's
-# data client. people-org and people-org-lifecycle also use the SDK's write call and getWriteStatus.
+# EdgeVector/lastdb, at the commit of the build under test, supplies
+# lastdb_node/environments.json (prod endpoints and legacy dev fallback) and
+# the app SDK's data client. people-org and people-org-lifecycle also use the
+# SDK's write call and getWriteStatus.
 #
 # The local path exports a loopback RELAY_URL and LASTDB_RELAY_URL from the
-# ephemeral reference_relay. The explicit live path accepts the ExeMem DEV
-# HTTP API origin with no path or credentials; it defaults to the compiled
-# endpoint profile of the LastDB source under test.
+# ephemeral reference_relay. The explicit live path reads DEV endpoints from
+# secrets.LASTDB_DEV_ENVIRONMENTS_JSON (with fallback to lastdb_node/environments.json
+# while dev remains present), or accepts an explicit relay_url input.
 #
 # Pull requests, main pushes and nightly schedules use the local reference_relay.
 # A single live mode remains available only by explicit
@@ -79,7 +80,7 @@ on:
         description: "Build LastDB from this 40-hex commit. Mutually exclusive with lastdb_release. Empty (with no lastdb_release) selects the newest published nightly"
         type: string
       relay_url:
-        description: "ExeMem DEV relay origin (https://….execute-api….amazonaws.com), no /relay path and no credentials. Empty uses environments.dev.exemem_api from the LastDB source under test"
+        description: "ExeMem DEV relay origin (https://….execute-api….amazonaws.com), no /relay path and no credentials. Empty uses LASTDB_DEV_ENVIRONMENTS_JSON (or environments.dev.exemem_api fallback)"
         type: string
       people_install_revision:
         description: "For a sharing mode, optionally install this exact signed People source from the registry"
@@ -421,16 +422,16 @@ jobs:
         run: python3 ci/wait_for_turn.py
 
   sharing:
-    name: ${{ matrix.mode }} on ${{ inputs.live_check == true && 'ExeMem DEV' || 'loopback reference_relay' }}
-    needs: [recipe-syntax, new-nightly, build-lastdb, turn]
+    name: ${{ matrix.mode }} on loopback reference_relay
+    needs: [recipe-syntax, new-nightly, build-lastdb]
     if: >-
       always() &&
       !cancelled() &&
+      inputs.live_check != true &&
       needs.recipe-syntax.result == 'success' &&
       needs.new-nightly.result == 'success' &&
       needs.new-nightly.outputs.run_sharing == 'true' &&
-      (needs.new-nightly.outputs.build_mode != 'source' || needs.build-lastdb.result == 'success') &&
-      (inputs.live_check != true || needs.turn.result == 'success')
+      (needs.new-nightly.outputs.build_mode != 'source' || needs.build-lastdb.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ needs.new-nightly.outputs.build_mode == 'source' && 45 || 15 }}
     permissions:
@@ -528,8 +529,8 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
-          # LastDB is public. Clone it with no credentials. It supplies the
-          # compiled DEV endpoints and the app SDK source of this build.
+          # LastDB is public. Clone it with no credentials. It supplies
+          # environments.json and the app SDK source of this build.
           source="$RUNNER_TEMP/lastdb-source"
           env -u GH_TOKEN -u GITHUB_TOKEN git clone --no-checkout --filter=blob:none \
             https://github.com/EdgeVector/lastdb.git "$source"
@@ -590,35 +591,16 @@ jobs:
             printf 'People source: `%s`\n' "$GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Install Rust for the explicit-release reference relay
-        if: env.BUILD_MODE == 'nightly' && inputs.live_check != true
+        if: env.BUILD_MODE == 'nightly'
         uses: dtolnay/rust-toolchain@stable
       - name: Build the explicit-release reference relay
-        if: env.BUILD_MODE == 'nightly' && inputs.live_check != true
+        if: env.BUILD_MODE == 'nightly'
         working-directory: ${{ runner.temp }}/lastdb-source
         run: |
           set -euo pipefail
           cargo build --locked --release -p reference_relay --bin reference_relay
           cp -f target/release/reference_relay "$RUNNER_TEMP/lastdb-bin/"
           chmod 700 "$RUNNER_TEMP/lastdb-bin/reference_relay"
-      - name: Resolve RELAY_URL
-        if: inputs.live_check == true
-        env:
-          INPUT_RELAY_URL: ${{ inputs.relay_url }}
-        run: |
-          set -euo pipefail
-          url="${INPUT_RELAY_URL:-}"
-          url="${url%/}"
-          if [ -z "$url" ]; then
-            url="$(jq -r '.environments.dev.exemem_api' "$LASTDB_SOURCE/lastdb_node/environments.json")"
-          fi
-          [[ "$url" =~ ^https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$ ]]
-          # LASTDB_RELAY_URL is how lastdbd syncs when no signed relays entry is
-          # held yet (#1805 relays UDS is read-only; authoring is not exposed).
-          {
-            printf 'RELAY_URL=%s\n' "$url"
-            printf 'LASTDB_RELAY_URL=%s\n' "$url"
-          } >> "$GITHUB_ENV"
-          printf 'ExeMem DEV relay origin: `%s` (`/relay/v1`)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the LastDB app SDK for content reads
         if: matrix.mode == 'people-share' || matrix.mode == 'people-circles' || matrix.mode == 'people-org' || matrix.mode == 'people-org-lifecycle' || matrix.mode == 'people-org-restore'
         run: |
@@ -638,20 +620,205 @@ jobs:
         if: matrix.mode == 'people-circles'
         run: python3 -m pip install --quiet cryptography==41.0.7
       - name: Run the local reference_relay check
-        if: inputs.live_check != true
         env:
           OPERATION: ${{ matrix.mode }}
         run: |
           set -euo pipefail
           bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" "$OPERATION"
+
+  # Isolated live DEV job: runs only on explicit workflow_dispatch with live_check=true
+  # (never on pull_request), so secrets.LASTDB_DEV_ENVIRONMENTS_JSON is never reachable from PRs.
+  sharing-live:
+    name: ${{ matrix.mode }} on ExeMem DEV
+    needs: [recipe-syntax, new-nightly, build-lastdb, turn]
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.live_check == true &&
+      needs.recipe-syntax.result == 'success' &&
+      needs.new-nightly.result == 'success' &&
+      needs.new-nightly.outputs.run_sharing == 'true' &&
+      (needs.new-nightly.outputs.build_mode != 'source' || needs.build-lastdb.result == 'success') &&
+      needs.turn.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ needs.new-nightly.outputs.build_mode == 'source' && 45 || 15 }}
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        mode: ${{ fromJSON(needs.recipe-syntax.outputs.modes) }}
+    env:
+      TARGET: x86_64-unknown-linux-gnu
+      BUILD_MODE: ${{ needs.new-nightly.outputs.build_mode }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Download and verify the LastDB nightly
+        if: env.BUILD_MODE == 'nightly'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LASTDB_RELEASE: ${{ needs.new-nightly.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="$LASTDB_RELEASE"
+          [[ "$tag" =~ ^nightly-[0-9]{8}-[0-9a-f]{9}$ ]]
+          release="$RUNNER_TEMP/lastdb-release"
+          mkdir -m 700 "$release"
+          gh release download "$tag" -R EdgeVector/lastdb -D "$release" \
+            -p "lastdb-$TARGET.tar.gz" -p "lastdb-$TARGET.manifest.json" -p SHA256SUMS.txt -p nightly.json
+          cd "$release"
+          grep -E "  (lastdb-$TARGET\.(tar\.gz|manifest\.json)|nightly\.json)\$" SHA256SUMS.txt > selected.sha256
+          test "$(wc -l < selected.sha256)" -eq 3
+          sha256sum --check --strict selected.sha256
+          manifest="lastdb-$TARGET.manifest.json"
+          bundle="$(sha256sum "lastdb-$TARGET.tar.gz" | cut -d ' ' -f 1)"
+          test "$(jq -r .artifact.sha256 "$manifest")" = "$bundle"
+          test "$(jq -r .target "$manifest")" = "$TARGET"
+          test "$(jq -r --arg target "$TARGET" '.platforms[$target].manifest.artifact.sha256' nightly.json)" = "$bundle"
+          source="$(jq -r .source_git_oid "$manifest")"
+          version="$(jq -r .version "$manifest")"
+          [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-nightly\.[0-9]{8}\.g[0-9a-f]{9}$ ]]
+          test "${tag##*-}" = "${source:0:9}"
+          bin="$RUNNER_TEMP/lastdb-bin"
+          mkdir -m 700 "$bin"
+          tar -xzf "lastdb-$TARGET.tar.gz" -C "$bin" lastdb lastdbd
+          for name in lastdb lastdbd; do
+            expected="$(jq -r --arg name "$name" '.binaries[] | select(.name == $name) | .sha256' "$manifest")"
+            test "$(sha256sum "$bin/$name" | cut -d ' ' -f 1)" = "$expected"
+          done
+          {
+            printf 'LASTDB_BIN=%s\n' "$bin"
+            printf 'LASTDB_VERSION=%s\n' "$version"
+            printf 'LASTDB_SOURCE_COMMIT=%s\n' "$source"
+          } >> "$GITHUB_ENV"
+          {
+            printf 'LastDB nightly: `%s` (`%s`)\n\n' "$tag" "$version"
+            printf 'LastDB source: `%s`\n\n' "$source"
+            printf 'People source: `%s`\n' "$GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check out LastDB at the nightly's source commit
+        if: env.BUILD_MODE == 'nightly'
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          source="$RUNNER_TEMP/lastdb-source"
+          env -u GH_TOKEN -u GITHUB_TOKEN git clone --no-checkout --filter=blob:none \
+            https://github.com/EdgeVector/lastdb.git "$source"
+          git -C "$source" checkout --detach "$LASTDB_SOURCE_COMMIT"
+          test "$(git -C "$source" rev-parse HEAD)" = "$LASTDB_SOURCE_COMMIT"
+          test -f "$source/lastdb_node/environments.json"
+          printf 'LASTDB_SOURCE=%s\n' "$source" >> "$GITHUB_ENV"
+      - name: Check out LastDB at the pinned SHA
+        if: env.BUILD_MODE == 'source'
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          LASTDB_SOURCE_SHA: ${{ needs.new-nightly.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$LASTDB_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          source="$RUNNER_TEMP/lastdb-source"
+          env -u GH_TOKEN -u GITHUB_TOKEN git clone --no-checkout --filter=blob:none \
+            https://github.com/EdgeVector/lastdb.git "$source"
+          git -C "$source" checkout --detach "$LASTDB_SOURCE_SHA"
+          test "$(git -C "$source" rev-parse HEAD)" = "$LASTDB_SOURCE_SHA"
+          test -f "$source/lastdb_node/environments.json"
+          printf 'LASTDB_SOURCE=%s\n' "$source" >> "$GITHUB_ENV"
+          printf 'LASTDB_SOURCE_COMMIT=%s\n' "$LASTDB_SOURCE_SHA" >> "$GITHUB_ENV"
+      - name: Download LastDB binaries
+        if: env.BUILD_MODE == 'source'
+        uses: actions/download-artifact@v4
+        with:
+          name: lastdb-bin-${{ github.run_id }}
+          path: ${{ runner.temp }}/lastdb-bin
+      - name: Install downloaded LastDB binaries
+        if: env.BUILD_MODE == 'source'
+        env:
+          EXPECTED_VERSION: ${{ needs.build-lastdb.outputs.version }}
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/lastdb-bin"
+          version="$(tr -d '[:space:]' < "$bin/VERSION")"
+          test -n "$version"
+          test "$version" = "$EXPECTED_VERSION"
+          chmod 700 "$bin/lastdb" "$bin/lastdbd" "$bin/reference_relay"
+          test -f "$bin/reference_relay"
+          for name in lastdb lastdbd; do
+            got="$("$bin/$name" --version)"
+            if [ "$got" != "$name $version" ]; then
+              printf '%s --version is %q, expected %q\n' "$name" "$got" "$name $version" >&2
+              exit 1
+            fi
+          done
+          {
+            printf 'LASTDB_BIN=%s\n' "$bin"
+            printf 'LASTDB_VERSION=%s\n' "$version"
+          } >> "$GITHUB_ENV"
+          {
+            printf 'LastDB pinned SHA: `%s`\n\n' "$LASTDB_SOURCE_COMMIT"
+            printf 'LastDB version: `%s` (shared build)\n\n' "$version"
+            printf 'People source: `%s`\n' "$GITHUB_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Resolve RELAY_URL
+        env:
+          INPUT_RELAY_URL: ${{ inputs.relay_url }}
+          LASTDB_DEV_ENVIRONMENTS_JSON: ${{ secrets.LASTDB_DEV_ENVIRONMENTS_JSON }}
+        run: |
+          set -euo pipefail
+          if [ -n "${LASTDB_DEV_ENVIRONMENTS_JSON:-}" ]; then
+            while IFS= read -r secret_val; do
+              [ -n "$secret_val" ] && printf '::add-mask::%s\n' "$secret_val"
+            done < <(jq -r '(.environments.dev // .) | [.exemem_api, .registry_index, .registry_api, .registry_list_key, .node_index, (.node_release_keys[]? // empty)] | .[] | strings' <<<"$LASTDB_DEV_ENVIRONMENTS_JSON")
+          fi
+          url="${INPUT_RELAY_URL:-}"
+          url="${url%/}"
+          source_label="workflow input"
+          if [ -z "$url" ]; then
+            if [ -n "${LASTDB_DEV_ENVIRONMENTS_JSON:-}" ]; then
+              url="$(jq -er '(.environments.dev // .).exemem_api' <<<"$LASTDB_DEV_ENVIRONMENTS_JSON")"
+              source_label="LASTDB_DEV_ENVIRONMENTS_JSON"
+            else
+              url="$(jq -er '.environments.dev.exemem_api' "$LASTDB_SOURCE/lastdb_node/environments.json")"
+              source_label="lastdb_node/environments.json"
+            fi
+          fi
+          url="${url%/}"
+          [[ "$url" =~ ^https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com$ ]]
+          printf '::add-mask::%s\n' "$url"
+          # LASTDB_RELAY_URL is how lastdbd syncs when no signed relays entry is
+          # held yet (#1805 relays UDS is read-only; authoring is not exposed).
+          {
+            printf 'RELAY_URL=%s\n' "$url"
+            printf 'LASTDB_RELAY_URL=%s\n' "$url"
+          } >> "$GITHUB_ENV"
+          printf 'ExeMem DEV relay origin resolved from `%s` (`/relay/v1`)\n' "$source_label" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build the LastDB app SDK for content reads
+        if: matrix.mode == 'people-share'
+        run: |
+          set -euo pipefail
+          cd "$LASTDB_SOURCE/lastdb_app_sdk"
+          npm ci
+          npm run build
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          mkdir -m 700 "$RUNNER_TEMP/lastdb-app-sdk"
+          tar -xzf "$RUNNER_TEMP"/lastdb-app-sdk-*.tgz -C "$RUNNER_TEMP/lastdb-app-sdk"
+          test -f "$RUNNER_TEMP/lastdb-app-sdk/package/dist/index.js"
+          printf 'LASTDB_APP_SDK=%s/lastdb-app-sdk/package\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Run the bounded DEV cloud check
-        if: inputs.live_check == true
         env:
           OPERATION: ${{ matrix.mode }}
           # Keep bytecode out of both checkouts. Publishing reads a clean checkout.
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
           PEOPLE_INSTALL_REVISION: ${{ inputs.people_install_revision }}
           PEOPLE_INSTALL_REGISTRY: ${{ inputs.people_install_registry }}
+          LASTDB_DEV_ENVIRONMENTS_JSON: ${{ secrets.LASTDB_DEV_ENVIRONMENTS_JSON }}
         run: |
           set -euo pipefail
           case "$OPERATION" in

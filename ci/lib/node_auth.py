@@ -17,7 +17,7 @@ import os
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
-# Environment::as_str and the key in lastdb_node/environments.json.
+# Environment::as_str ("dev" for DEV tokens; "prod" remains in lastdb_node/environments.json).
 DEV_ENVIRONMENT = "dev"
 AUTHORITY_DOMAIN = b"lastdb:share:node-read-authority:v1"
 HEADER_LIMIT = 4096

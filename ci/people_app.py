@@ -10,7 +10,7 @@ import subprocess
 
 from harness import while_restarting
 from node import Connection
-from support import CREDENTIALS_FILE, OperationError, decode_json, require, retry, summary
+from support import CREDENTIALS_FILE, OperationError, decode_json, environment_profile, require, retry, summary
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,8 +145,8 @@ def install(publisher, root, revision):
              "PATH": f"{programs.directory}:{os.environ['PATH']}"}
     catalog = programs.environment.get("PEOPLE_INSTALL_REGISTRY") or "dev"
     require(catalog in ("dev", "prod"), "people_install_registry")
-    profile = decode_json((lastdb_source() / "lastdb_node/environments.json").read_bytes())
-    index = profile["environments"][catalog]["registry_index"]
+    index = environment_profile(catalog, env=programs.environment).get("registry_index")
+    require(isinstance(index, str) and bool(index), "registry_index_missing")
     receipt = programs.command(publisher.home, [
         "app", "install", "people", "--channel", "next", "--index", index, "--accept-install", "--json",
     ], extra=extra, timeout=150)

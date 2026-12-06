@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -100,9 +101,9 @@ def require_listing(listed, payload, source):
     """Fail when the DEV `next` list has no People entry for this node's API version."""
     api_version = payload["api_version"]
     if listed.returncode != 0:
-        # The command names the list URL or the missing app. It holds no secret.
         reason = (listed.stderr.strip().splitlines() or ["no output"])[-1][:300]
-        summary(f"No readable DEV `next` listing of People for LastDB API {api_version}: `{reason}`.\n\n"
+        safe_reason = re.sub(r"https://[^\s'\"`]+", "[redacted-url]", reason)
+        summary(f"No readable DEV `next` listing of People for LastDB API {api_version}: `{safe_reason}`.\n\n"
                 "If the listing is missing, install and upgrade refuse on this LastDB build until People "
                 "is published through the [standing DEV node procedure]"
                 "(https://github.com/EdgeVector/lastdb-app-registry#standing-dev-node). "

@@ -99,7 +99,42 @@ export interface PeopleSharingStatus {
   error?: string;
 }
 
+/** Durable local progress; operationId equals the supplied requestId. */
+export interface PeopleInviteOperation {
+  operationId: string;
+  inviteId: string;
+  databaseId: string;
+  publisher: string;
+  role: 'read' | 'submit' | 'write';
+  recipient?: string;
+  expiresAt: number;
+  appId: string | null;
+  status: 'preparing' | 'open' | 'bound' | 'publishing' | 'complete' | 'waiting'
+    | 'downloading' | 'ready' | 'cancelled' | 'expired' | 'failed';
+  /** Present only for an unused, ready publisher invitation. Treat as a secret. */
+  invitation?: string;
+  identityTrust: 'introduced_by_invite';
+  error?: string;
+}
+
+export interface PeopleInviteWorker {
+  /** Stop the process group owned by this app session. */
+  stop(): void;
+  readonly running: boolean;
+  readonly error: Error | undefined;
+}
+
 export interface PeopleClient {
+  createInvite(databaseId: string, options?: {
+    requestId?: string; role?: 'read' | 'submit' | 'write'; appId?: string;
+  }): Promise<PeopleInviteOperation>;
+  joinInvite(invitation: string, options?: {
+    requestId?: string; name?: string; appId?: string;
+  }): Promise<PeopleInviteOperation>;
+  getInviteStatus(operationId: string): Promise<PeopleInviteOperation>;
+  cancelInvite(operationId: string): Promise<PeopleInviteOperation>;
+  /** Run while the owning app/server session is alive. No shared service is installed. */
+  startInviteWorker(options?: { intervalMs?: number }): PeopleInviteWorker;
   /** List the owner's reusable circle labels and stable IDs. */
   listCircles(): Promise<{ id: string; name: string }[]>;
   /** Save a declaration for the owner to approve with `people request approve`. Retry with the same UUID and change. */

@@ -11,7 +11,18 @@ A `stable` registry channel is a distribution lane. It does not change the app's
 - Existing `people/*` schema identities, primary keys and records, saved database/app bindings, contact verification, and the preview/token/apply behavior for permission changes.
 - Shared databases use publisher-signed grants. `write` permits direct publication, `submit` permits proposals, and `read` permits reads. Existing data and bindings remain usable across compatible app upgrades.
 
-People requires owner API 55 within the node's advertised supported window. Hosted sharing requires relay revision 7. The install probe retains its narrow owner-version metadata read; ordinary app operations use the restricted app socket.
+People 1.1 requires owner API 55 within the node's advertised supported window
+and the advertised `mailbox` app extension. Hosted sharing requires relay
+revision 7. The install probe reads only version metadata on its selected
+capability socket; record, grant and mailbox operations use the restricted app
+socket. The 1.0.18 release remains available for alpha installations without
+mailbox support. Its consent-code formats and existing commands are unchanged.
+
+The compatible 1.1 additions are `invitation create/join/status/cancel/process`
+and the matching client methods. Private invitation journals are versioned and
+scoped by selected node home. Invitation lifetime is independent of the app's
+release version; the initial flow fixes its access end at creation and never
+silently renews it.
 
 Breaking a supported command, JSON envelope, client interface, key layout or stored-data compatibility requires a major release. Compatible additions are minor releases; compatible fixes, documentation and release tooling are patches.
 

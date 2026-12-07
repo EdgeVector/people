@@ -1,0 +1,71 @@
+"""CLI handlers for the reusable invitation client and explicit People worker."""
+
+import json
+import signal
+import sys
+import time
+
+from invitations import Invitations
+from invitation_wire import MAX_LINK_BYTES
+from lastdb import PeopleError
+
+
+def create(app, args):
+    service = Invitations(app)
+    result = service.create(args.database, request_id=args.request_id, role=args.role, app_id=args.app)
+    if not args.serve:
+        return result
+    print(json.dumps(result), flush=True)
+    return watch(service, 2000)
+
+
+def join(app, args):
+    stream = sys.stdin.buffer if args.receipt in (None, "-") else open(args.receipt, "rb")
+    try:
+        raw = stream.read(MAX_LINK_BYTES + 1)
+    finally:
+        if stream is not sys.stdin.buffer:
+            stream.close()
+    if len(raw) > MAX_LINK_BYTES:
+        raise PeopleError("invitation link exceeds its size limit")
+    try:
+        text = raw.decode().strip()
+        if text.startswith('"'):
+            text = json.loads(text)
+    except (ValueError, UnicodeError):
+        raise PeopleError("enter a People invitation link") from None
+    return Invitations(app).join(text, request_id=args.request_id, name=args.name, app_id=args.app)
+
+
+def status(app, args):
+    return Invitations(app).status(args.operation)
+
+
+def cancel(app, args):
+    return Invitations(app).cancel(args.operation)
+
+
+def process(app, args):
+    if not 250 <= args.interval_ms <= 60_000:
+        raise PeopleError("worker interval must be between 250 and 60000 milliseconds")
+    service = Invitations(app)
+    if not args.watch:
+        return service.process()
+    return watch(service, args.interval_ms)
+
+
+def watch(service, interval_ms):
+    stopped = False
+
+    def stop(_signum, _frame):
+        nonlocal stopped
+        stopped = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    while not stopped:
+        service.process()
+        deadline = time.monotonic() + interval_ms / 1000
+        while not stopped and time.monotonic() < deadline:
+            time.sleep(min(0.25, max(0, deadline - time.monotonic())))
+    return {"stopped": True}

@@ -5,6 +5,7 @@ import sys
 
 import app_bindings
 import changes
+import invitation_commands
 from lastdb import PeopleError
 from consent import read_consent
 
@@ -168,6 +169,9 @@ HANDLERS = {
     "db accept": db_accept, "db retry": db_retry,
     "grant list": grant_list, "grant set": grant_set, "grant remove": grant_remove,
     "invite": invite,
+    "invitation create": invitation_commands.create, "invitation join": invitation_commands.join,
+    "invitation status": invitation_commands.status, "invitation cancel": invitation_commands.cancel,
+    "invitation process": invitation_commands.process,
     "request submit": request_submit, "request status": request_status, "request list": request_list,
     "request show": request_show, "request approve": request_approve, "request decline": request_decline,
     "pick-database": pick_database, "check": check,

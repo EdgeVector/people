@@ -3,6 +3,22 @@
 People is the command-line address book and sharing settings for LastDB. It
 moved out of `EdgeVector/lastdb` on 2026-11-16.
 
+- People 1.1 adds `invitation create/join/status/cancel/process` and the matching
+  client methods. Invitation policy, private per-home journals and foreground
+  workers live in `src/invitation*.py` and `src/invitations.py`. Generic crypto
+  and mailbox I/O use `POST /v1/x/mailbox` through `src/mailbox.py`; grants and
+  received database acceptance use the existing `databases` extension. Never
+  replace a native grant receipt/idempotency marker with a People-only claim.
+  The daemon does not run a People invitation worker. VectorPlace owns a
+  foreground worker process group for its server lifetime; CLI callers run
+  `people invitation process --watch`. Keep legacy consent commands for alpha.
+- The explicit live `people-invitations` workflow mode uses three fresh
+  synthetic identities: one enrolled publisher and two accountless recipients.
+  It proves private request/reply, ordinary submit writes and a later replace,
+  creator/extension refusals, single use, cancellation and worker recovery.
+  Keep it bounded and opt-in; reference_relay does not gain billing or cloud
+  mailbox service code. Never retain the invitation or decrypted join material.
+
 - `src/people` is the entrypoint, the file with no extension. `src/people.py`
   is the contacts module. Python imports the `.py` file. `src/cli.py` holds
   the command grammar, and `src/commands.py` maps each command to an
@@ -89,16 +105,18 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   nightly rejects that object, validate with the compatible LastDB source and
   release the updated CLI. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
-- People 1.0.17's actual install probe, `people check`, requires owner API 55
-  within the daemon's advertised supported window. Only this probe may read
-  `GET /api/version` on the selected home's native owner socket: the restricted
-  app socket does not expose version metadata. Keep the five-second timeout,
-  strict metadata validation, and every record/database/app operation on the
-  app socket. The check needs no account or relay. `ci/people_prepare.py` runs
+- People 1.1's actual install probe, `people check`, requires owner API 55
+  within the daemon's advertised supported window and the `mailbox` extension.
+  It reads `GET /api/version` on its selected capability socket. Keep the
+  five-second timeout, strict metadata validation, and every record/database/
+  mailbox operation on the app socket. The check needs no account or relay.
+  The older 1.0.18 release remains available for alpha nodes without mailbox.
+  `ci/people_prepare.py` runs
   the manifest probe in the real restricted install context before local
   People operations. A source-pin dispatch at c4827d14322d1a4c66b2cb352b931cb882a8c90f
-  proves acceptance; an owner-54 build must refuse. Until a matching nightly
-  is released, a default old-nightly refusal is expected and is not a reason
+  proves the older API boundary; an owner-54 or mailbox-less build must refuse
+  this release. Until a matching nightly is released, old-nightly refusal is
+  expected and is not a reason
   to weaken the probe or revert the approved dependency declaration.
 - `ci/lib/` holds the node helpers the recipes need (`support`, `node`,
   `harness`, `node_auth`, the BIP39 word list). They were carried from

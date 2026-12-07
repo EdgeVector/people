@@ -1,9 +1,9 @@
 # People client for JavaScript apps
 
-This client ships with People 1.0.17. Install a matching LastDB release whose
-supported owner API range includes 55. The People install probe checks that
-requirement without a cloud account; sharing additionally needs the matching
-revision-7 relay backend.
+This client ships with People 1.1.0. Install a matching LastDB release whose
+supported owner API range includes 55 and advertises the `mailbox` extension.
+The People install probe checks those requirements without a cloud account.
+Sharing additionally needs the matching relay and encrypted mailbox backend.
 
 `@lastdb/people-client` lets a JavaScript or TypeScript app use People. It is a
 thin wrapper: each method runs the installed `people` command, reads the JSON
@@ -13,9 +13,13 @@ build step.
 It ships inside People's source, so it always matches the People it sits next
 to. With People installed from the app registry, the package is the `client`
 folder of the installed source: `<apps root>/people/current/source/client`.
-Import it from there, or copy the folder into your app.
+Import it from there. The repository root is also an npm-compatible package:
+pin its accepted Git SHA with `git+https://github.com/EdgeVector/people.git#SHA`.
+This uses the existing Git transport; no npm publication or separate service
+is needed. Both package manifests and the app carry the same version.
 
-People manages verified contacts, reusable circles, and consent-code invites. For
+People manages verified contacts, reusable circles, consent-code invites, and
+encrypted single-use invitation conversations. For
 schemas, records, and files, use `connect` and `select` from `@lastdb/app-sdk`.
 Point both at the same LastDB home. The publisher needs a connected ExeMem
 account.
@@ -30,6 +34,27 @@ account.
 | `sealInvitation(databaseId, nodeKey)` | `people invite DATABASE PERSON` (consent code) |
 | `acceptInvitation(consent, publisherKey, name?)` | `people db accept`, with the consent code on standard input |
 | `inviteReader(database, recipient)` | `people invite --name ... DATABASE PERSON` |
+| `createInvite(databaseId, {requestId, role?, appId?})` | Managed `people invitation create` |
+| `joinInvite(invitation, {requestId, name?, appId?})` | Managed `people invitation join`, secret on standard input |
+| `getInviteStatus(operationId)` | Managed `people invitation status` |
+| `cancelInvite(operationId)` | Managed `people invitation cancel` |
+| `startInviteWorker({intervalMs?})` | Managed foreground `people invitation process --watch` |
+
+New invitation methods explicitly enter the installed People capability with
+`lastdb app run people people`; they do not reuse a content app's identity.
+Use the launcher's exact `LASTDB_HOME` as `dataDir`, never derive it from a
+temporary capability socket or silently select the personal default node.
+Declare People `^1.1.0` as a native app dependency and `app_bind` for the
+managed child session. The caller must retain a UUID before create/join:
+`operationId` equals that UUID, so status recovers a lost reply without the
+invitation token. A duplicate join on this recipient reuses its first claim.
+
+An app/server session owns the worker handle and calls `stop()` when exiting.
+The handle exposes `running` and `error`; show a stopped worker instead of
+claiming invitations will progress. Closing a browser tab leaves the owning
+server and worker alive. A later server resumes the same private journal.
+The CLI alternative is an explicit foreground `people invitation process
+--watch`. No launchd job is added.
 
 A failed command throws `PeopleError` with `code: 'command_failed'` and
 People's own `people: ...` line as the message. Output of an unexpected shape

@@ -1,0 +1,124 @@
+"""Publisher-owned invitation decisions and ordinary grant recovery."""
+
+from lastdb import PeopleError
+from mailbox import checked_hex, digest
+from invitation_wire import ACCEPT, REQUEST, check_request, now_ms
+
+
+def prepare(service, state):
+    invite = state["invite"]
+    require_coordinator(service, state)
+    if now_ms() >= invite["expiresAt"]:
+        state["status"] = "expired"
+    else:
+        service.mailbox.register(invite["voucher"], invite["requestAddress"], invite["expiresAt"])
+        state["status"] = "open"
+        state.pop("error", None)
+    service.journal.save(state)
+
+
+def require_coordinator(service, state):
+    identity, invite = service.identity(), state["invite"]
+    if (identity["node_key"] != invite["publisher"] or identity["device_id"] != invite["deviceId"]
+            or identity["environment"] != invite["environment"]):
+        raise PeopleError("this invitation belongs to another publisher device or environment")
+
+
+def process(service, state):
+    require_coordinator(service, state)
+    if state["status"] == "cancelled":
+        deliver_cancellation(service, state)
+        return
+    if state["status"] == "preparing":
+        prepare(service, state)
+    if state["status"] == "open":
+        bind(service, state)
+    if state["status"] in ("bound", "publishing"):
+        fulfill(service, state)
+
+
+def bind(service, state):
+    invite = state["invite"]
+    if now_ms() >= invite["expiresAt"]:
+        state["status"] = "expired"
+        service.journal.save(state)
+        return
+    obj = service.mailbox.fetch(invite["requestAddress"])
+    if obj is None:
+        return
+    signer, request = service.mailbox.open(REQUEST, obj, invite["requestAddress"])
+    check_request(state, signer, request)
+    if signer == invite["publisher"]:
+        raise PeopleError("the publisher cannot claim its own invitation")
+    # Network/crypto work can pass the deadline. The local binding decides it.
+    if now_ms() >= invite["expiresAt"]:
+        state["status"] = "expired"
+    else:
+        state["claim"] = request
+        state["claimHash"] = digest(obj.encode())
+        state["grantParameters"] = {
+            "database": invite["databaseId"], "grantee": signer, "role": invite["role"],
+            "until_ms": invite["expiresAt"], "period_ms": invite["expiresAt"] - invite["issuedAt"],
+            "renew_until_ms": invite["expiresAt"],
+        }
+        state["status"] = "bound"
+    # This fsynced winner precedes every grant call. A retry never selects again.
+    service.journal.save(state)
+
+
+def deliver_cancellation(service, state):
+    invite = state["invite"]
+    if "responseObject" not in state:
+        obj = service.mailbox.fetch(invite["requestAddress"])
+        if obj is None:
+            return
+        signer, request = service.mailbox.open(REQUEST, obj, invite["requestAddress"])
+        check_request(state, signer, request)
+        payload = {"version": 1, "inviteId": invite["inviteId"],
+                   "inviteHash": digest(state["statement"].encode()), "requestId": request["requestId"],
+                   "recipient": signer, "databaseId": invite["databaseId"], "role": invite["role"],
+                   "expiresAt": invite["expiresAt"], "status": "cancelled"}
+        state["responseObject"] = service.mailbox.seal(
+            ACCEPT, payload, request["encryptionKey"], invite["responseAddress"], now_ms())
+        service.journal.save(state)
+    service.mailbox.upload(state["responseObject"])
+    state["cancellationDelivered"] = True
+    service.journal.save(state)
+
+
+def fulfill(service, state):
+    invite = state["invite"]
+    if "grantAck" not in state:
+        # The native marker and grant entry commit together; replay returns the
+        # exact prior acknowledgement or conflicts on a changed recipient/body.
+        ack = service.node.databases("grant", request_id="people-invite:" + invite["inviteId"],
+                                    **state["grantParameters"])
+        checked_hex(ack.get("entryHash"), "grant entry")
+        if (ack.get("databaseId") != invite["databaseId"] or ack.get("role") != invite["role"]
+                or ack.get("until_ms") != invite["expiresAt"]):
+            raise PeopleError("native grant acknowledgement differs from the bound invitation")
+        state["grantAck"], state["status"] = ack, "publishing"
+        service.journal.save(state)
+    if now_ms() >= invite["expiresAt"]:
+        state["status"] = "expired"
+        service.journal.save(state)
+        return
+    if "responseObject" not in state:
+        link = service.node.databases("share_link", database=invite["databaseId"]).get("link")
+        if not isinstance(link, str) or not link.startswith("lastdb-read-v1."):
+            raise PeopleError("LastDB returned invalid join material")
+        response = {
+            "version": 1, "inviteId": invite["inviteId"],
+            "inviteHash": digest(state["statement"].encode()),
+            "requestId": state["claim"]["requestId"], "recipient": state["claim"]["nodeKey"],
+            "databaseId": invite["databaseId"], "role": invite["role"],
+            "expiresAt": invite["expiresAt"], "grant": state["grantAck"], "link": link,
+        }
+        state["responseObject"] = service.mailbox.seal(
+            ACCEPT, response, state["claim"]["encryptionKey"], invite["responseAddress"], now_ms())
+        # Save exact sealed bytes before the write-once upload, including retries.
+        service.journal.save(state)
+    service.mailbox.upload(state["responseObject"])
+    state["status"] = "complete"
+    state.pop("error", None)
+    service.journal.save(state)

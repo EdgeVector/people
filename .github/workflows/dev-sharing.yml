@@ -67,7 +67,7 @@ on:
       mode:
         description: "Which check to run"
         type: choice
-        options: [all, people-share, people-share-roles, people-circles, people-prepare, people-link, people-direct, people-org, people-org-lifecycle, people-org-restore]
+        options: [all, people-share, people-share-roles, people-circles, people-prepare, people-invitations, people-link, people-direct, people-org, people-org-lifecycle, people-org-restore]
         default: all
       live_check:
         description: "Opt into one bounded DEV cloud check while daily live-check ownership moves to LastDB"
@@ -130,8 +130,8 @@ jobs:
             exit 2
           fi
           if [ "$LIVE_CHECK" = true ]; then
-            if [ "$MODE" != people-share ] && [ "$MODE" != people-prepare ]; then
-              echo "Live dispatch supports only people-share or people-prepare" >&2
+            if [ "$MODE" != people-share ] && [ "$MODE" != people-prepare ] && [ "$MODE" != people-invitations ]; then
+              echo "Live dispatch supports people-share, people-prepare or people-invitations" >&2
               exit 2
             fi
             if [ "$SELECTED_REF" != refs/heads/main ] && [[ ! "${LASTDB_SOURCE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -139,8 +139,8 @@ jobs:
               exit 2
             fi
           else
-            if [ "$MODE" = people-prepare ]; then
-              echo "people-prepare reads the DEV registry; use live_check=true for that mode" >&2
+            if [ "$MODE" = people-prepare ] || [ "$MODE" = people-invitations ]; then
+              echo "This mode uses the DEV cloud; use live_check=true" >&2
               exit 2
             fi
             if [ -n "$PEOPLE_INSTALL_REVISION" ]; then
@@ -162,7 +162,7 @@ jobs:
           set -euo pipefail
           case "$MODE" in
             all) modes='["people-share","people-share-roles","people-circles","people-link","people-direct","people-org","people-org-lifecycle","people-org-restore"]' ;;
-            people-share|people-share-roles|people-circles|people-prepare|people-link|people-direct|people-org|people-org-lifecycle|people-org-restore) modes="[\"$MODE\"]" ;;
+            people-share|people-share-roles|people-circles|people-prepare|people-invitations|people-link|people-direct|people-org|people-org-lifecycle|people-org-restore) modes="[\"$MODE\"]" ;;
             *) exit 2 ;;
           esac
           printf 'modes=%s\n' "$modes" >> "$GITHUB_OUTPUT"
@@ -800,7 +800,7 @@ jobs:
           } >> "$GITHUB_ENV"
           printf 'ExeMem DEV relay origin resolved from `%s` (`/relay/v1`)\n' "$source_label" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the LastDB app SDK for content reads
-        if: matrix.mode == 'people-share'
+        if: matrix.mode == 'people-share' || matrix.mode == 'people-invitations'
         run: |
           set -euo pipefail
           cd "$LASTDB_SOURCE/lastdb_app_sdk"
@@ -826,6 +826,7 @@ jobs:
             people-share-roles) recipe=people_share; export SHARE_PART=roles ;;
             people-circles) recipe=people_circles ;;
             people-prepare) recipe=people_prepare ;;
+            people-invitations) recipe=people_invitations ;;
             people-link) recipe=people_link ;;
             people-direct) recipe=people_direct ;;
             people-org) recipe=people_org ;;

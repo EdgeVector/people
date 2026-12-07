@@ -1,0 +1,161 @@
+"""Bounded live DEV invitation operation: fresh paid publisher, unpaid recipient.
+
+This drives the installed restricted People command and client. It does not
+mock the mailbox, signer, grant path or database sync, and produces no tokens
+or join material in the CI summary.
+"""
+
+from contextlib import contextmanager, closing
+import json
+import os
+import signal
+import subprocess
+import uuid
+
+from node import Connection, OwnedNode
+from people_app import command, install, launcher_env, people, sdk, write_owned
+from share_node import connect, declare, exchange, no_cloud_account, note, until
+from support import require, run_operation, running, summary
+
+
+@contextmanager
+def worker(node):
+    process = subprocess.Popen([*command(node), "invitation", "process", "--watch", "--interval-ms", "1000"],
+                               env=launcher_env(node), stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        yield process
+        require(process.poll() is None, "people_invitation_worker_alive")
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGTERM)
+            try:
+                process.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait(timeout=5)
+
+
+def progress(node, operation):
+    return sdk(node, "invite-status", operationId=operation)
+
+
+def ready(node, operation):
+    def usable(value):
+        require(value["status"] not in ("failed", "expired", "cancelled"), "people_invitation_not_terminal")
+        return value["status"] == "ready"
+    return until("people_invitation_ready", lambda: progress(node, operation), usable)
+
+
+def record(node, database, key):
+    return sdk(node, "read", database=database, schema="dev-notes/Note", key=key)
+
+
+def await_text(node, database, key, text):
+    return until("people_invitation_record", lambda: record(node, database, key),
+                 lambda value: value.get("fields", {}).get("text") == text)
+
+
+def prove_permission_boundary(publisher, root):
+    data = root / "mailbox-denied"
+    data.mkdir(mode=0o700)
+    publisher.call("/api/apps/register", {
+        "app": "mailbox-denied", "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
+    })
+    with closing(Connection(publisher.home / "apps.sock")) as connection:
+        connection.request("POST", "/v1/x/mailbox", json.dumps({"action": "identity"}).encode(),
+                           {"Content-Type": "application/json", "X-LastDB-App": "mailbox-denied"})
+        with connection.getresponse() as response:
+            require(response.status == 403, "people_mailbox_permission_refusal")
+            response.read(65537)
+
+
+def prove_content(publisher, recipient, database):
+    await_text(recipient, database, "publisher-note", "Before invitation")
+    item = {"database": database, "schema": "dev-notes/Note", "op": "create",
+            "key": {"hash": "member-note"}, "record": {"text": "Member created"}}
+    require(sdk(recipient, "write", item=item).get("status") == "pending", "people_invitation_submit_pending")
+    await_text(publisher, database, "member-note", "Member created")
+    local = await_text(recipient, database, "member-note", "Member created")
+    update = {**item, "op": "replace", "revision": local["revision"], "record": {"text": "Member updated"}}
+    require(sdk(recipient, "write", item=update).get("status") == "pending", "people_invitation_update_pending")
+    await_text(publisher, database, "member-note", "Member updated")
+    await_text(recipient, database, "member-note", "Member updated")
+    original = record(recipient, database, "publisher-note")
+    forbidden = {**update, "key": {"hash": "publisher-note"}, "revision": original["revision"]}
+    code, raw = exchange(recipient, "POST", "/v1/write", {"mutations": [forbidden]})
+    require(code == 403 and b"not_record_creator" in raw, "people_invitation_creator_protection")
+
+
+def prove_cancel(publisher, recipient, database):
+    before = people(publisher, "db", "show", database)["sharing"]["entryHash"]
+    cancelled = sdk(publisher, "create-invite", database=database,
+                    options={"requestId": str(uuid.uuid4()), "appId": "dev-notes"})
+    token = cancelled["invitation"]
+    require(sdk(publisher, "cancel-invite", operationId=cancelled["operationId"])["status"] == "cancelled",
+            "people_invitation_cancelled_locally")
+    requested = sdk(recipient, "join-invite", invitation=token, options={"requestId": str(uuid.uuid4())})
+    result = until("people_invitation_cancel_delivered", lambda: progress(recipient, requested["operationId"]),
+                   lambda value: value["status"] == "cancelled")
+    require(result["status"] == "cancelled", "people_invitation_cancel_no_acceptance")
+    require(people(publisher, "db", "show", database)["sharing"]["entryHash"] == before,
+            "people_invitation_cancel_no_grant")
+
+
+def prove_single_use(programs, root, publisher, database, invitation, recipient_key):
+    home = root / "other-recipient"
+    initialized = programs.command(None, ["admin", "backup", "init", "--into", str(home),
+                                           "--recovery-phrase-out", str(home / "recovery-phrase.txt"), "--json"])
+    other = OwnedNode(home, programs, account=initialized["account_id"])
+    with running(other):
+        requested = sdk(other, "join-invite", invitation=invitation, options={"requestId": str(uuid.uuid4())})
+        people(other, "invitation", "process")
+        require(progress(other, requested["operationId"])["status"] == "failed", "people_invitation_second_refused")
+        no_cloud_account(other)
+    members = people(publisher, "db", "show", database)["sharing"]["members"]
+    require(len(members) == 1 and members[0]["nodeKey"] == recipient_key
+            and members[0]["role"] == "submit", "people_invitation_one_named_recipient")
+
+
+def operation(programs, root, publisher, recipient):
+    if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
+        install(publisher, root, revision)
+    database = people(publisher, "db", "create", "ci-mailbox-invite")["id"]
+    declare(publisher, database)
+    write_owned(publisher, database, note("Before invitation", "publisher-note"))
+    connect(programs, publisher)
+    no_cloud_account(recipient)
+    prove_permission_boundary(publisher, root)
+    request_id = str(uuid.uuid4())
+    created = sdk(publisher, "create-invite", database=database,
+                  options={"requestId": request_id, "appId": "dev-notes"})
+    require(created["status"] == "open" and created["role"] == "submit"
+            and created["operationId"] == request_id, "people_invitation_created")
+    replay = sdk(publisher, "create-invite", database=database,
+                 options={"requestId": request_id, "appId": "dev-notes"})
+    require(replay["invitation"] == created["invitation"], "people_invitation_copy_reuses_link")
+    join_id = str(uuid.uuid4())
+    joined = sdk(recipient, "join-invite", invitation=created["invitation"],
+                 options={"requestId": join_id, "appId": "dev-notes"})
+    require(joined["operationId"] == join_id and joined["status"] == "waiting", "people_invitation_waiting")
+    people(recipient, "invitation", "process")
+    require(progress(recipient, join_id)["status"] == "waiting", "people_invitation_requires_publisher_worker")
+    # Both sides resume saved operations after the initial commands have exited.
+    with worker(publisher), worker(recipient):
+        result = ready(recipient, join_id)
+        require(result["databaseId"] == database and result["role"] == "submit", "people_invitation_database")
+        prove_content(publisher, recipient, database)
+        prove_cancel(publisher, recipient, database)
+        prove_single_use(programs, root, publisher, database, created["invitation"], result["recipient"])
+    with worker(publisher), worker(recipient):
+        require(ready(recipient, join_id)["status"] == "ready", "people_invitation_restart_recovery")
+        require(progress(publisher, request_id)["status"] == "complete", "people_invitation_publisher_complete")
+    no_cloud_account(recipient)
+    summary("People 1.1: an accountless fresh recipient joined through the encrypted mailbox, read the "
+            "publisher record, created and later replaced its own record through ordinary submit proposals. "
+            "Unrelated-record edits and undeclared mailbox access were refused. Copy/restart/cancellation "
+            "used durable People operations. No invitation, private key or join material was retained.")
+
+
+if __name__ == "__main__":
+    run_operation(operation)

@@ -29,14 +29,16 @@ jobs:
           python3 -m py_compile src/*.py src/people ci/*.py ci/lib/*.py client/dev_org.py
           node --check ci/people_sdk.mjs
           node --check client/index.mjs
+          node --check client/invitations.mjs
       - name: Manifest and setup definitions
         run: |
           set -euo pipefail
           python3 scripts/check-app-versioning.py
-          for file in lastdb-app.json client/package.json client/dev-org.json setups/*/*.json; do python3 -m json.tool "$file" > /dev/null; done
+          for file in lastdb-app.json package.json client/package.json client/dev-org.json setups/*/*.json; do python3 -m json.tool "$file" > /dev/null; done
           # The client ships with People, so the two carry one version.
           version() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$1"; }
           test "$(version client/package.json)" = "$(version lastdb-app.json)"
+          test "$(version package.json)" = "$(version lastdb-app.json)"
           entrypoint="$(python3 -c 'import json; print(json.load(open("lastdb-app.json"))["run"]["entrypoint"])')"
           test -x "$entrypoint"
           jq -e '[.install.links[].command] == ["people"]' lastdb-app.json > /dev/null
@@ -53,7 +55,7 @@ jobs:
           set -euo pipefail
           python3 -B src/people --help > /dev/null
           python3 -B src/people db app-binding --help > /dev/null
-          for noun in person circle db grant request; do python3 -B src/people "$noun" --help > /dev/null; done
+          for noun in person circle db grant request invitation; do python3 -B src/people "$noun" --help > /dev/null; done
 
   diff_file_size:
     name: Changed-file size lint

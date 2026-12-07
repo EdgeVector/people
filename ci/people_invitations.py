@@ -18,6 +18,11 @@ from share_node import connect, declare, exchange, no_cloud_account, note, until
 from support import require, run_operation, running, summary
 
 
+def stage(name):
+    # Closed stage labels locate a refusal without printing payloads or secrets.
+    print("People invitation stage: " + name, flush=True)
+
+
 @contextmanager
 def worker(node):
     process = subprocess.Popen([*command(node), "invitation", "process", "--watch", "--interval-ms", "1000"],
@@ -120,12 +125,18 @@ def prove_single_use(programs, root, publisher, database, invitation, recipient_
 def operation(programs, root, publisher, recipient):
     if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
         install(publisher, root, revision)
+    stage("create_database")
     database = people(publisher, "db", "create", "ci-mailbox-invite")["id"]
+    stage("declare_content_schema")
     declare(publisher, database)
+    stage("write_initial_record")
     write_owned(publisher, database, note("Before invitation", "publisher-note"))
+    stage("connect_publisher")
     connect(programs, publisher)
     no_cloud_account(recipient)
+    stage("mailbox_permission_boundary")
     prove_permission_boundary(publisher, root)
+    stage("create_link")
     request_id = str(uuid.uuid4())
     created = sdk(publisher, "create-invite", database=database,
                   options={"requestId": request_id, "appId": "dev-notes"})
@@ -135,18 +146,24 @@ def operation(programs, root, publisher, recipient):
                  options={"requestId": request_id, "appId": "dev-notes"})
     require(replay["invitation"] == created["invitation"], "people_invitation_copy_reuses_link")
     join_id = str(uuid.uuid4())
+    stage("request_accountless_join")
     joined = sdk(recipient, "join-invite", invitation=created["invitation"],
                  options={"requestId": join_id, "appId": "dev-notes"})
     require(joined["operationId"] == join_id and joined["status"] == "waiting", "people_invitation_waiting")
     people(recipient, "invitation", "process")
     require(progress(recipient, join_id)["status"] == "waiting", "people_invitation_requires_publisher_worker")
     # Both sides resume saved operations after the initial commands have exited.
+    stage("process_workers_and_download")
     with worker(publisher), worker(recipient):
         result = ready(recipient, join_id)
         require(result["databaseId"] == database and result["role"] == "submit", "people_invitation_database")
+        stage("read_create_and_later_update")
         prove_content(publisher, recipient, database)
+        stage("cancel_unused_invitation")
         prove_cancel(publisher, recipient, database)
+        stage("refuse_second_recipient")
         prove_single_use(programs, root, publisher, database, created["invitation"], result["recipient"])
+    stage("restart_and_exact_grant_publication")
     with worker(publisher), worker(recipient):
         require(ready(recipient, join_id)["status"] == "ready", "people_invitation_restart_recovery")
         completed = progress(publisher, request_id)

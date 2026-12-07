@@ -330,10 +330,12 @@ and persistence across restarts. Member direct publish needs a relay at revision
 
 ## Registry publication
 
-People's product validation runs in CI, including `people-prepare`. Publish
-accepted source with the registry's generic `scripts/dev_node.py` procedure,
-owned by [Standing DEV node](https://github.com/EdgeVector/lastdb-app-registry#standing-dev-node)
-and the brain SOP `sop-publish-app-to-dev-registry`. The publisher places the
+People's product validation runs in CI, including `people-prepare`. Accepted
+source on `main` is published to `next` and promoted to `stable` after Homebrew
+qualification via `.github/workflows/publish-app.yml`; DEV `next` registry
+listings for `people-prepare` are published by the standing DEV publisher node
+(`lastdb app publish --env dev --channel next`, matching `scripts/dev_node.py`
+and the brain SOP `sop-publish-app-to-dev-registry`). The publisher places the
 manifest schemas and verifies the exact signed listing through the native
 LastDB registry client. Use a LastDB release that supports versioned app
 dependencies.

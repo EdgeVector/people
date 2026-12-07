@@ -23,9 +23,9 @@ def app_environment():
         "LASTDB_ENV", "LASTDB_RELAY_URL", "LASTDB_PROD_RELAY_URL", "LASTDB_DEV_LOCAL_RELAY")),
         "app_native_routing_override_forbidden")
     require(target != "prod" or trusted_private_main(), "app_prod_requires_private_main")
-    prod = environment_profile("prod").get("exemem_api")
+    prod = environment_profile("prod").get("cloud_api")
     profile = environment_profile(target)
-    expected = profile.get("exemem_api")
+    expected = profile.get("cloud_api")
     require(isinstance(prod, str) and isinstance(expected, str) and expected.startswith("https://"),
             "app_environment_endpoint_missing")
     require(target != "dev" or expected.rstrip("/") != prod.rstrip("/"), "app_dev_endpoint_matches_prod")

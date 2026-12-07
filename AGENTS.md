@@ -32,6 +32,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   The trusted private main context accepts canonical `EdgeVector/lastdb-infra`
   and its legacy `EdgeVector/exemem-infra` name for in-flight rename runs only.
   The existing AWS role remains the authority; target/origin checks still apply.
+  Selected-source endpoint profiles use canonical `cloud_api`; legacy
+  `exemem_api` is an alias only when the canonical key is absent. Conflicting
+  dual values refuse before routing; there is no URL fallback.
   Post-cleanup signed runtime qualification sets
   `LASTDB_CI_REQUIRE_PAID_TARGET_GUARD=1` to require the real opposite-target
   paid voucher/upload refusals. Foundation source-handoff runs leave it off

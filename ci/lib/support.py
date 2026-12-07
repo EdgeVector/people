@@ -178,20 +178,30 @@ def dev_environments(env=None):
     raise OperationError("dev_environments_missing")
 
 
+def canonical_cloud_profile(profile):
+    result = dict(profile)
+    if "cloud_api" in profile:
+        require("exemem_api" not in profile or profile["exemem_api"] == profile["cloud_api"],
+                "cloud_api_profile_alias_conflict")
+    elif "exemem_api" in profile:
+        result["cloud_api"] = profile["exemem_api"]
+    return result
+
+
 def environment_profile(name, env=None):
     if name == "dev":
-        return dev_environments(env)
+        return canonical_cloud_profile(dev_environments(env))
     environ = os.environ if env is None else env
     source = (environ.get("LASTDB_SOURCE") or "").strip()
     path = Path(source) / "lastdb_node/environments.json" if source else None
     require(path is not None and path.is_file() and path.stat().st_size <= 65536, "lastdb_source_missing")
     environments = decode_json(path.read_bytes()).get("environments")
     require(isinstance(environments, dict) and isinstance(environments.get(name), dict), "environment_missing")
-    return environments[name]
+    return canonical_cloud_profile(environments[name])
 
 
 def dev_endpoint():
-    endpoint = dev_environments().get("exemem_api")
+    endpoint = environment_profile("dev").get("cloud_api")
     require(
         isinstance(endpoint, str)
         and re.fullmatch(r"https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com", endpoint),

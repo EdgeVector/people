@@ -282,9 +282,8 @@ class LastDB:
         return [str(self.executable), "--data-dir", str(self.home), *arguments]
 
     def command(self, *arguments):
-        # `share contact` and `share verify-contact` read the data directory
-        # and do not open a socket. The program name is `lastdb`, so the
-        # launcher does not intercept this child.
+        # `share verify-contact` is a local CLI. The program name is `lastdb`,
+        # so the launcher does not intercept this child.
         result = subprocess.run(self.argv(*arguments), capture_output=True, text=True, timeout=20)
         if result.returncode:
             raise PeopleError(result.stderr.strip() or f"LastDB {arguments[0]} failed")
@@ -298,8 +297,3 @@ class LastDB:
             path = Path(directory) / "recipient.contact"
             path.write_text(code, encoding="ascii")
             return self.verify_contact(path, expected_key)
-
-    def own_key(self):
-        with self.scratch() as directory:
-            path = Path(directory) / "publisher.contact"
-            return self.command("share", "contact", "--out", str(path))["recipient_public_key"]

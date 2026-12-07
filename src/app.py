@@ -184,7 +184,7 @@ class PeopleApp:
         if not isinstance(config.get("entryHash"), str) or not config["entryHash"]:
             raise PeopleError("grant chain tip is missing; retry after the grant is confirmed")
         tip = {key: config[key] for key in ("entryHash", "writerSeq") if key in config}
-        return self.sharing.mint_consent(database["id"], tip, self.node.own_key())
+        return self.sharing.mint_consent(database["id"], tip)
 
     def open_consent(self, database):
         """Mint a consent code for Deliver (grant#any) or an owned publisher-led share."""
@@ -192,7 +192,7 @@ class PeopleApp:
         if not isinstance(config.get("entryHash"), str) or not config["entryHash"]:
             raise PeopleError("grant chain tip is missing; retry after the grant is confirmed")
         tip = {key: config[key] for key in ("entryHash", "writerSeq") if key in config}
-        return self.sharing.mint_consent(database["id"], tip, self.node.own_key())
+        return self.sharing.mint_consent(database["id"], tip)
 
     def selected(self, selector, rows=None):
         rows = self.sharing.databases() if rows is None else rows

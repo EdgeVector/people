@@ -49,6 +49,10 @@ Declare People `^1.1.0` as a native app dependency and `app_bind` for the
 managed child session. The caller must retain a UUID before create/join:
 `operationId` equals that UUID, so status recovers a lost reply without the
 invitation token. A duplicate join on this recipient reuses its first claim.
+The optional join `name` is a native local database identifier: 1 to 64 ASCII
+letters, numbers, hyphens or underscores, excluding `personal` and UUIDs.
+Keep friendly labels app-side and use a stable request-derived identifier;
+People rejects invalid aliases locally before sending or consuming a claim.
 Only a failed unused creation with `retryable: true` may be retried explicitly
 with `createInvite` and the same UUID/parameters. Preserve its original end and
 do not revive failures automatically on polling or app startup.

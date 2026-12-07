@@ -49,6 +49,7 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
     if (stderr.includes('belongs to another app')) return 'This invitation belongs to another app.';
     if (stderr.includes('already bound')) return 'This invitation is already accepted; use normal membership removal.';
     if (stderr.includes('schemas in this database')) return 'Canvas preparation is incomplete. Retry the same operation.';
+    if (stderr.includes('local database name')) return 'Use a local database identifier with 1 to 64 letters, numbers, hyphens or underscores; it cannot be personal or a UUID.';
     return command === 'inspect' || command === 'join'
       ? 'People could not verify this invitation. Check the link and installed app permissions.'
       : `People invitation ${command} could not complete. Check People and retry this operation.`;

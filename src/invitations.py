@@ -7,7 +7,7 @@ import uuid
 import invitation_join
 import invitation_owner
 from invitation_store import Journal, operation_id
-from invitation_wire import INVITE, ROLES, checked_app, checked_invite, link_for, new_payload
+from invitation_wire import INVITE, ROLES, checked_app, checked_invite, link_for, new_payload, checked_database_name
 from invitation_wire import now_ms, public_state, statement_for, retryable_preparation, schema_belongs_to_app
 from lastdb import LastDBError, PeopleError
 from mailbox import Mailbox
@@ -89,8 +89,8 @@ class Invitations:
                 return {**public_state(state), "operationId": operation}
             if now_ms() >= invite["expiresAt"]:
                 raise PeopleError("this invitation has expired")
-            if name is not None and (not isinstance(name, str) or not 1 <= len(name.strip()) <= 128):
-                raise PeopleError("enter a local database name of at most 128 characters")
+            if name is not None:
+                checked_database_name(name)
             prior = self.existing_join(statement, identity)
             if prior is not None:
                 self.journal.save({"kind": "alias", "operationId": operation, "target": prior["operationId"]})

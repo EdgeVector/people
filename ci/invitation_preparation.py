@@ -13,6 +13,15 @@ def safe_progress(value):
     return json.dumps({"status": value.get("status"), "diagnostic": value.get("diagnostic")})
 
 
+def refuse_invalid_join_name(node, invitation, request_id):
+    try:
+        sdk(node, "join-invite", invitation=invitation,
+            options={"requestId": request_id, "name": "Not a native identifier", "appId": "dev-notes"})
+    except OperationError:
+        return
+    raise OperationError("people_invitation_invalid_local_name_was_accepted")
+
+
 def prove_permission_boundary(publisher, root):
     data = root / "apps" / "mailbox-denied" / "data"
     data.mkdir(mode=0o700, parents=True)

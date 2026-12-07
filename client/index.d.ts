@@ -140,7 +140,10 @@ export interface PeopleClient {
     requestId?: string; role?: 'read' | 'submit' | 'write'; appId?: string;
   }): Promise<PeopleInviteOperation>;
   joinInvite(invitation: string, options?: {
-    requestId?: string; name?: string; appId?: string;
+    requestId?: string;
+    /** name is an optional native local identifier (1..64 ASCII alnum, '-' or '_'); keep friendly labels app-side. */
+    name?: string;
+    appId?: string;
   }): Promise<PeopleInviteOperation>;
   getInviteStatus(operationId: string): Promise<PeopleInviteOperation>;
   cancelInvite(operationId: string): Promise<PeopleInviteOperation>;

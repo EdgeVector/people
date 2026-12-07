@@ -1,8 +1,10 @@
 """People's signed invitation conversation over the generic encrypted mailbox."""
 
 import base64
+import re
 import secrets
 import time
+import uuid
 
 from lastdb import PeopleError
 from mailbox import address, checked_hex, digest
@@ -74,6 +76,16 @@ def checked_app(value):
             or not value.isascii() or any(not (char.isalnum() or char in "_.-") for char in value)):
         raise PeopleError("invalid invitation app identifier")
     return value
+
+
+def checked_database_name(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value) or value.lower() == "personal":
+        raise PeopleError("a local database name needs 1 to 64 letters, numbers, hyphens or underscores")
+    try:
+        uuid.UUID(value)
+    except ValueError:
+        return value
+    raise PeopleError("a local database name cannot be a UUID")
 
 
 def schema_belongs_to_app(row, app_id):

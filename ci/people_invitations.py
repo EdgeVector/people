@@ -14,6 +14,7 @@ import uuid
 
 from node import Connection, OwnedNode
 from people_app import command, install, launcher_env, people, sdk, write_owned
+from people_paid_publisher import provisioned_publisher
 from share_node import connect, declare, exchange, no_cloud_account, note, until
 from support import require, run_operation, running, summary
 
@@ -139,6 +140,13 @@ def operation(programs, root, publisher, recipient):
     stage("connect_publisher")
     connect(programs, publisher)
     no_cloud_account(recipient)
+    # Only the trusted private ExeMem workflow holds the existing DEV role.
+    # Public source/loopback CI never pretends that enrollment means paid.
+    with provisioned_publisher(publisher.account):
+        paid_operation(programs, root, publisher, recipient, database)
+
+
+def paid_operation(programs, root, publisher, recipient, database):
     stage("mailbox_permission_boundary")
     prove_permission_boundary(publisher, root)
     stage("create_link")

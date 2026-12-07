@@ -32,13 +32,33 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
     return value;
   }
 
+  function failureMessage(stderr, command) {
+    // Do not reflect provider details or opaque invite material into copied UI diagnostics.
+    if (stderr.includes('requires a paid account')) {
+      return 'The publisher needs a paid LastDB cloud account before creating invitations.';
+    }
+    if (stderr.includes('this node has no cloud account')) {
+      return 'Connect the publisher to LastDB cloud before creating an invitation.';
+    }
+    if (stderr.includes('mailbox app extension') || stderr.includes('extensions this node does not have')
+      || stderr.includes("invalid choice: 'invitation'")) {
+      return 'Upgrade LastDB and People together to use encrypted invitations.';
+    }
+    if (stderr.includes('invitation has expired')) return 'This invitation has expired. Ask for a new link.';
+    if (stderr.includes('belongs to another app')) return 'This invitation belongs to another app.';
+    if (stderr.includes('already bound')) return 'This invitation is already accepted; use normal membership removal.';
+    if (stderr.includes('schemas in this database')) return 'Canvas preparation is incomplete. Retry the same operation.';
+    return command === 'inspect' || command === 'join'
+      ? 'People could not verify this invitation. Check the link and installed app permissions.'
+      : `People invitation ${command} could not complete. Check People and retry this operation.`;
+  }
+
   function run(command, args = [], input, parse = parsed) {
     return new Promise((resolve, reject) => {
       const child = execFile(executable, [...launch, '--json', 'invitation', command, ...args],
         { timeout: 180_000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
           if (error) {
-            const detail = stderr.split('\n').find(line => line.startsWith('people: '));
-            reject(new PeopleError('command_failed', detail ?? `People invitation ${command} failed`));
+            reject(new PeopleError('command_failed', failureMessage(stderr, command)));
             return;
           }
           try { resolve(parse(JSON.parse(stdout))); }

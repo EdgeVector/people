@@ -23,6 +23,7 @@ remain supported; the new invitation flow does not change their formats.
 
 ## Single-use invitations
 
+The publisher needs a paid LastDB cloud account; joining does not require one.
 Prepare the content app's schemas in an owned database, then create one link:
 
 ```sh

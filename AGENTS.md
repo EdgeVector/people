@@ -12,12 +12,16 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   The daemon does not run a People invitation worker. VectorPlace owns a
   foreground worker process group for its server lifetime; CLI callers run
   `people invitation process --watch`. Keep legacy consent commands for alpha.
-- The explicit live `people-invitations` workflow mode uses three fresh
+- The private ExeMem main-only mailbox proof runs `ci/people_invitations.py`
+  at an exact reviewed People source. It uses three fresh
   synthetic identities: one enrolled publisher and two accountless recipients.
   It proves private request/reply, ordinary submit writes and a later replace,
   creator/extension refusals, single use, cancellation and worker recovery.
-  Keep it bounded and opt-in; reference_relay does not gain billing or cloud
-  mailbox service code. Never retain the invitation or decrypted join material.
+  The private workflow supplies `LASTDB_CI_PUBLISHER_PROVISION`; the shared
+  `ci/lib/people_paid_publisher.py` context calls `provision ACCOUNT` after
+  enrollment and always `cleanup ACCOUNT` in finally. No paid credential or
+  role belongs in public People CI. Keep it bounded and opt-in; reference_relay
+  gains no billing/cloud service code. Never retain invitation or join material.
 
 - `src/people` is the entrypoint, the file with no extension. `src/people.py`
   is the contacts module. Python imports the `.py` file. `src/cli.py` holds

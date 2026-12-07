@@ -1,4 +1,4 @@
-"""Prove signed-chain state through the node's local API (no ExeMem mutation-log)."""
+"""Prove signed-chain state through the node's local API (no LastDB Cloud mutation-log)."""
 
 from share_node import chain_grants, owner_databases, until
 from support import require

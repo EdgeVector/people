@@ -234,7 +234,7 @@ def share_with_circle(publisher, recipient, database, second, definitions, reade
     exercise(publisher, recipient, database, receipt, definitions)
     exercise_comment_ownership(publisher, recipient, database, definitions, reader)
     second_receipt = people(publisher, "invite", second, reader)
-    # CI hands the consent code string between nodes (not an ExeMem invitation).
+    # CI hands the consent code string between nodes (not a LastDB Cloud invitation).
     people(recipient, "db", "accept", "--publisher", sender, "--name", "second",
            stdin=second_receipt["consent"])
     wait_text("Ana", recipient, second, COMMENT, "seed", "Second database", "circle_second_database_read")

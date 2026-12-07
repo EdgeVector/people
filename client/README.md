@@ -17,7 +17,7 @@ Import it from there, or copy the folder into your app.
 
 People manages verified contacts, reusable circles, and consent-code invites. For
 schemas, records, and files, use `connect` and `select` from `@lastdb/app-sdk`.
-Point both at the same LastDB home. The publisher needs a connected ExeMem
+Point both at the same LastDB home. The publisher needs a connected LastDB Cloud
 account.
 
 | Method | Command it runs |

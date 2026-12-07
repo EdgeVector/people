@@ -2,7 +2,7 @@
 
 People grants and mints consent codes on the signed chain. These
 helpers cover proposals, their decisions, and the refused /v1/write on the owner socket. They
-never print a key or a credential. ExeMem share_link / share-config paths are
+never print a key or a credential. LastDB Cloud share_link / share-config paths are
 gone; open hand-off is a People consent code.
 """
 
@@ -255,7 +255,7 @@ def connect(programs, publisher):
     """Enroll the publisher's own fresh identity with the DEV cloud, then restart it.
 
     `backup connect --dev` is LastDB's self-serve native enrollment: the node key
-    signs a registration at the Exemem DEV API, which returns a per-device key that
+    signs a registration at the LastDB Cloud DEV API, which returns a per-device key that
     the home saves. No shared account, API key or phrase is involved. The node
     refuses share and grant routes (409 no_cloud_account) until the credentials
     are saved. The relay itself authenticates by node-key signature.

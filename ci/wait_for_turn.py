@@ -2,7 +2,7 @@
 """Wait until every earlier DEV sharing run has completed.
 
 Fresh People identities avoid shared credentials, but every sharing leg writes
-to the same ExeMem DEV relay. A workflow concurrency group cannot safely hold
+to the same LastDB Cloud DEV relay. A workflow concurrency group cannot safely hold
 that line: GitHub keeps only one pending run and cancels an earlier pending
 run when a new one arrives. This job orders all non-pull-request runs by start
 time and run id so every required run gets a relay turn.

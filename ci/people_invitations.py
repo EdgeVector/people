@@ -16,6 +16,7 @@ from invitation_preparation import prove_permission_boundary, unpaid_preparation
 from people_app import command, install, launcher_env, people, sdk, write_owned
 from people_app_environment import app_environment, connect_publisher, run_app_operation
 from people_paid_publisher import provisioned_publisher
+from people_paid_target import prove_paid_target_boundary
 from share_node import declare, exchange, no_cloud_account, note, until
 from support import require, running, summary
 
@@ -139,6 +140,7 @@ def operation(programs, root, publisher, recipient):
 def paid_operation(programs, root, publisher, recipient, database, previous):
     stage("mailbox_permission_boundary")
     prove_permission_boundary(publisher, root)
+    prove_paid_target_boundary(publisher)
     stage("create_link")
     request_id = previous["operationId"]
     created = sdk(publisher, "create-invite", database=database,

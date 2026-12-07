@@ -29,6 +29,13 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   forbids ambient native routing overrides. Publisher enrollment uses normal
   native self-serve connect for that target; recipients stay accountless.
   This target never changes the legacy DEV-only sharing entry points.
+  The trusted private main context accepts canonical `EdgeVector/lastdb-infra`
+  and its legacy `EdgeVector/exemem-infra` name for in-flight rename runs only.
+  The existing AWS role remains the authority; target/origin checks still apply.
+  Post-cleanup signed runtime qualification sets
+  `LASTDB_CI_REQUIRE_PAID_TARGET_GUARD=1` to require the real opposite-target
+  paid voucher/upload refusals. Foundation source-handoff runs leave it off
+  and explicitly report that qualification as deferred, not passed.
 
 - `src/people` is the entrypoint, the file with no extension. `src/people.py`
   is the contacts module. Python imports the `.py` file. `src/cli.py` holds

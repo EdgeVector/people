@@ -52,9 +52,10 @@ The read list and the write list are the nine `people/<Name>` schemas. The
 installer stores each manifest schema under the app id, so local name `Person`
 becomes `people/Person`. Placing a schema is the `databases` extension.
 
-`people` runs `lastdb share contact` and `lastdb share verify-contact` to
-check a contact file. Those commands read `--data-dir` and do not open a
-socket, so the app socket does not affect them.
+`people` runs `lastdb share verify-contact` against an app scratch `--data-dir`
+to verify a contact file without reading the owner home. `invite` reads the
+publisher key from the `share_link` open-link payload, and `db attach-app`
+prepares target app schemas over `POST /v1/x/databases` on the app socket.
 
 ```sh
 people --data-dir "$lastdb_home" COMMAND ...

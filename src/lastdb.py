@@ -278,28 +278,23 @@ class LastDB:
         written = self.write([record_mutation(schema, key, fields, previous)])
         return {"revision": written["revisions"][0]}
 
-    def argv(self, *arguments):
-        return [str(self.executable), "--data-dir", str(self.home), *arguments]
-
-    def command(self, *arguments):
-        # `share contact` and `share verify-contact` read the data directory
-        # and do not open a socket. The program name is `lastdb`, so the
-        # launcher does not intercept this child.
-        result = subprocess.run(self.argv(*arguments), capture_output=True, text=True, timeout=20)
-        if result.returncode:
-            raise PeopleError(result.stderr.strip() or f"LastDB {arguments[0]} failed")
-        return json.loads(result.stdout)
-
     def verify_contact(self, path, expected_key):
-        return self.command("share", "verify-contact", str(path), "--recipient-key", expected_key)
+        # `share verify-contact` canonicalizes `--data-dir` before inspecting
+        # the contact file, even though it never opens the identity home. Run
+        # it against an app-accessible scratch dir so macOS Seatbelt does not
+        # deny <home>.
+        with self.scratch() as directory:
+            result = subprocess.run(
+                [str(self.executable), "--data-dir", str(Path(directory).resolve()),
+                 "share", "verify-contact", str(path), "--recipient-key", expected_key],
+                capture_output=True, text=True, timeout=20,
+            )
+        if result.returncode:
+            raise PeopleError(result.stderr.strip() or "LastDB share failed")
+        return json.loads(result.stdout)
 
     def verify_saved_contact(self, code, expected_key):
         with self.scratch() as directory:
             path = Path(directory) / "recipient.contact"
             path.write_text(code, encoding="ascii")
             return self.verify_contact(path, expected_key)
-
-    def own_key(self):
-        with self.scratch() as directory:
-            path = Path(directory) / "publisher.contact"
-            return self.command("share", "contact", "--out", str(path))["recipient_public_key"]

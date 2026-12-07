@@ -1,4 +1,4 @@
-"""Bounded live DEV invitation operation: fresh paid publisher, unpaid recipient.
+"""Bounded live app invitation operation: fresh paid publisher, unpaid recipient.
 
 This drives the installed restricted People command and client. It does not
 mock the mailbox, signer, grant path or database sync, and produces no tokens
@@ -12,11 +12,12 @@ import subprocess
 import uuid
 
 from node import OwnedNode
-from invitation_preparation import prove_permission_boundary, unpaid_preparation
+from invitation_preparation import prove_permission_boundary, unpaid_preparation, safe_progress
 from people_app import command, install, launcher_env, people, sdk, write_owned
+from people_app_environment import app_environment, connect_publisher, run_app_operation
 from people_paid_publisher import provisioned_publisher
-from share_node import connect, declare, exchange, no_cloud_account, note, until
-from support import require, run_operation, running, summary
+from share_node import declare, exchange, no_cloud_account, note, until
+from support import require, running, summary
 
 
 def stage(name):
@@ -48,7 +49,8 @@ def progress(node, operation):
 
 def ready(node, operation):
     def usable(value):
-        require(value["status"] not in ("failed", "expired", "cancelled"), "people_invitation_not_terminal")
+        require(value["status"] not in ("failed", "expired", "cancelled"), "people_invitation_not_terminal",
+                detail=safe_progress(value))
         return value["status"] == "ready"
     return until("people_invitation_ready", lambda: progress(node, operation), usable)
 
@@ -124,11 +126,11 @@ def operation(programs, root, publisher, recipient):
     stage("write_initial_record")
     write_owned(publisher, database, note("Before invitation", "publisher-note"))
     stage("connect_publisher")
-    connect(programs, publisher)
+    connect_publisher(programs, publisher)
     no_cloud_account(recipient)
     stage("unpaid_publisher_refusal")
     previous = unpaid_preparation(publisher, database)
-    # Only the trusted private ExeMem workflow holds the existing DEV role.
+    # Only the trusted private ExeMem workflow holds the matching cloud role.
     # Public source/loopback CI never pretends that enrollment means paid.
     with provisioned_publisher(publisher.account):
         paid_operation(programs, root, publisher, recipient, database, previous)
@@ -158,7 +160,8 @@ def paid_operation(programs, root, publisher, recipient, database, previous):
                  options={"requestId": join_id, "appId": "dev-notes"})
     require(joined["operationId"] == join_id and joined["status"] == "waiting", "people_invitation_waiting")
     people(recipient, "invitation", "process")
-    require(progress(recipient, join_id)["status"] == "waiting", "people_invitation_requires_publisher_worker")
+    waiting = progress(recipient, join_id)
+    require(waiting["status"] == "waiting", "people_invitation_requires_publisher_worker", detail=safe_progress(waiting))
     # Both sides resume saved operations after the initial commands have exited.
     stage("process_workers_and_download")
     with worker(publisher), worker(recipient):
@@ -177,11 +180,11 @@ def paid_operation(programs, root, publisher, recipient, database, previous):
         require(completed["status"] == "complete" and completed.get("grantPublished") is True
                 and len(completed.get("grantEntryHash", "")) == 64, "people_invitation_exact_grant_publication")
     no_cloud_account(recipient)
-    summary("People 1.1: an accountless fresh recipient joined through the encrypted mailbox, read the "
+    summary("People 1.1 (" + app_environment() + "): an accountless fresh recipient joined through the encrypted mailbox, read the "
             "publisher record, created and later replaced its own record through ordinary submit proposals. "
             "Unrelated-record edits and undeclared mailbox access were refused. Copy/restart/cancellation "
             "used durable People operations. No invitation, private key or join material was retained.")
 
 
 if __name__ == "__main__":
-    run_operation(operation)
+    run_app_operation(operation)

@@ -281,7 +281,7 @@ def accepted_ci():
     return bool(re.fullmatch(r"[0-9a-f]{40}", sha))
 
 
-def _run_two_node_operation(operation, allow_reference_relay):
+def _run_two_node_operation(operation, allow_reference_relay, cloud_environment):
     from node import OwnedNode, Programs
 
     os.umask(0o077)
@@ -299,7 +299,12 @@ def _run_two_node_operation(operation, allow_reference_relay):
                 "share_reference_relay_only")
     else:
         require(accepted_ci(), "share_accepted_ci_only")
-        dev_endpoint()
+        if cloud_environment == "prod":
+            from people_app_environment import app_environment
+            require(app_environment() == "prod", "app_prod_target_required")
+        else:
+            require(cloud_environment == "dev", "share_environment_invalid")
+            dev_endpoint()
     programs = Programs(args.bin_dir.resolve(strict=True), args.version, dict(os.environ))
     with tempfile.TemporaryDirectory(prefix="ldb-share-", dir="/tmp") as temporary:
         root = Path(temporary).resolve()
@@ -325,9 +330,9 @@ def _run_two_node_operation(operation, allow_reference_relay):
     summary(message)
 
 
-def run_operation(operation, *, allow_reference_relay=False):
+def run_operation(operation, *, allow_reference_relay=False, cloud_environment="dev"):
     try:
-        _run_two_node_operation(operation, allow_reference_relay)
+        _run_two_node_operation(operation, allow_reference_relay, cloud_environment)
     except OperationError as error:
         print(json.dumps(failure(error)), flush=True)
         raise SystemExit(1) from None

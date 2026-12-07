@@ -122,4 +122,6 @@ def public_state(state):
         kept["grantEntryHash"] = state["grantAck"]["entryHash"]
     if state.get("error"):
         kept["error"] = state["error"]
+        if state.get("diagnostic"):
+            kept["diagnostic"] = state["diagnostic"]
     return kept

@@ -29,6 +29,7 @@ class PeopleError(Exception):
 
 class LastDBError(PeopleError):
     def __init__(self, method, path, status, body):
+        self.method, self.path = method, path
         self.status = status
         self.body = body
         self.code, self.detail = error_detail(body)

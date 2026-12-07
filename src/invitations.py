@@ -167,6 +167,7 @@ class Invitations:
                 else:
                     raise PeopleError("unknown invitation journal kind")
             except LastDBError as error:
+                state["diagnostic"] = worker.mailbox.diagnostic(error, state["status"])
                 if invitation_owner.preparation_failure(self, state, error):
                     return
                 if error.status in (400, 401, 403, 404, 409, 422):

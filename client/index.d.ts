@@ -119,6 +119,8 @@ export interface PeopleInviteOperation {
   /** Only explicit createInvite retry may resume this unused preparation. */
   retryable?: true;
   error?: string;
+  /** Closed local diagnostic labels; contains no payload, address, token or provider text. */
+  diagnostic?: { phase: string; action: string; httpStatus: number; reason: string };
 }
 
 export interface PeopleInviteWorker {

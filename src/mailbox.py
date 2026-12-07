@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import re
 
 from lastdb import PeopleError
 
@@ -34,11 +35,33 @@ class Mailbox:
     def __init__(self, node, environment=None):
         self.node = node
         self.environment = environment
+        self.last_action = None
 
     def call(self, action, **fields):
+        self.last_action = action
         if self.environment and action in ("fetch", "upload", "register_voucher"):
             fields["environment"] = self.environment
         return self.node.call("POST", "/v1/x/mailbox", {"action": action, **fields})
+
+    def diagnostic(self, error, phase):
+        # Closed labels only. Never retain native/provider text, endpoints,
+        # object addresses, payloads or invitation material in diagnostics.
+        detail = error.detail if isinstance(error.detail, str) else ""
+        reason = "native_refusal"
+        if detail.startswith("mailbox configuration: mailbox_origin"):
+            reason = "mailbox_origin_unavailable"
+        elif detail.startswith("mailbox configuration:"):
+            reason = "mailbox_configuration"
+        elif detail.startswith("mailbox contract:"):
+            reason = "mailbox_contract"
+        elif re.fullmatch(r"mailbox request failed: [1-5][0-9]{2}", detail):
+            reason = "mailbox_http_" + detail[-3:]
+        elif detail in ("mailbox upload requires a paid account", "mailbox upload requires a connected paid account"):
+            reason = "paid_account_required"
+        elif detail == "mailbox invite was already used":
+            reason = "voucher_used"
+        action = self.last_action if error.path == "/v1/x/mailbox" else "databases"
+        return {"phase": phase, "action": action, "httpStatus": error.status, "reason": reason}
 
     def identity(self):
         reply = self.call("identity")

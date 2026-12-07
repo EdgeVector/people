@@ -9,6 +9,10 @@ from people_app import people, sdk
 from support import OperationError, require
 
 
+def safe_progress(value):
+    return json.dumps({"status": value.get("status"), "diagnostic": value.get("diagnostic")})
+
+
 def prove_permission_boundary(publisher, root):
     data = root / "apps" / "mailbox-denied" / "data"
     data.mkdir(mode=0o700, parents=True)

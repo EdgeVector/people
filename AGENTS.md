@@ -22,6 +22,13 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   enrollment and always `cleanup ACCOUNT` in finally. No paid credential or
   role belongs in public People CI. Keep it bounded and opt-in; reference_relay
   gains no billing/cloud service code. Never retain invitation or join material.
+  Its CI-only `LASTDB_CI_APP_ENVIRONMENT` target defaults to `dev`; `prod`
+  requires that trusted private main context and `RELAY_URL` exactly equal to
+  the selected native source's compiled PROD origin. The shared
+  `ci/lib/people_app_environment.py` validates a complete mailbox profile and
+  forbids ambient native routing overrides. Publisher enrollment uses normal
+  native self-serve connect for that target; recipients stay accountless.
+  This target never changes the legacy DEV-only sharing entry points.
 
 - `src/people` is the entrypoint, the file with no extension. `src/people.py`
   is the contacts module. Python imports the `.py` file. `src/cli.py` holds

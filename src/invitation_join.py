@@ -2,7 +2,7 @@
 
 from lastdb import PeopleError
 from mailbox import checked_hex, digest
-from invitation_wire import ACCEPT, REQUEST, check_binding, now_ms
+from invitation_wire import ACCEPT, REQUEST, check_binding, now_ms, schema_belongs_to_app
 
 
 def initialize(service, state, identity):
@@ -87,7 +87,7 @@ def materialize(service, state):
     # grants after schemas and initial records, so that stream prefix is usable.
     if invite.get("appId"):
         schemas = service.node.databases("schemas", database=invite["databaseId"]).get("schemas") or []
-        if not any(row.get("name", "").startswith(invite["appId"] + "/") for row in schemas):
+        if not any(schema_belongs_to_app(row, invite["appId"]) for row in schemas):
             return
     state["status"] = "ready"
     state.pop("error", None)

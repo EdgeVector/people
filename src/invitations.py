@@ -8,7 +8,7 @@ import invitation_join
 import invitation_owner
 from invitation_store import Journal, operation_id
 from invitation_wire import INVITE, ROLES, checked_app, checked_invite, link_for, new_payload
-from invitation_wire import now_ms, public_state, statement_for, retryable_preparation
+from invitation_wire import now_ms, public_state, statement_for, retryable_preparation, schema_belongs_to_app
 from lastdb import LastDBError, PeopleError
 from mailbox import Mailbox
 
@@ -63,7 +63,7 @@ class Invitations:
     def check_prepared(self, database, app_id):
         if app_id:
             schemas = self.node.databases("schemas", database=database).get("schemas") or []
-            if not any(row.get("name", "").startswith(app_id + "/") for row in schemas):
+            if not any(schema_belongs_to_app(row, app_id) for row in schemas):
                 raise PeopleError("prepare the app's schemas in this database before inviting")
         # Use the existing signed-history confirmation path, including enrollment.
         self.node.databases("heads", database=database)

@@ -76,6 +76,16 @@ def checked_app(value):
     return value
 
 
+def schema_belongs_to_app(row, app_id):
+    # The native schema listing carries authoritative ownership separately
+    # from its name. Never accept an unqualified display name on its own.
+    owner = row.get("owner_app_id")
+    if owner is not None:
+        return owner == app_id
+    name = row.get("name")
+    return isinstance(name, str) and name.startswith(app_id + "/")
+
+
 def check_binding(state, payload):
     invite = state["invite"]
     if (payload.get("version") != 1 or payload.get("inviteId") != invite["inviteId"]

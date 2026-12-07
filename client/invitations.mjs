@@ -70,7 +70,9 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
       const child = spawn(executable, [...launch, 'invitation', 'process', '--watch',
         `--interval-ms=${intervalMs}`], { detached: grouped, stdio: 'ignore' });
       let failure;
+      let stopping = false;
       const stop = () => {
+        stopping = true;
         process.removeListener('exit', stop);
         if (child.pid && child.exitCode === null && child.signalCode === null) {
           try {
@@ -80,9 +82,9 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
         }
       };
       child.on('error', () => { failure = new PeopleError('command_failed', 'People invitation worker could not start'); });
-      child.on('exit', code => {
+      child.on('exit', () => {
         process.removeListener('exit', stop);
-        if (code !== null && code !== 0) failure = new PeopleError('command_failed', 'People invitation worker exited');
+        if (!stopping) failure = new PeopleError('command_failed', 'People invitation worker exited; restart the app session to resume');
       });
       process.once('exit', stop);
       return { stop, get error() { return failure; },

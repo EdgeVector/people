@@ -97,6 +97,8 @@ COMMANDS = {
             flag("receipt", nargs="?", help="Link file. Default: standard input"),
             flag("--request-id", help="Stable local operation UUID"),
             flag("--name", help="Local database name"), flag("--app", help="Expected content app"))),
+        "inspect": ("Verify an invitation and show its access without claiming it", (
+            flag("receipt", nargs="?", help="Link file. Default: standard input"), flag("--app", help="Expected content app"))),
         "status": ("Read durable local invitation progress", (flag("operation"),)),
         "cancel": ("Cancel an unused invitation on its creating device", (flag("operation"),)),
         "process": ("Process pending invitations on this device", (

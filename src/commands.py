@@ -170,6 +170,7 @@ HANDLERS = {
     "grant list": grant_list, "grant set": grant_set, "grant remove": grant_remove,
     "invite": invite,
     "invitation create": invitation_commands.create, "invitation join": invitation_commands.join,
+    "invitation inspect": invitation_commands.inspect,
     "invitation status": invitation_commands.status, "invitation cancel": invitation_commands.cancel,
     "invitation process": invitation_commands.process,
     "request submit": request_submit, "request status": request_status, "request list": request_list,

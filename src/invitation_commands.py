@@ -20,6 +20,14 @@ def create(app, args):
 
 
 def join(app, args):
+    return Invitations(app).join(read_link(args), request_id=args.request_id, name=args.name, app_id=args.app)
+
+
+def inspect(app, args):
+    return Invitations(app).inspect(read_link(args), app_id=args.app)
+
+
+def read_link(args):
     stream = sys.stdin.buffer if args.receipt in (None, "-") else open(args.receipt, "rb")
     try:
         raw = stream.read(MAX_LINK_BYTES + 1)
@@ -34,7 +42,7 @@ def join(app, args):
             text = json.loads(text)
     except (ValueError, UnicodeError):
         raise PeopleError("enter a People invitation link") from None
-    return Invitations(app).join(text, request_id=args.request_id, name=args.name, app_id=args.app)
+    return text
 
 
 def status(app, args):

@@ -32,10 +32,14 @@ people invitation create canvas --app vectorplace --role submit --request-id UUI
 The recipient pastes the returned `people-invite-v1.` link on standard input:
 
 ```sh
+people invitation inspect --app vectorplace
 people invitation join --app vectorplace --request-id UUID
 people invitation process --watch
 people invitation status UUID
 ```
+
+Inspect verifies the publisher, database, role and end locally without sending
+a claim. VectorPlace uses it to show those details before explicit Join.
 
 Use a new canonical UUID for each operation and retain it before the call.
 Repeating that operation recovers the same link or claim after a lost reply.

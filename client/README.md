@@ -35,6 +35,7 @@ account.
 | `acceptInvitation(consent, publisherKey, name?)` | `people db accept`, with the consent code on standard input |
 | `inviteReader(database, recipient)` | `people invite --name ... DATABASE PERSON` |
 | `createInvite(databaseId, {requestId, role?, appId?})` | Managed `people invitation create` |
+| `inspectInvite(invitation, {appId?})` | Local verification and preview; no claim or cloud upload |
 | `joinInvite(invitation, {requestId, name?, appId?})` | Managed `people invitation join`, secret on standard input |
 | `getInviteStatus(operationId)` | Managed `people invitation status` |
 | `cancelInvite(operationId)` | Managed `people invitation cancel` |

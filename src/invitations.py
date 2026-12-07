@@ -97,6 +97,17 @@ class Invitations:
             # Sending/fetching is the resumable worker's job, so Join returns promptly.
             return public_state(state)
 
+    def inspect(self, invitation, *, app_id=None):
+        statement = statement_for(invitation)
+        signer, payload = self.mailbox.verify(INVITE, statement)
+        invite = checked_invite(signer, payload)
+        if app_id is not None and checked_app(app_id) != invite.get("appId"):
+            raise PeopleError("this invitation belongs to another app")
+        if now_ms() >= invite["expiresAt"]:
+            raise PeopleError("this invitation has expired")
+        return {key: invite[key] for key in ("inviteId", "databaseId", "publisher", "role", "expiresAt", "appId")} | {
+            "identityTrust": "introduced_by_invite"}
+
     def status(self, operation):
         state = self.journal.load(operation_id(operation))
         if state is None:

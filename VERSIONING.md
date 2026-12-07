@@ -18,7 +18,7 @@ capability socket; record, grant and mailbox operations use the restricted app
 socket. The 1.0.18 release remains available for alpha installations without
 mailbox support. Its consent-code formats and existing commands are unchanged.
 
-The compatible 1.1 additions are `invitation create/join/status/cancel/process`
+The compatible 1.1 additions are `invitation create/inspect/join/status/cancel/process`
 and the matching client methods. Private invitation journals are versioned and
 scoped by selected node home. Invitation lifetime is independent of the app's
 release version; the initial flow fixes its access end at creation and never

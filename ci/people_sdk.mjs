@@ -52,6 +52,9 @@ try {
     case 'create-invite':
       result = await people.createInvite(input.database, input.options);
       break;
+    case 'inspect-invite':
+      result = await people.inspectInvite(input.invitation, input.options);
+      break;
     case 'join-invite':
       result = await people.joinInvite(input.invitation, input.options);
       break;

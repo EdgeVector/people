@@ -126,7 +126,12 @@ export interface PeopleInviteWorker {
   readonly error: Error | undefined;
 }
 
+export type PeopleInvitePreview = Pick<PeopleInviteOperation,
+  'inviteId' | 'databaseId' | 'publisher' | 'role' | 'expiresAt' | 'appId' | 'identityTrust'>;
+
 export interface PeopleClient {
+  /** Local verification only; does not send a request or consume the invitation. */
+  inspectInvite(invitation: string, options?: { appId?: string }): Promise<PeopleInvitePreview>;
   createInvite(databaseId: string, options?: {
     requestId?: string; role?: 'read' | 'submit' | 'write'; appId?: string;
   }): Promise<PeopleInviteOperation>;

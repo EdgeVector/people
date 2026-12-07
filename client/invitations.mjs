@@ -23,7 +23,16 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
     return value;
   }
 
-  function run(command, args = [], input) {
+  function preview(value) {
+    if (!value || !HEX32.test(value.inviteId) || !HEX32.test(value.databaseId)
+      || !HEX32.test(value.publisher) || !Number.isSafeInteger(value.expiresAt)
+      || !['read', 'submit', 'write'].includes(value.role)) {
+      throw new PeopleError('invalid_response', 'People returned invalid invitation details');
+    }
+    return value;
+  }
+
+  function run(command, args = [], input, parse = parsed) {
     return new Promise((resolve, reject) => {
       const child = execFile(executable, [...launch, '--json', 'invitation', command, ...args],
         { timeout: 180_000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
@@ -32,7 +41,7 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
             reject(new PeopleError('command_failed', detail ?? `People invitation ${command} failed`));
             return;
           }
-          try { resolve(parsed(JSON.parse(stdout))); }
+          try { resolve(parse(JSON.parse(stdout))); }
           catch (failure) {
             reject(failure instanceof PeopleError ? failure
               : new PeopleError('invalid_response', 'People returned invalid invitation progress'));
@@ -46,6 +55,9 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
   }
 
   return {
+    inspectInvite(invitation, { appId } = {}) {
+      return run('inspect', appId === undefined ? [] : [`--app=${appId}`], invitation, preview);
+    },
     createInvite(databaseId, { requestId, role = 'submit', appId } = {}) {
       const args = [`--role=${role}`];
       if (requestId !== undefined) args.push(`--request-id=${requestId}`);

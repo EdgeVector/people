@@ -62,8 +62,8 @@ def await_text(node, database, key, text):
 
 
 def prove_permission_boundary(publisher, root):
-    data = root / "mailbox-denied"
-    data.mkdir(mode=0o700)
+    data = root / "apps" / "mailbox-denied" / "data"
+    data.mkdir(mode=0o700, parents=True)
     publisher.call("/api/apps/register", {
         "app": "mailbox-denied", "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
     })
@@ -146,6 +146,10 @@ def operation(programs, root, publisher, recipient):
                  options={"requestId": request_id, "appId": "dev-notes"})
     require(replay["invitation"] == created["invitation"], "people_invitation_copy_reuses_link")
     join_id = str(uuid.uuid4())
+    inspected = sdk(recipient, "inspect-invite", invitation=created["invitation"], options={"appId": "dev-notes"})
+    require(inspected["databaseId"] == database and inspected["role"] == "submit"
+            and inspected["publisher"] == created["publisher"] and "operationId" not in inspected,
+            "people_invitation_preview_without_claim")
     stage("request_accountless_join")
     joined = sdk(recipient, "join-invite", invitation=created["invitation"],
                  options={"requestId": join_id, "appId": "dev-notes"})

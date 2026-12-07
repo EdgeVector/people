@@ -191,7 +191,7 @@ def environment_profile(name, env=None):
 
 
 def dev_endpoint():
-    endpoint = dev_environments().get("exemem_api")
+    endpoint = dev_environments().get("cloud_api")
     require(
         isinstance(endpoint, str)
         and re.fullmatch(r"https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com", endpoint),

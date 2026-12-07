@@ -80,7 +80,7 @@ on:
         description: "Build LastDB from this 40-hex commit. Mutually exclusive with lastdb_release. Empty (with no lastdb_release) selects the newest published nightly"
         type: string
       relay_url:
-        description: "LastDB Cloud DEV relay origin (https://….execute-api….amazonaws.com), no /relay path and no credentials. Empty uses LASTDB_DEV_ENVIRONMENTS_JSON (or environments.dev.exemem_api fallback)"
+        description: "LastDB Cloud DEV relay origin (https://….execute-api….amazonaws.com), no /relay path and no credentials. Empty uses LASTDB_DEV_ENVIRONMENTS_JSON (or environments.dev.cloud_api fallback)"
         type: string
       people_install_revision:
         description: "For a sharing mode, optionally install this exact signed People source from the registry"
@@ -775,17 +775,17 @@ jobs:
           if [ -n "${LASTDB_DEV_ENVIRONMENTS_JSON:-}" ]; then
             while IFS= read -r secret_val; do
               [ -n "$secret_val" ] && printf '::add-mask::%s\n' "$secret_val"
-            done < <(jq -r '(.environments.dev // .) | [.exemem_api, .registry_index, .registry_api, .registry_list_key, .node_index, (.node_release_keys[]? // empty)] | .[] | strings' <<<"$LASTDB_DEV_ENVIRONMENTS_JSON")
+            done < <(jq -r '(.environments.dev // .) | [.cloud_api, .registry_index, .registry_api, .registry_list_key, .node_index, (.node_release_keys[]? // empty)] | .[] | strings' <<<"$LASTDB_DEV_ENVIRONMENTS_JSON")
           fi
           url="${INPUT_RELAY_URL:-}"
           url="${url%/}"
           source_label="workflow input"
           if [ -z "$url" ]; then
             if [ -n "${LASTDB_DEV_ENVIRONMENTS_JSON:-}" ]; then
-              url="$(jq -er '(.environments.dev // .).exemem_api' <<<"$LASTDB_DEV_ENVIRONMENTS_JSON")"
+              url="$(jq -er '(.environments.dev // .).cloud_api' <<<"$LASTDB_DEV_ENVIRONMENTS_JSON")"
               source_label="LASTDB_DEV_ENVIRONMENTS_JSON"
             else
-              url="$(jq -er '.environments.dev.exemem_api' "$LASTDB_SOURCE/lastdb_node/environments.json")"
+              url="$(jq -er '.environments.dev.cloud_api' "$LASTDB_SOURCE/lastdb_node/environments.json")"
               source_label="lastdb_node/environments.json"
             fi
           fi

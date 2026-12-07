@@ -1,9 +1,8 @@
 """Prepare an unsigned People DEV registry declaration for this commit using a CI node.
 
-The same node then reads the signed DEV `next` list for its own LastDB API
-version. A registry listing is tied to one exact API version, so a LastDB API
-change leaves People uninstallable on the new build until someone republishes
-it. This check fails the run when that listing is missing.
+The same node reads the signed DEV `next` listing through native compatibility
+selection. Its listing API must lie inside the advertised App API window.
+Missing, unreadable or incompatible listings still fail the operation.
 """
 
 import argparse
@@ -16,7 +15,7 @@ import sys
 import tempfile
 
 from node import OwnedNode, Programs
-from people_app import ROOT
+from people_app import ROOT, people
 from support import OperationError, accepted_ci, failure, require, running, summary
 
 sys.path.insert(0, str(ROOT / "src"))
@@ -28,26 +27,13 @@ APP_ID = "people"
 
 
 def probe_compatibility(node):
-    """Run the actual install probe with the installer's restricted socket context."""
-    manifest = json.loads((ROOT / "lastdb-app.json").read_text(encoding="utf-8"))
-    environment = dict(node.programs.environment)
-    environment.update({"LASTDB_HOME": str(node.home), "LASTDB_DATA_DIR": str(node.home),
-                        "LASTDB_SOCKET_PATH": str(node.home / "apps.sock"), "LASTDB_APP_ID": APP_ID,
-                        "PATH": str(node.programs.directory) + os.pathsep + environment["PATH"]})
-    environment.pop("LASTDB_APP", None)
-    environment.pop("LASTDB_SOCKET", None)
-    environment.pop("FOLDDB_SOCKET_PATH", None)
-    for step in manifest["install"]["probe"]:
-        result = subprocess.run(step["argv"], cwd=ROOT, env=environment, capture_output=True,
-                                text=True, timeout=step["timeout_s"])
-        require(result.returncode in step.get("accept_exit", [0]), "people_install_probe_incompatible",
-                result.stderr.strip())
-        checked = json.loads(result.stdout)
-        require(checked.get("ready") is True
-                and checked["minSupportedOwnerApiVersion"] <= 55 <= checked["ownerApiVersion"],
-                "people_install_probe_owner_api")
-    summary("The actual People install probe accepted owner API 55 in the restricted install context; "
-            "it read only owner version metadata, without a cloud account or relay request.")
+    """Run the manifest's check command through the real managed capability."""
+    checked = people(node, "check")
+    require(checked.get("ready") is True
+            and checked["minSupportedOwnerApiVersion"] <= 55 <= checked["ownerApiVersion"],
+            "people_install_probe_owner_api")
+    summary("People's actual check command accepted API 55 and the mailbox extension on its "
+            "managed capability socket, without a cloud account or relay request.")
 
 
 def prepare():
@@ -69,6 +55,10 @@ def prepare():
         declaration = root / "declaration.json"
         with running(node):
             probe_compatibility(node)
+            version = node.call("/api/version")
+            window = (version.get("min_supported_app_api_version"), version.get("app_api_version"))
+            require(all(type(value) is int for value in window) and 0 < window[0] <= window[1],
+                    "people_prepare_app_api_window")
             lastdb = LastDB(home, programs.directory / "lastdb")
             app = PeopleApp(lastdb, parse_grant_length(DEFAULT_GRANT_LENGTH))
             app.home()
@@ -94,11 +84,11 @@ def prepare():
     statement = json.dumps(payload, separators=(",", ":"), sort_keys=True)
     print(f"PEOPLE_DECLARATION {statement}", flush=True)
     summary(f"Unsigned DEV registry declaration\n\n`{statement}`")
-    require_listing(listed, payload, expected_origin)
+    require_listing(listed, payload, expected_origin, window)
 
 
-def require_listing(listed, payload, source):
-    """Fail when the DEV `next` list has no People entry for this node's API version."""
+def require_listing(listed, payload, source, window):
+    """Require the native-selected listing to fit the advertised App API window."""
     api_version = payload["api_version"]
     if listed.returncode != 0:
         reason = (listed.stderr.strip().splitlines() or ["no output"])[-1][:300]
@@ -112,8 +102,10 @@ def require_listing(listed, payload, source):
         missing = "no app '" in reason or "returned 403" in reason or "returned 404" in reason
         raise OperationError("people_dev_listing_missing_for_api" if missing else "people_dev_listing_read_failed")
     entry = json.loads(listed.stdout)
+    selected_api = entry.get("api_version")
     require(entry.get("app_id") == APP_ID and entry.get("source") == source
-            and entry.get("api_version") == api_version and entry.get("status") == "listed",
+            and type(selected_api) is int and window[0] <= selected_api <= window[1]
+            and entry.get("status") == "listed",
             "people_dev_listing_mismatch")
     behind = ("" if entry.get("sha") == payload["sha"]
               else " This commit is not the listed one; publishing is a separate manual step.")

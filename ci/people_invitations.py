@@ -125,6 +125,11 @@ def prove_single_use(programs, root, publisher, database, invitation, recipient_
 def operation(programs, root, publisher, recipient):
     if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
         install(publisher, root, revision)
+    stage("managed_install_probes_without_account")
+    no_cloud_account(publisher)
+    no_cloud_account(recipient)
+    require(people(publisher, "check")["ready"] is True
+            and people(recipient, "check")["ready"] is True, "people_invitation_install_probes")
     stage("create_database")
     database = people(publisher, "db", "create", "ci-mailbox-invite")["id"]
     stage("declare_content_schema")

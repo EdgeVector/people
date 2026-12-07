@@ -84,10 +84,10 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   command through the launcher on the app socket. A step that sets up the
   node keeps the owner socket. A change that alters command output or behaviour must update
   the recipes in the same PR.
-- A registry listing is tied to one exact LastDB API version. `people-prepare`
-  fails when the DEV `next` list has no People entry for the nightly's API
-  version: with `people_dev_listing_mismatch` when the list command falls back
-  to an entry for an older API version, and with
+- Native registry selection uses the advertised App API compatibility window.
+  `people-prepare` requires the selected DEV `next` People listing's interface
+  version to lie within that window. It fails with `people_dev_listing_mismatch`
+  for an incompatible/wrong app or source, and with
   `people_dev_listing_missing_for_api` when it finds none. The fix is to
   republish, not to change the recipe. Publication belongs to the registry's
   generic `scripts/dev_node.py` procedure: follow its
@@ -110,7 +110,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   It reads `GET /api/version` on its selected capability socket. Keep the
   five-second timeout, strict metadata validation, and every record/database/
   mailbox operation on the app socket. The check needs no account or relay.
-  The older 1.0.18 release remains available for alpha nodes without mailbox.
+  Older 1.0.x releases remain available for alpha nodes without mailbox.
   `ci/people_prepare.py` runs
   the manifest probe in the real restricted install context before local
   People operations. A source-pin dispatch at c4827d14322d1a4c66b2cb352b931cb882a8c90f
@@ -134,7 +134,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `index.d.ts`. It replaced the adapter that lived in
   `@lastdb/app-sdk`. When a command's name, flags or JSON output change,
   change `client/` in the same commit; `ci/people_sdk.mjs` exercises it.
-  Keep `client/package.json`'s version equal to `lastdb-app.json`'s.
+  Keep both package manifests' versions equal to `lastdb-app.json`'s. The root
+  package exposes this client over pinned Git transport; no npm service needed.
 - Preserve whole-database sharing on the signed-history model: publisher-signed
   grant chain entries, signed heads for comparison only, and relay
   bootstrap from a publisher-signed `relays` entry. People must never treat a

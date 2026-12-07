@@ -82,15 +82,14 @@ this release provides copy-and-paste Join in installed apps.
 ## How People talks to LastDB
 
 The LastDB launcher starts an installed People command. It sets
-`LASTDB_SOCKET_PATH` to the app socket (`<home>/apps.sock`) and
+`LASTDB_SOCKET_PATH` to its temporary per-app capability socket and
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
 
-The install probe makes one narrow exception: it reads only `GET /api/version`
-from the selected home's Unix owner socket, with a five-second timeout, because
-the app socket does not serve daemon metadata. It requires owner API 55 to lie
-within `min_supported_api_version..api_version`. It makes no cloud or relay
-request. Record, database and app operations continue to use the restricted
-app socket; the probe grants no additional access.
+The install probe reads only `GET /api/version` on that selected capability
+socket with a five-second timeout. It requires owner API 55 within
+`min_supported_api_version..api_version` and the advertised mailbox extension.
+It makes no cloud/relay request and grants no additional access. Record,
+database and mailbox operations stay on the restricted app socket.
 
 Private records use `POST /v1/read` and `POST /v1/write`. The installer places
 the schemas in `lastdb-app.json`. People does not declare those while it runs.

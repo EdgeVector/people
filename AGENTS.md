@@ -73,10 +73,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   version: with `people_dev_listing_mismatch` when the list command falls back
   to an entry for an older API version, and with
   `people_dev_listing_missing_for_api` when it finds none. The fix is to
-  republish, not to change the recipe. Publication belongs to the registry's
-  generic `scripts/dev_node.py` procedure: follow its
-  [Standing DEV node](https://github.com/EdgeVector/lastdb-app-registry#standing-dev-node)
-  instructions and `brain get sop-publish-app-to-dev-registry --type sop`.
+  republish, not to change the recipe. Publication uses the standing DEV
+  publisher node procedure (`lastdb app publish --env dev --channel next` via
+  `scripts/dev_node.py` and `brain get sop-publish-app-to-dev-registry --type sop`).
   It uses the standing node's own key and ExeMem account, places manifest
   schemas, publishes and verifies the exact signed entry with native
   `lastdb app list`. Use a dependency-aware LastDB release. People's product

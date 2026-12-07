@@ -40,7 +40,7 @@ export interface PeopleInvitation {
   entryHash: string;
   writerSeq?: number;
   publisher: string;
-  /** Opaque `people-consent-v1.` code. ExeMem never sees this. */
+  /** Opaque `people-consent-v1.` code. LastDB Cloud never sees this. */
   consent: string;
 }
 

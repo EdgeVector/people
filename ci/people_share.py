@@ -302,7 +302,7 @@ def share_albums(publisher, recipient, root, name, database, reader_key, publish
     require(receipt["databaseId"] == database and receipt["publisher"] == publisher_key
             and isinstance(receipt.get("entryHash"), str)
             and isinstance(receipt.get("consent"), str), "people_publisher_identity")
-    # Hand the consent code string from publisher to recipient (no ExeMem invite).
+    # Hand the consent code string from publisher to recipient (no LastDB Cloud invite).
     received = sdk(recipient, "accept", publisher=publisher_key, name="family",
                    receipt={"consent": receipt["consent"], "databaseId": receipt["databaseId"]})
     require(received.get("id") == database and received.get("default") is False, "people_received_metadata")

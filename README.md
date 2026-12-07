@@ -12,7 +12,7 @@ and says to upgrade LastDB and People together. An older default nightly that
 still reports API 54 is expected to refuse this release; use the compatible
 source pin or wait for the matching published program release.
 
-Contacts work offline. Publishing and sharing need a connected ExeMem account;
+Contacts work offline. Publishing and sharing need a connected LastDB Cloud account;
 direct member publication and whole-database stream discovery also require a
 relay serving revision 7. Upgrade that backend before publishing this app cohort.
 
@@ -41,7 +41,7 @@ lists the extension `databases`. The JSON body carries `action`:
 | `schemas`, `declare_schema` | Read a database's schemas, place a setup schema |
 | `grant`, `grants` | Append or fold publisher-signed chain grants (authority) |
 | `heads`, `relays`, `bootstrap_relay` | Signed heads for comparison; relay URL bootstrap |
-| `share_link` | Mint local open-link material that People wraps as a consent code (no ExeMem) |
+| `share_link` | Mint local open-link material that People wraps as a consent code (no LastDB Cloud) |
 | `write_status` | A content app reads what became of a write that waits for the publisher. People's own commands do not call it |
 
 `declare_schema` sends `app_id` from the catalog on the app socket and on the
@@ -166,7 +166,7 @@ people grant set family Cal --role submit --apply
 `databaseId`, `entryHash`, `writerSeq`, `publisher`, and `consent` (a
 `people-consent-v1.` string). With `--out` it writes only the consent code to
 a file only you can read. Copy and paste that code into the other People app.
-ExeMem and the relay never see the invite; they only see signed grant entries.
+LastDB Cloud and the relay never see the invite; they only see signed grant entries.
 The recipient accepts with the publisher's independently verified key:
 
 ```sh
@@ -398,7 +398,7 @@ A pull request gets syntax, manifest and command-grammar checks
   with `lastdb_release`); the job builds `lastdb`/`lastdbd` from that public
   SHA (pin at or after EdgeVector/lastdb#2186 merge
   `4ede9c2c55c1ad13063d067b897e68acaa41ad08`, API_VERSION 55 / relay revision
-  7). Set `relay_url` to the ExeMem DEV HTTP origin
+  7). Set `relay_url` to the LastDB Cloud DEV HTTP origin
   (`https://….execute-api….amazonaws.com`, no `/relay` path, no credentials).
   Empty `relay_url` resolves `exemem_api` from `LASTDB_DEV_ENVIRONMENTS_JSON`
   (falling back to `${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json`

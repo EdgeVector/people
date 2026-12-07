@@ -13,7 +13,7 @@ bootstrap the first relay URL from a publisher-signed relays entry. A grant
 that exists only in People is never treated as access.
 
 Invites are People consent codes: a hand-off string the publisher mints after
-a chain grant, and the recipient pastes into their People app. ExeMem and the
+a chain grant, and the recipient pastes into their People app. LastDB Cloud and the
 relay never see an invite; they only see signed grant entries on the chain.
 """
 

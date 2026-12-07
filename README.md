@@ -400,10 +400,10 @@ A pull request gets syntax, manifest and command-grammar checks
   `4ede9c2c55c1ad13063d067b897e68acaa41ad08`, API_VERSION 55 / relay revision
   7). Set `relay_url` to the LastDB Cloud DEV HTTP origin
   (`https://….execute-api….amazonaws.com`, no `/relay` path, no credentials).
-  Empty `relay_url` resolves `exemem_api` from `LASTDB_DEV_ENVIRONMENTS_JSON`
+  Empty `relay_url` resolves `cloud_api` from `LASTDB_DEV_ENVIRONMENTS_JSON`
   (falling back to `${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json`
-  or `environments.dev.exemem_api` in the LastDB source under test). Hosted DEV sharing that exercises member direct publish waits on
-  exemem-infra serving relay revision 7.
+  or `environments.dev.cloud_api` in the LastDB source under test). Hosted DEV sharing that exercises member direct publish waits on
+  lastdb-infra serving relay revision 7.
 
 Push runs and the daily run also use the newest published nightly and the
 default DEV relay origin.

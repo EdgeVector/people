@@ -14,7 +14,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   or after the EdgeVector/lastdb#2186 merge
   `4ede9c2c55c1ad13063d067b897e68acaa41ad08` (API_VERSION 55; grants decide
   direct vs proposal writes; no `multi_writer` / birth `policy`). Hosted DEV
-  legs that publish member Direct entries also need exemem-infra serving relay
+  legs that publish member Direct entries also need lastdb-infra serving relay
   revision 7. A database row reports `default`, `may` and `role`; People reads
   no `kind`, `access`, `selfAccess` or `policy`. `relays` is read-only;
   nodes also get `LASTDB_RELAY_URL`. There is no revoke: grants only add,

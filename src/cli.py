@@ -103,6 +103,7 @@ COMMANDS = {
         "cancel": ("Cancel an unused invitation on its creating device", (flag("operation"),)),
         "process": ("Process pending invitations on this device", (
             flag("--watch", action="store_true", help="Run until this foreground process is stopped"),
+            flag("--exit-on-stdin-close", action="store_true", help=argparse.SUPPRESS),
             flag("--interval-ms", type=int, default=2000))),
     }),
     "request": ("Sharing changes proposed by apps", {

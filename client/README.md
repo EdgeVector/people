@@ -57,6 +57,8 @@ An app/server session owns the worker handle and calls `stop()` when exiting.
 The handle exposes `running` and `error`; show a stopped worker instead of
 claiming invitations will progress. Closing a browser tab leaves the owning
 server and worker alive. A later server resumes the same private journal.
+The client keeps a parent-owned pipe; abrupt server exit closes it and ends
+the worker after its current bounded operation, so it cannot poll as an orphan.
 The CLI alternative is an explicit foreground `people invitation process
 --watch`. No launchd job is added.
 

@@ -58,8 +58,9 @@ The creating device must keep the People worker running to accept requests.
 until stopped. Without `--serve`, create returns for a caller that already
 manages `people invitation process --watch`; LastDB running alone is insufficient.
 VectorPlace owns this foreground worker for its server session, so closing a
-browser tab does not stop it; stopping the server does. The CLI installs no
-daemon or scheduled job. Both devices resume their private journal on the next
+browser tab does not stop it; stopping the server does. The client worker also
+detects abrupt server exit through its parent pipe. No daemon or scheduled job
+is installed. Both devices resume their private journal on the next
 session. Progress is `waiting`, `downloading`, then `ready`; ready requires the
 verified ordinary grant and app schemas to be locally usable.
 

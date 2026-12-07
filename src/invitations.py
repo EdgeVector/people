@@ -149,10 +149,10 @@ class Invitations:
             self.journal.save(state)
             return public_state(state)
 
-    def process_one(self, operation):
+    def process_one(self, operation, should_stop=None):
         with self.journal.locked(operation):
             state = self.journal.load(operation)
-            if state is None or state["kind"] == "alias" or (state["status"] in TERMINAL and not (
+            if (should_stop and should_stop()) or state is None or state["kind"] == "alias" or (state["status"] in TERMINAL and not (
                     state["kind"] == "owner" and state["status"] == "cancelled"
                     and not state.get("cancellationDelivered") and now_ms() < state["invite"]["expiresAt"])):
                 return
@@ -188,8 +188,8 @@ class Invitations:
                 state["error"] = "Invitation verification failed; no new access will be granted."
                 self.journal.save(state)
 
-    def process(self):
+    def process(self, should_stop=None):
         operations = self.journal.operations()
         with ThreadPoolExecutor(max_workers=4) as pool:
-            list(pool.map(self.process_one, operations))
+            list(pool.map(lambda operation: self.process_one(operation, should_stop), operations))
         return {"processed": len(operations)}

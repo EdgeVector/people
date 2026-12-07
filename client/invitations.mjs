@@ -101,12 +101,16 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
     startInviteWorker({ intervalMs = 2000 } = {}) {
       const grouped = process.platform !== 'win32';
       const child = spawn(executable, [...launch, 'invitation', 'process', '--watch',
-        `--interval-ms=${intervalMs}`], { detached: grouped, stdio: 'ignore' });
+        '--exit-on-stdin-close', `--interval-ms=${intervalMs}`],
+        { detached: grouped, stdio: ['pipe', 'ignore', 'ignore'] });
+      // EOF, including after an abrupt parent exit, ends the child watcher.
+      child.stdin?.on('error', () => {});
       let failure;
       let stopping = false;
       const stop = () => {
         stopping = true;
         process.removeListener('exit', stop);
+        child.stdin?.destroy();
         if (child.pid && child.exitCode === null && child.signalCode === null) {
           try {
             if (grouped) process.kill(-child.pid, 'SIGTERM');

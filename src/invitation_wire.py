@@ -95,14 +95,24 @@ def check_request(state, signer, payload):
         raise PeopleError("join request identity is missing")
 
 
+def retryable_preparation(state):
+    failure = state.get("failure") or {}
+    return (state.get("kind") == "owner" and state.get("status") == "failed"
+            and failure.get("stage") == "preparing" and failure.get("reason") in ("eligibility", "transport")
+            and not any(key in state for key in ("claim", "grantParameters", "grantAck", "responseObject")))
+
+
 def public_state(state):
     invite = state["invite"]
     kept = {"operationId": state["operationId"], "inviteId": invite["inviteId"],
             "status": state["status"], "databaseId": invite["databaseId"], "role": invite["role"],
             "expiresAt": invite["expiresAt"], "appId": invite.get("appId"),
             "publisher": invite["publisher"], "identityTrust": "introduced_by_invite"}
-    if now_ms() >= invite["expiresAt"] and state["status"] not in ("complete", "cancelled", "failed"):
+    if now_ms() >= invite["expiresAt"] and (state["status"] not in ("complete", "cancelled", "failed")
+                                          or retryable_preparation(state)):
         kept["status"] = "expired"
+    if kept["status"] == "failed" and retryable_preparation(state):
+        kept["retryable"] = True
     if state["kind"] == "owner" and kept["status"] == "open":
         kept["invitation"] = state["invitation"]
     if state.get("recipient"):

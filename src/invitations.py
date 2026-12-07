@@ -8,7 +8,7 @@ import invitation_join
 import invitation_owner
 from invitation_store import Journal, operation_id
 from invitation_wire import INVITE, ROLES, checked_app, checked_invite, link_for, new_payload
-from invitation_wire import now_ms, public_state, statement_for
+from invitation_wire import now_ms, public_state, statement_for, retryable_preparation
 from lastdb import LastDBError, PeopleError
 from mailbox import Mailbox
 
@@ -51,8 +51,13 @@ class Invitations:
                 state = {"kind": "owner", "operationId": operation, "invite": invite,
                          "statement": statement, "invitation": link_for(statement), "status": "preparing"}
                 self.journal.save(state)
+            invitation_owner.retry_preparation(self, state)
             if state["status"] == "preparing":
-                invitation_owner.prepare(self, state)
+                try:
+                    invitation_owner.prepare(self, state)
+                except (PeopleError, OSError, http.client.HTTPException) as error:
+                    invitation_owner.preparation_failure(self, state, error)
+                    raise
             return public_state(state)
 
     def check_prepared(self, database, app_id):
@@ -138,7 +143,7 @@ class Invitations:
             if state is None or state["kind"] != "owner":
                 raise PeopleError("select an invitation created on this device")
             invitation_owner.require_coordinator(self, state)
-            if state["status"] not in ("preparing", "open", "cancelled", "expired"):
+            if state["status"] not in ("preparing", "open", "cancelled", "expired") and not retryable_preparation(state):
                 raise PeopleError("this invitation is already bound; use ordinary membership removal")
             state["status"] = "cancelled"
             self.journal.save(state)
@@ -162,6 +167,8 @@ class Invitations:
                 else:
                     raise PeopleError("unknown invitation journal kind")
             except LastDBError as error:
+                if invitation_owner.preparation_failure(self, state, error):
+                    return
                 if error.status in (400, 401, 403, 404, 409, 422):
                     state["status"] = "failed"
                     state["error"] = ("Invitation request was refused; it may already be used."
@@ -169,10 +176,14 @@ class Invitations:
                 else:
                     state["error"] = "LastDB or mailbox is unavailable; this operation will resume."
                 self.journal.save(state)
-            except (OSError, http.client.HTTPException):
+            except (OSError, http.client.HTTPException) as error:
+                if invitation_owner.preparation_failure(self, state, error):
+                    return
                 state["error"] = "LastDB or mailbox is unavailable; this operation will resume."
                 self.journal.save(state)
-            except PeopleError:
+            except PeopleError as error:
+                if invitation_owner.preparation_failure(self, state, error):
+                    return
                 state["status"] = "failed"
                 state["error"] = "Invitation verification failed; no new access will be granted."
                 self.journal.save(state)

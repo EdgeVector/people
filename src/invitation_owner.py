@@ -1,8 +1,39 @@
 """Publisher-owned invitation decisions and ordinary grant recovery."""
 
-from lastdb import PeopleError
+import http.client
+
+from lastdb import LastDBError, PeopleError
 from mailbox import checked_hex, digest
-from invitation_wire import ACCEPT, REQUEST, check_request, now_ms
+from invitation_wire import ACCEPT, REQUEST, check_request, now_ms, retryable_preparation
+
+
+def retry_preparation(service, state):
+    if retryable_preparation(state):
+        state["status"] = "expired" if now_ms() >= state["invite"]["expiresAt"] else "preparing"
+        state.pop("failure", None)
+        state.pop("error", None)
+        service.journal.save(state)
+
+
+def preparation_failure(service, state, error):
+    if state.get("kind") != "owner" or state.get("status") != "preparing":
+        return False
+    reason = "verification"
+    if isinstance(error, LastDBError):
+        paid = {"mailbox upload requires a paid account", "mailbox upload requires a connected paid account"}
+        if error.status == 403 and isinstance(error.detail, str) and error.detail in paid:
+            reason = "eligibility"
+        else:
+            reason = "refused" if error.status in (400, 401, 403, 404, 409, 422) else "transport"
+    elif isinstance(error, (OSError, http.client.HTTPException)):
+        reason = "transport"
+    state["failure"] = {"stage": "preparing", "reason": reason}
+    state["status"] = "preparing" if reason == "transport" else "failed"
+    state["error"] = ("Connect the publisher to a paid LastDB cloud account, then retry this invitation."
+                      if reason == "eligibility" else "Invitation preparation failed verification."
+                      if reason in ("verification", "refused") else "Mailbox unavailable; preparation will resume.")
+    service.journal.save(state)
+    return True
 
 
 def prepare(service, state):
@@ -14,6 +45,7 @@ def prepare(service, state):
         service.mailbox.register(invite["voucher"], invite["requestAddress"], invite["expiresAt"])
         state["status"] = "open"
         state.pop("error", None)
+        state.pop("failure", None)
     service.journal.save(state)
 
 

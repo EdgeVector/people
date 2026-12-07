@@ -1,0 +1,39 @@
+"""Bounded real permission and account-eligibility operations before inviting."""
+
+from contextlib import closing
+import json
+import uuid
+
+from node import Connection
+from people_app import people, sdk
+from support import OperationError, require
+
+
+def prove_permission_boundary(publisher, root):
+    data = root / "apps" / "mailbox-denied" / "data"
+    data.mkdir(mode=0o700, parents=True)
+    publisher.call("/api/apps/register", {
+        "app": "mailbox-denied", "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
+    })
+    with closing(Connection(publisher.home / "apps.sock")) as connection:
+        connection.request("POST", "/v1/x/mailbox", json.dumps({"action": "identity"}).encode(),
+                           {"Content-Type": "application/json", "X-LastDB-App": "mailbox-denied"})
+        with connection.getresponse() as response:
+            require(response.status == 403, "people_mailbox_permission_refusal")
+            response.read(65537)
+
+
+def unpaid_preparation(publisher, database):
+    request_id = str(uuid.uuid4())
+    try:
+        sdk(publisher, "create-invite", database=database,
+            options={"requestId": request_id, "appId": "dev-notes"})
+    except OperationError:
+        failed = sdk(publisher, "invite-status", operationId=request_id)
+        require(failed["status"] == "failed" and failed.get("retryable") is True
+                and "invitation" not in failed, "people_invitation_unpaid_preparation_refused")
+        people(publisher, "invitation", "process")
+        require(sdk(publisher, "invite-status", operationId=request_id) == failed,
+                "people_invitation_eligibility_waits_for_explicit_retry")
+        return failed
+    raise OperationError("people_invitation_unpaid_publisher_unexpectedly_allowed")

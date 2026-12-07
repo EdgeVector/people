@@ -16,6 +16,7 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
       || !HEX32.test(value.databaseId) || !STATUSES.has(value.status)
       || !['read', 'submit', 'write'].includes(value.role)
       || !Number.isSafeInteger(value.expiresAt)
+      || (value.retryable !== undefined && value.retryable !== true)
       || (value.invitation !== undefined && (typeof value.invitation !== 'string'
         || !value.invitation.startsWith('people-invite-v1.')))) {
       throw new PeopleError('invalid_response', 'People returned invalid invitation progress');
@@ -34,7 +35,7 @@ export function invitationClient({ dataDir, lastdbPath }, PeopleError) {
 
   function failureMessage(stderr, command) {
     // Do not reflect provider details or opaque invite material into copied UI diagnostics.
-    if (stderr.includes('requires a paid account')) {
+    if (stderr.includes('requires a paid account') || stderr.includes('requires a connected paid account')) {
       return 'The publisher needs a paid LastDB cloud account before creating invitations.';
     }
     if (stderr.includes('this node has no cloud account')) {

@@ -49,6 +49,9 @@ Declare People `^1.1.0` as a native app dependency and `app_bind` for the
 managed child session. The caller must retain a UUID before create/join:
 `operationId` equals that UUID, so status recovers a lost reply without the
 invitation token. A duplicate join on this recipient reuses its first claim.
+Only a failed unused creation with `retryable: true` may be retried explicitly
+with `createInvite` and the same UUID/parameters. Preserve its original end and
+do not revive failures automatically on polling or app startup.
 
 An app/server session owns the worker handle and calls `stop()` when exiting.
 The handle exposes `running` and `error`; show a stopped worker instead of
@@ -57,8 +60,9 @@ server and worker alive. A later server resumes the same private journal.
 The CLI alternative is an explicit foreground `people invitation process
 --watch`. No launchd job is added.
 
-A failed command throws `PeopleError` with `code: 'command_failed'` and
-People's own `people: ...` line as the message. Output of an unexpected shape
+A failed command throws `PeopleError` with `code: 'command_failed'`. New invite
+methods use fixed messages safe to display in the local UI; legacy methods use
+People's own `people: ...` line. Output of an unexpected shape
 throws `PeopleError` with `code: 'invalid_response'`. A database result is the
 row People prints, which is LastDB's own database row; `id` is a Hex32
 (64 lowercase hex), never a UUID. Sharing-request ids remain UUIDs.

@@ -15,7 +15,7 @@ People 1.1 requires owner API 55 within the node's advertised supported window
 and the advertised `mailbox` app extension. Hosted sharing requires relay
 revision 7. The install probe reads only version metadata on its selected
 capability socket; record, grant and mailbox operations use the restricted app
-socket. The 1.0.18 release remains available for alpha installations without
+socket. The 1.0.x releases remain available for alpha installations without
 mailbox support. Its consent-code formats and existing commands are unchanged.
 
 The compatible 1.1 additions are `invitation create/inspect/join/status/cancel/process`

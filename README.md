@@ -44,6 +44,10 @@ a claim. VectorPlace uses it to show those details before explicit Join.
 
 Use a new canonical UUID for each operation and retain it before the call.
 Repeating that operation recovers the same link or claim after a lost reply.
+If unused preparation fails because the publisher lacks paid eligibility,
+status offers `retryable: true`. After fixing the account, explicitly repeat
+create with the same UUID. This reuses the link and original end; workers do
+not automatically revive that refusal. Verification and bound failures stay closed.
 `status` needs only the operation UUID, so a restart needs no pasted token.
 Join returns promptly with `waiting`; a worker uploads the saved encrypted
 request. The recipient needs no paid cloud account. The publisher pays the

@@ -116,6 +116,8 @@ export interface PeopleInviteOperation {
   /** Present only for an unused, ready publisher invitation. Treat as a secret. */
   invitation?: string;
   identityTrust: 'introduced_by_invite';
+  /** Only explicit createInvite retry may resume this unused preparation. */
+  retryable?: true;
   error?: string;
 }
 

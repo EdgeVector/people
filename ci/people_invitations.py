@@ -5,14 +5,14 @@ mock the mailbox, signer, grant path or database sync, and produces no tokens
 or join material in the CI summary.
 """
 
-from contextlib import contextmanager, closing
-import json
+from contextlib import contextmanager
 import os
 import signal
 import subprocess
 import uuid
 
-from node import Connection, OwnedNode
+from node import OwnedNode
+from invitation_preparation import prove_permission_boundary, unpaid_preparation
 from people_app import command, install, launcher_env, people, sdk, write_owned
 from people_paid_publisher import provisioned_publisher
 from share_node import connect, declare, exchange, no_cloud_account, note, until
@@ -60,20 +60,6 @@ def record(node, database, key):
 def await_text(node, database, key, text):
     return until("people_invitation_record", lambda: record(node, database, key),
                  lambda value: value.get("fields", {}).get("text") == text)
-
-
-def prove_permission_boundary(publisher, root):
-    data = root / "apps" / "mailbox-denied" / "data"
-    data.mkdir(mode=0o700, parents=True)
-    publisher.call("/api/apps/register", {
-        "app": "mailbox-denied", "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
-    })
-    with closing(Connection(publisher.home / "apps.sock")) as connection:
-        connection.request("POST", "/v1/x/mailbox", json.dumps({"action": "identity"}).encode(),
-                           {"Content-Type": "application/json", "X-LastDB-App": "mailbox-denied"})
-        with connection.getresponse() as response:
-            require(response.status == 403, "people_mailbox_permission_refusal")
-            response.read(65537)
 
 
 def prove_content(publisher, recipient, database):
@@ -140,21 +126,25 @@ def operation(programs, root, publisher, recipient):
     stage("connect_publisher")
     connect(programs, publisher)
     no_cloud_account(recipient)
+    stage("unpaid_publisher_refusal")
+    previous = unpaid_preparation(publisher, database)
     # Only the trusted private ExeMem workflow holds the existing DEV role.
     # Public source/loopback CI never pretends that enrollment means paid.
     with provisioned_publisher(publisher.account):
-        paid_operation(programs, root, publisher, recipient, database)
+        paid_operation(programs, root, publisher, recipient, database, previous)
 
 
-def paid_operation(programs, root, publisher, recipient, database):
+def paid_operation(programs, root, publisher, recipient, database, previous):
     stage("mailbox_permission_boundary")
     prove_permission_boundary(publisher, root)
     stage("create_link")
-    request_id = str(uuid.uuid4())
+    request_id = previous["operationId"]
     created = sdk(publisher, "create-invite", database=database,
                   options={"requestId": request_id, "appId": "dev-notes"})
     require(created["status"] == "open" and created["role"] == "submit"
             and created["operationId"] == request_id, "people_invitation_created")
+    require(created["inviteId"] == previous["inviteId"] and created["expiresAt"] == previous["expiresAt"],
+            "people_invitation_retry_preserves_link_and_deadline")
     replay = sdk(publisher, "create-invite", database=database,
                  options={"requestId": request_id, "appId": "dev-notes"})
     require(replay["invitation"] == created["invitation"], "people_invitation_copy_reuses_link")

@@ -149,7 +149,9 @@ def operation(programs, root, publisher, recipient):
         prove_single_use(programs, root, publisher, database, created["invitation"], result["recipient"])
     with worker(publisher), worker(recipient):
         require(ready(recipient, join_id)["status"] == "ready", "people_invitation_restart_recovery")
-        require(progress(publisher, request_id)["status"] == "complete", "people_invitation_publisher_complete")
+        completed = progress(publisher, request_id)
+        require(completed["status"] == "complete" and completed.get("grantPublished") is True
+                and len(completed.get("grantEntryHash", "")) == 64, "people_invitation_exact_grant_publication")
     no_cloud_account(recipient)
     summary("People 1.1: an accountless fresh recipient joined through the encrypted mailbox, read the "
             "publisher record, created and later replaced its own record through ordinary submit proposals. "

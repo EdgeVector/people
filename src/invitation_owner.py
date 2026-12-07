@@ -95,7 +95,8 @@ def fulfill(service, state):
                                     **state["grantParameters"])
         checked_hex(ack.get("entryHash"), "grant entry")
         if (ack.get("databaseId") != invite["databaseId"] or ack.get("role") != invite["role"]
-                or ack.get("until_ms") != invite["expiresAt"]):
+                or ack.get("until_ms") != invite["expiresAt"]
+                or type(ack.get("writerSeq")) is not int or ack["writerSeq"] <= 0):
             raise PeopleError("native grant acknowledgement differs from the bound invitation")
         state["grantAck"], state["status"] = ack, "publishing"
         service.journal.save(state)
@@ -103,6 +104,19 @@ def fulfill(service, state):
         state["status"] = "expired"
         service.journal.save(state)
         return
+    if not state.get("publicationConfirmed"):
+        ack = state["grantAck"]
+        publication = service.node.databases("publication_status", database=invite["databaseId"],
+                                            entry_hash=ack["entryHash"], writer_seq=ack["writerSeq"])
+        if (publication.get("databaseId") != invite["databaseId"]
+                or publication.get("entryHash") != ack["entryHash"]
+                or publication.get("writerSeq") != ack["writerSeq"]
+                or publication.get("status") not in ("pending", "published")):
+            raise PeopleError("native publication status differs from the exact invitation grant")
+        if publication["status"] == "pending":
+            return
+        state["publicationConfirmed"] = True
+        service.journal.save(state)
     if "responseObject" not in state:
         link = service.node.databases("share_link", database=invite["databaseId"]).get("link")
         if not isinstance(link, str) or not link.startswith("lastdb-read-v1."):

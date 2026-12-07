@@ -107,6 +107,8 @@ export interface PeopleInviteOperation {
   publisher: string;
   role: 'read' | 'submit' | 'write';
   recipient?: string;
+  grantPublished?: boolean;
+  grantEntryHash?: string;
   expiresAt: number;
   appId: string | null;
   status: 'preparing' | 'open' | 'bound' | 'publishing' | 'complete' | 'waiting'

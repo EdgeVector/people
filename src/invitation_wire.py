@@ -107,6 +107,9 @@ def public_state(state):
         kept["invitation"] = state["invitation"]
     if state.get("recipient"):
         kept["recipient"] = state["recipient"]
+    if state.get("publicationConfirmed"):
+        kept["grantPublished"] = True
+        kept["grantEntryHash"] = state["grantAck"]["entryHash"]
     if state.get("error"):
         kept["error"] = state["error"]
     return kept

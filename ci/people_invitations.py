@@ -122,7 +122,7 @@ def operation(programs, root, publisher, recipient):
     no_cloud_account(recipient)
     stage("unpaid_publisher_refusal")
     previous = unpaid_preparation(publisher, database)
-    # Only the trusted private ExeMem workflow holds the matching cloud role.
+    # Only the trusted private LastDB Cloud workflow holds the matching cloud role.
     # Public source/loopback CI never pretends that enrollment means paid.
     with provisioned_publisher(publisher.account):
         paid_operation(programs, root, publisher, recipient, database, previous)

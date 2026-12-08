@@ -12,7 +12,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   The daemon does not run a People invitation worker. VectorPlace owns a
   foreground worker process group for its server lifetime; CLI callers run
   `people invitation process --watch`. Keep legacy consent commands for alpha.
-- The private ExeMem main-only mailbox proof runs `ci/people_invitations.py`
+- The private LastDB Cloud main-only mailbox proof runs `ci/people_invitations.py`
   at an exact reviewed People source. It uses three fresh
   synthetic identities: one enrolled publisher and two accountless recipients.
   It proves private request/reply, ordinary submit writes and a later replace,
@@ -29,8 +29,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   forbids ambient native routing overrides. Publisher enrollment uses normal
   native self-serve connect for that target; recipients stay accountless.
   This target never changes the legacy DEV-only sharing entry points.
-  The trusted private main context accepts canonical `EdgeVector/lastdb-infra`
-  and its legacy `EdgeVector/exemem-infra` name for in-flight rename runs only.
+  The trusted private main context requires `EdgeVector/lastdb-infra`.
   The existing AWS role remains the authority; target/origin checks still apply.
   Selected-source endpoint profiles use canonical `cloud_api`; legacy
   `exemem_api` is an alias only when the canonical key is absent. Conflicting

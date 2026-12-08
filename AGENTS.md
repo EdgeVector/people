@@ -39,6 +39,11 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `LASTDB_CI_REQUIRE_PAID_TARGET_GUARD=1` to require the real opposite-target
   paid voucher/upload refusals. Foundation source-handoff runs leave it off
   and explicitly report that qualification as deferred, not passed.
+- Successful main sharing CI publishes `next` automatically. Stable promotion
+  requires an explicit main `publish-app.yml` dispatch after the actual paid
+  DEV and PROD app operations pass on the cleaned signed runtime. Preserve
+  the existing Homebrew qualification and required source checks; next alone
+  does not establish those live app qualifications.
 
 - `src/people` is the entrypoint, the file with no extension. `src/people.py`
   is the contacts module. Python imports the `.py` file. `src/cli.py` holds

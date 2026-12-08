@@ -29,7 +29,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   forbids ambient native routing overrides. Publisher enrollment uses normal
   native self-serve connect for that target; recipients stay accountless.
   This target never changes the legacy DEV-only sharing entry points.
-  The trusted private main context requires `EdgeVector/lastdb-infra`.
+  The trusted private main context requires a non-People `EdgeVector/` workflow on `refs/heads/main`.
   The existing AWS role remains the authority; target/origin checks still apply.
   Selected-source endpoint profiles use `cloud_api`; there is no alias and
   no URL fallback.
@@ -50,7 +50,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   or after the EdgeVector/lastdb#2186 merge
   `4ede9c2c55c1ad13063d067b897e68acaa41ad08` (API_VERSION 55; grants decide
   direct vs proposal writes; no `multi_writer` / birth `policy`). Hosted DEV
-  legs that publish member Direct entries also need lastdb-infra serving relay
+  legs that publish member Direct entries also need the LastDB Cloud serving relay
   revision 7. A database row reports `default`, `may` and `role`; People reads
   no `kind`, `access`, `selfAccess` or `policy`. `relays` is read-only;
   nodes also get `LASTDB_RELAY_URL`. There is no revoke: grants only add,

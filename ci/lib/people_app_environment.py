@@ -11,8 +11,10 @@ from support import OperationError, environment_profile, failure, require, run_o
 
 
 def trusted_private_main():
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
     return (os.environ.get("GITHUB_ACTIONS") == "true"
-            and os.environ.get("GITHUB_REPOSITORY") == "EdgeVector/lastdb-infra"
+            and repository.startswith("EdgeVector/")
+            and repository != "EdgeVector/people"
             and os.environ.get("GITHUB_REF") == "refs/heads/main")
 
 

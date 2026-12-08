@@ -326,7 +326,8 @@ jobs:
   # secrets.LASTDB_DEV_ENVIRONMENTS_JSON is never reachable from PRs. It uses
   # the stable LastDB release.
   sharing-live:
-    name: ${{ inputs.mode }} on LastDB Cloud DEV
+    # A fixed name: a skipped job does not fill in an expression.
+    name: live check on LastDB Cloud DEV
     needs: [recipe-syntax, turn]
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_check == true }}
     runs-on: macos-15

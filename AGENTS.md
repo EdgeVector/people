@@ -130,8 +130,10 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   checks the empty dependency map so an array cannot silently replace it.
 - People 1.1's actual install probe, `people check`, requires owner API 55
   within the daemon's advertised supported window and the `mailbox` extension.
-  Its supported production baseline for the invitation flow is stable 0.23.96;
-  signed nightly `0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately
+  Its supported production baseline for signed registry installation is stable
+  0.23.97. The invitation flow passed functional checks on 0.23.96, but that
+  release's managed installer rejects the mailbox declaration. Signed nightly
+  `0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately
   in DEV. The probe does not enforce a Native patch/build floor. In particular,
   0.23.95 passes this interface check but has the known unpaid-to-paid recovery
   defect; do not describe mailbox presence as proof that this flow works there.

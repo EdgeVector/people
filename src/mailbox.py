@@ -60,6 +60,12 @@ class Mailbox:
             reason = "paid_account_required"
         elif detail == "mailbox invite was already used":
             reason = "voucher_used"
+        elif detail == "active paid cloud subscription required — run 'lastdb cloud payment checkout' first":
+            reason = "cloud_payment_required"
+        elif detail == "this node's key may not share this database":
+            reason = "publisher_permission_missing"
+        elif detail == "this app socket is bound to another database":
+            reason = "app_database_binding_mismatch"
         action = self.last_action if error.path == "/v1/x/mailbox" else "databases"
         return {"phase": phase, "action": action, "httpStatus": error.status, "reason": reason}
 

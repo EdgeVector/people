@@ -22,6 +22,15 @@ def refuse_invalid_join_name(node, invitation, request_id):
     raise OperationError("people_invitation_invalid_local_name_was_accepted")
 
 
+def refuse_occupied_join_name(node, invitation, request_id, name):
+    try:
+        sdk(node, "join-invite", invitation=invitation,
+            options={"requestId": request_id, "name": name, "appId": "dev-notes"})
+    except OperationError:
+        return
+    raise OperationError("people_invitation_occupied_local_name_was_accepted")
+
+
 def prove_permission_boundary(publisher, root):
     data = root / "apps" / "mailbox-denied" / "data"
     data.mkdir(mode=0o700, parents=True)

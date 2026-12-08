@@ -12,7 +12,8 @@ import subprocess
 import uuid
 
 from node import OwnedNode
-from invitation_preparation import prove_permission_boundary, unpaid_preparation, safe_progress, refuse_invalid_join_name
+from invitation_preparation import prove_permission_boundary, unpaid_preparation, safe_progress
+from invitation_preparation import refuse_invalid_join_name, refuse_occupied_join_name
 from people_app import command, install, launcher_env, people, sdk, write_owned
 from people_app_environment import app_environment, connect_publisher, run_app_operation
 from people_paid_publisher import provisioned_publisher
@@ -159,17 +160,25 @@ def paid_operation(programs, root, publisher, recipient, database, previous):
             "people_invitation_preview_without_claim")
     stage("request_accountless_join")
     refuse_invalid_join_name(recipient, created["invitation"], join_id)
+    occupied = people(recipient, "db", "create", "ci-invite-occupied")["id"]
+    refuse_occupied_join_name(recipient, created["invitation"], join_id, "ci-invite-occupied")
     joined = sdk(recipient, "join-invite", invitation=created["invitation"],
-                 options={"requestId": join_id, "appId": "dev-notes"})
+                 options={"requestId": join_id, "appId": "dev-notes", "name": "ci-invite-raced"})
     require(joined["operationId"] == join_id and joined["status"] == "waiting", "people_invitation_waiting")
     people(recipient, "invitation", "process")
     waiting = progress(recipient, join_id)
     require(waiting["status"] == "waiting", "people_invitation_requires_publisher_worker", detail=safe_progress(waiting))
+    raced = people(recipient, "db", "create", "ci-invite-raced")["id"]
     # Both sides resume saved operations after the initial commands have exited.
     stage("process_workers_and_download")
     with worker(publisher), worker(recipient):
         result = ready(recipient, join_id)
         require(result["databaseId"] == database and result["role"] == "submit", "people_invitation_database")
+        local = people(recipient, "db", "list")
+        require(any(row["id"] == occupied and row.get("name") == "ci-invite-occupied" for row in local)
+                and any(row["id"] == raced and row.get("name") == "ci-invite-raced" for row in local)
+                and any(row["id"] == database and row.get("name") is None for row in local),
+                "people_invitation_alias_race_keeps_local_databases")
         stage("read_create_and_later_update")
         prove_content(publisher, recipient, database)
         stage("cancel_unused_invitation")

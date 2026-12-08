@@ -1,8 +1,21 @@
 """Accountless recipient request, acceptance verification and local readiness."""
 
-from lastdb import PeopleError
+from lastdb import LastDBError, PeopleError
 from mailbox import checked_hex, digest
 from invitation_wire import ACCEPT, REQUEST, check_binding, now_ms, schema_belongs_to_app
+
+
+def available_name(service, invite, name):
+    """A name is optional local convenience, never the attachment identity."""
+    if name is None:
+        return None
+    rows = service.node.databases("list").get("databases") or []
+    if any(row.get("id") == invite["databaseId"] for row in rows):
+        # Native accept without a name verifies the existing key and publisher.
+        return None
+    if any(row.get("name") == name for row in rows):
+        raise PeopleError("this local database name is already used; choose another name or omit --name")
+    return name
 
 
 def initialize(service, state, identity):
@@ -72,8 +85,18 @@ def request_and_receive(service, state):
 def materialize(service, state):
     invite = state["invite"]
     if not state.get("attached"):
-        database = service.node.databases("accept", link=state["acceptance"]["link"],
-                                          name=state.get("name"))["database"]
+        try:
+            database = accept(service, state)
+        except LastDBError as error:
+            if (state.get("name") is None or error.status != 400
+                    or error.detail != "database selector already in use"):
+                raise
+            # A local alias can be taken after the pre-claim check. Reuse the
+            # exact saved acceptance by database identity, with no new grant.
+            # Native still refuses any read-key or publisher mismatch.
+            state["name"] = None
+            service.journal.save(state)
+            database = accept(service, state)
         if database.get("id") != invite["databaseId"] or database.get("publisher") != invite["publisher"]:
             raise PeopleError("LastDB accepted a different publisher or database")
         state["attached"] = True
@@ -92,3 +115,8 @@ def materialize(service, state):
     state["status"] = "ready"
     state.pop("error", None)
     service.journal.save(state)
+
+
+def accept(service, state):
+    return service.node.databases("accept", link=state["acceptance"]["link"],
+                                  name=state.get("name"))["database"]

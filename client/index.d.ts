@@ -141,7 +141,7 @@ export interface PeopleClient {
   }): Promise<PeopleInviteOperation>;
   joinInvite(invitation: string, options?: {
     requestId?: string;
-    /** name is an optional native local identifier (1..64 ASCII alnum, '-' or '_'); keep friendly labels app-side. */
+    /** Optional available native identifier (1..64 ASCII alnum, '-' or '_'). A later collision attaches by ID without renaming local data. */
     name?: string;
     appId?: string;
   }): Promise<PeopleInviteOperation>;

@@ -95,6 +95,7 @@ class Invitations:
             if prior is not None:
                 self.journal.save({"kind": "alias", "operationId": operation, "target": prior["operationId"]})
                 return {**public_state(prior), "operationId": operation}
+            name = invitation_join.available_name(self, invite, name)
             self.mailbox.environment = invite["environment"]
             state = {"kind": "join", "operationId": operation, "invite": invite,
                      "statement": statement, "status": "waiting", "name": name}

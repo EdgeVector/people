@@ -53,6 +53,11 @@ Join returns promptly with `waiting`; a worker uploads the saved encrypted
 request. The recipient needs no paid cloud account. The publisher pays the
 request voucher and encrypted acceptance.
 
+Optional `--name` is a local native identifier, not a display label. People
+refuses an occupied name before claiming. If another operation takes the name
+later, the saved acceptance attaches by database ID without renaming local
+data or issuing another grant. An already attached database keeps its name.
+
 The creating device must keep the People worker running to accept requests.
 `create --serve` prints the ready link and keeps that worker in the foreground
 until stopped. Without `--serve`, create returns for a caller that already

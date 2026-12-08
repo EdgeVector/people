@@ -93,7 +93,7 @@ jobs:
           set -euo pipefail
           if [ "$LIVE_CHECK" = true ]; then
             if [ "$MODE" != people-share ] && [ "$MODE" != people-prepare ]; then
-              echo "Live dispatch supports people-share or people-prepare; paid mailbox proof belongs to lastdb-infra" >&2
+              echo "Live dispatch supports people-share or people-prepare; paid mailbox proof runs in the private cloud workflow" >&2
               exit 2
             fi
           else

@@ -160,8 +160,8 @@ class Programs:
         return decode_json(execute(command, environment, input_bytes, timeout))
 
 
-# Older nightlies still supply only the binaries. Keep their lifecycle recipe
-# working while newer pinned source shares its process launcher with the SDK.
+# An older LastDB source has no process launcher. Keep the lifecycle recipe
+# working there; a newer source shares its launcher with the SDK.
 def sdk_processes():
     source = os.environ.get("LASTDB_SOURCE")
     if not source or not (Path(source) / "scripts/dev/processes.py").is_file():

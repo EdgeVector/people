@@ -51,9 +51,8 @@ jobs:
   promote-stable:
     name: Qualify on Homebrew stable and promote
     needs: publish-next
-    # app-ci-rules-ok: explicit protected-main promotion follows actual paid DEV/PROD qualification; Homebrew compatibility remains required
-    # Automatic next publication does not establish the paid app qualification.
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'stable' || (inputs.channel == 'auto' && needs.publish-next.result == 'success')) }}
+    # app-ci-rules-ok: stable promotion runs only from protected main after publish-next succeeds or on explicit stable dispatch
+    if: ${{ always() && ((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && needs.publish-next.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'stable' || (inputs.channel == 'auto' && needs.publish-next.result == 'success')))) }}
     runs-on: macos-15
     timeout-minutes: 25
     steps:

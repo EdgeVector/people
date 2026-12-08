@@ -22,10 +22,10 @@ name: DEV sharing
 # A single live mode remains available only by explicit
 # `live_check` dispatch while the consolidated LastDB daily check is proven.
 #
-# EdgeVector/lastdb `ci-required` dispatches this workflow on main (via
-# secrets.GH_PAT) with `lastdb_source_sha` set to the LastDB commit under
-# test. The run-name carries that SHA so the lastdb gate can wait on the
-# exact run.
+# People owns this workflow and its targeted source/runtime qualification.
+# The release owner can set `lastdb_source_sha` to an exact LastDB candidate;
+# the run-name carries that SHA so the owner can read the matching operation.
+# Native core CI remains app-agnostic.
 #
 # No secret and no shared account: each reference_relay leg creates fresh
 # publisher and receiver identities offline (`lastdb admin backup init`). The
@@ -35,11 +35,11 @@ name: DEV sharing
 #
 # LastDB build under test (the new-nightly job selects it):
 # - lastdb_source_sha → build lastdb/lastdbd/reference_relay from that exact public commit.
-#   The LastDB gate sets it for each pull request head.
+#   An app-owned targeted qualification selects that source explicitly.
 # - lastdb_release → that nightly tag's published Linux archive. The local
 #   reference relay is built from the source commit named by the archive.
-# - Neither input (a push, the schedules, and a dispatch that names no build,
-#   such as the LastDB Cloud deploy gate) → the newest published nightly of
+# - Neither input (a push, the schedules, or a dispatch that names no build)
+#   → the newest published nightly of
 #   EdgeVector/lastdb, built from that nightly's source commit. Nightlies
 #   ship only the Apple silicon archive since EdgeVector/lastdb#1985, and the
 #   sharing jobs run on Linux, so the archive cannot be the build under test.

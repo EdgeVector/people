@@ -18,7 +18,9 @@ relay serving revision 7. Upgrade that backend before publishing this app cohort
 
 People 1.1 adds encrypted single-use invitations and requires the LastDB
 `mailbox` app extension in addition to `databases`. Its supported production
-baseline for this flow is LastDB stable **0.23.96**. The install probe checks
+baseline for signed registry installation is LastDB stable **0.23.97**.
+The invitation flow passed functional checks on 0.23.96, but that release's
+managed installer rejects the mailbox declaration. The install probe checks
 the API window and mailbox metadata; it does not enforce a patch or build
 floor. A 0.23.95 node can pass that probe but has the unpaid-to-paid recovery
 defect, so upgrade before using this flow. The signed nightly

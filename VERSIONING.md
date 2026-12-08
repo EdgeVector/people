@@ -13,7 +13,9 @@ A `stable` registry channel is a distribution lane. It does not change the app's
 
 People 1.1 requires owner API 55 within the node's advertised supported window
 and the advertised `mailbox` app extension. The supported production baseline
-for its invitation flow is LastDB stable 0.23.96. The signed nightly
+for signed registry installation is LastDB stable 0.23.97. The invitation flow
+passed functional checks on 0.23.96, but that release's managed installer rejects
+the mailbox declaration. The signed nightly
 `0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately in DEV.
 The existing install probe enforces interface metadata, not a Native patch or
 build floor: 0.23.95 can pass the probe while retaining the unpaid-to-paid

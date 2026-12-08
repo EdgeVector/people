@@ -8,9 +8,9 @@ Social before 2026-11-18. It is a command-line tool. Use Python 3.9 or later
 and the LastDB client and daemon from the same build. People 1.0.17 requires
 LastDB owner API 55 within the node's advertised supported API range. The
 install probe, `people check`, refuses an incompatible node before activation
-and says to upgrade LastDB and People together. An older default nightly that
-still reports API 54 is expected to refuse this release; use the compatible
-source pin or wait for the matching published program release.
+and says to upgrade LastDB and People together. A LastDB release that still
+reports API 54 is expected to refuse this release; wait for the matching
+published program release.
 
 Contacts work offline. Publishing and sharing need a connected LastDB Cloud account;
 direct member publication and whole-database stream discovery also require a
@@ -447,75 +447,58 @@ It ships with People, so it always matches the installed commands.
 ## How People is checked
 
 A pull request gets syntax, manifest and command-grammar checks
-(`.github/workflows/ci-required.yml`). It never receives cloud credentials.
+(`.github/workflows/ci-required.yml`) and the sharing modes below
+(`.github/workflows/dev-sharing.yml`). It never receives cloud credentials.
+Both `ci-required` and `sharing-required` must pass before a merge.
 
-`.github/workflows/dev-sharing.yml` runs on `main` in four ways:
+`dev-sharing.yml` runs the sharing modes on a released LastDB, twice. The
+newest stable release, the one Homebrew installs, is the gate. The newest
+nightly runs the same modes as a warning: a failure there does not fail the
+run. People does not build LastDB. The released bundle is Apple silicon only,
+so the sharing jobs run on macOS. Only `reference_relay`, which the bundle
+does not ship, is compiled, from the LastDB source commit the release names.
+If People passes on stable and fails on the nightly, report the behavior
+People relies on to `EdgeVector/lastdb`, so that it joins the app contract.
 
-- Every push to `main`.
-- An hourly poll at minute 41 UTC (`41 * * * *`). The poll selects the newest
-  published LastDB nightly: a release of `EdgeVector/lastdb` whose tag matches
-  `nightly-YYYYMMDD-<9 hex characters>` and is not a draft. If a sharing job
-  on `main` has already started for that tag, the poll skips the sharing jobs
-  and finishes green. "Already attempted" means started, not green. The
-  sharing job checks out this commit, then saves an Actions cache entry
-  `nightly-attempted-<tag>` before it installs the LastDB build. A later poll
-  treats an exact cache hit as attempted. A red
-  nightly is not repeated every hour. A poll cancelled while it is still
-  pending never starts sharing, so it does not save the entry and the next
-  poll tries again. The daily run, a push, a manual dispatch, and a re-run
-  of a poll ignore this rule and always start sharing.
+The workflow runs:
+
+- On every pull request to `main`.
+- On every push to `main`. A green push run starts `publish-app.yml`.
 - Every day at 09:23 UTC (`23 9 * * *`).
-- A manual dispatch from `main`. Leave `lastdb_release` empty to use the
-  newest published nightly, or set it to a tag. Or set `lastdb_source_sha` to
-  a 40-hex LastDB commit that includes grant-only writes (mutually exclusive
-  with `lastdb_release`); the job builds `lastdb`/`lastdbd` from that public
-  SHA (pin at or after EdgeVector/lastdb#2186 merge
-  `4ede9c2c55c1ad13063d067b897e68acaa41ad08`, API_VERSION 55 / relay revision
-  7). Set `relay_url` to the LastDB Cloud DEV HTTP origin
-  (`https://….execute-api….amazonaws.com`, no `/relay` path, no credentials).
-  Empty `relay_url` resolves `cloud_api` from `LASTDB_DEV_ENVIRONMENTS_JSON`
-  (falling back to `${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json`
-  or `environments.dev.cloud_api` in the LastDB source under test). Hosted DEV sharing that exercises member direct publish waits on
-  lastdb-infra serving relay revision 7.
+- By manual dispatch, from any branch. `mode` selects one mode or all.
 
-Push runs and the daily run also use the newest published nightly and the
-default DEV relay origin.
+Every node in these runs has a fresh identity made offline, each mode has its
+own relay on 127.0.0.1, and the job holds no secret.
 
-When a run names no build, the workflow compiles `lastdb`/`lastdbd` from the
-newest nightly's source commit (the same build job `lastdb_source_sha` uses).
-LastDB nightlies ship only the Apple silicon archive and the sharing jobs run
-on Linux. A run that sets `lastdb_release` still downloads that tag's Linux
-archive, so it works only for a tag that has one.
+One live check remains, by manual dispatch with `live_check=true` and `mode`
+`people-share` or `people-prepare`. It runs the stable LastDB release against
+the LastDB Cloud DEV relay. Set `relay_url` to the DEV HTTP origin
+(`https://….execute-api….amazonaws.com`, no `/relay` path, no credentials), or
+leave it empty to resolve `cloud_api` from `LASTDB_DEV_ENVIRONMENTS_JSON`
+(falling back to `${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json`
+or `environments.dev.cloud_api` in the LastDB source of the release).
 
 Database and stream/device ids are 64-character lowercase hex (Hex32), not
 UUID. Sharing-request and circle ids remain UUIDs.
 
-To re-run a red nightly by hand:
+To run one mode by hand:
 
 ```
-gh workflow run dev-sharing.yml -R EdgeVector/people --ref main -f mode=all -f lastdb_release=<tag>
+gh workflow run dev-sharing.yml -R EdgeVector/people --ref main -f mode=people-org
 ```
 
-To prove against a pinned LastDB SHA and the live DEV relay:
+To run the live check:
 
 ```
 gh workflow run dev-sharing.yml -R EdgeVector/people --ref main \
-  -f mode=all -f lastdb_source_sha=<40-hex> -f relay_url=https://….execute-api….amazonaws.com
+  -f mode=people-share -f live_check=true
 ```
 
 Grant-only writes and member direct publish need LastDB at or after
 EdgeVector/lastdb#2186 (`4ede9c2c55c1ad13063d067b897e68acaa41ad08`,
 API_VERSION 55) and a relay at revision 7+. `people-share`'s Photo file +
 `inline_file` thumbnail also needs LastDB app API v48 and shared-database file
-sync (included in that pin). Dispatch on `main`, or on a PR branch (non-main
-dispatch requires the pin):
-
-```
-gh workflow run dev-sharing.yml -R EdgeVector/people \
-  --ref main \
-  -f mode=all \
-  -f lastdb_source_sha=4ede9c2c55c1ad13063d067b897e68acaa41ad08
-```
+sync (included in that commit).
 
 The existing DEV modes named `people-org` and `people-org-lifecycle`
 exercise whole-database sharing with larger rosters and grant-only roles.
@@ -527,19 +510,17 @@ snapshot, cleanup and restore of unified sharing (EdgeVector/lastdb#1995).
 
 A red run on `main` from a schedule or a push opens or updates one GitHub
 issue in this repository. The issue is labeled `scheduled-failure`, assigned
-to `shiba4life`, and titled `Scheduled failure: DEV sharing`. A later
-schedule or push run whose sharing jobs succeed closes it. An hourly poll
-that skips sharing does not close it. A manual dispatch does not open or
-close it.
+to `shiba4life`, and titled `Scheduled failure: DEV sharing`. Only the stable
+job can open it; the nightly job only warns. A later schedule or push run
+that passes on stable closes it. A manual dispatch does not open or close it.
 
 `people-direct` and `people-org` start four fresh LastDB nodes and
 `people-org-lifecycle` five. The other modes start two, a publisher and a
 recipient. The two org modes also grant dozens of key-only members: each is a
 fresh identity made offline with its contact file, and no node runs for it
 (`ci/org_members.py`). The nodes come from the
-newest published LastDB nightly. Every node has a fresh identity made offline, and the
-publisher enrolls its own with the DEV cloud (`lastdb backup connect --dev`). No
-secret or shared account is used, so runs and legs overlap.
+released LastDB bundle of the job, stable or nightly. Every node has a fresh
+identity made offline. No secret or shared account is used, so runs overlap.
 The recipe drives this commit's `people` command through the launcher, on
 the app socket, with `people` registered:
 
@@ -565,5 +546,5 @@ DEV endpoints are supplied via `LASTDB_DEV_ENVIRONMENTS_JSON` (or
 `${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json` locally),
 while `lastdb_node/environments.json` (`prod` endpoints and legacy `dev`
 fallback) and the LastDB app SDK's data client come from `EdgeVector/lastdb`
-at the nightly's exact source commit. The People client the recipes exercise
+at the release's exact source commit. The People client the recipes exercise
 is this repo's `client/`.

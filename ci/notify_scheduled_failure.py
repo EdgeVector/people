@@ -5,8 +5,9 @@ This is the People copy of EdgeVector/lastdb scripts/ci/notify_scheduled_failure
 LastDB's reusable workflow cannot be called from here: it checks out the caller
 and runs that script, and the script accepts only EdgeVector/lastdb.
 
-An hourly poll that skips sharing is not a success and does not close the issue.
-A manual dispatch does not open or close it.
+The result comes from the `sharing` job. Its nightly leg only warns, so only the
+stable LastDB release can open the issue. A run whose sharing was skipped is not
+a success and does not close it. A manual dispatch does not open or close it.
 """
 
 import json
@@ -24,7 +25,6 @@ WORKFLOW = "dev-sharing.yml"
 WORKFLOW_NAME = "DEV sharing"
 RESULTS = {"success", "failure", "cancelled", "skipped"}
 MAX_BODY = 1024 * 1024
-TAG_PATTERN = re.compile(r"nightly-[0-9]{8}-[0-9a-f]{9}")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -47,7 +47,7 @@ def conclusion(results, sharing):
         return "failure"
     if any(item == "cancelled" for item in results) or "success" not in results:
         return "ignored"
-    # Skipped sharing did not prove the nightly. Leave an open issue open.
+    # Skipped sharing proved nothing. Leave an open issue open.
     if sharing != "success":
         return "ignored"
     if all(item in ("success", "skipped") for item in results):
@@ -64,13 +64,6 @@ def parse_results(raw):
 
 def marker():
     return f"<!-- {MARKER}:{WORKFLOW} -->"
-
-
-def nightly_tag():
-    tag = os.environ.get("NIGHTLY_TAG", "")
-    if TAG_PATTERN.fullmatch(tag):
-        return tag
-    return ""
 
 
 def run_context():
@@ -178,9 +171,7 @@ def comment_has(api, number, url):
 
 
 def detail(context):
-    tag = nightly_tag()
-    nightly = f", nightly `{tag}`" if tag else ""
-    return f"{context['url']} (`{context['sha']}`, {context['event']}{nightly})"
+    return f"{context['url']} (`{context['sha']}`, {context['event']})"
 
 
 def record_failure(api, issue, context):
@@ -211,7 +202,6 @@ def close_duplicate(api, issue, canonical):
 
 
 def create_issue(api, context):
-    tag = nightly_tag()
     lines = [
         marker(), "",
         f"Scheduled workflow **{WORKFLOW_NAME}** failed.", "",
@@ -220,9 +210,7 @@ def create_issue(api, context):
         f"- Commit: `{context['sha']}`",
         f"- Event: {context['event']}",
     ]
-    if tag:
-        lines.append(f"- Nightly: `{tag}`")
-    lines.extend(["", "This issue stays open until a later schedule or push run starts sharing and succeeds.", ""])
+    lines.extend(["", "The gate is the newest stable LastDB release. This issue stays open until a later schedule or push run passes on it.", ""])
     created = api.call("POST", "/issues", {
         "title": f"Scheduled failure: {WORKFLOW_NAME}",
         "body": "\n".join(lines),

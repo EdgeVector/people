@@ -16,7 +16,7 @@ The change goes in with the one write call, `POST /v1/write`, as every change do
 
 The node knows no proposal for that id (`unknown`). A node built before that change sends
 the proposal, and the publisher signs `not_accepted`. The recipes run against the newest
-nightly and against a LastDB commit under test, so they take either answer and report
+stable release and against the newest nightly, so they take either answer and report
 which one they saw.
 """
 

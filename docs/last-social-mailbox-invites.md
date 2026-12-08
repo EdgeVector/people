@@ -115,7 +115,7 @@ SHA-256(utf8("people-invite-response-v1") ‖ 0x00 ‖ hex_decode(invite_secret)
 
 `invite_secret` is the raw 32 bytes of the invite's `secret`, not the hex text. The digest is 64 lowercase hex characters. In code that is `hashlib.sha256(b"people-invite-response-v1" + b"\x00" + bytes.fromhex(secret)).hexdigest()`.
 
-The domain string in the tree is `people-invite-response-v1`. A shorthand `lastdb-invite-resp-v1` does not match this derivation.
+The label in the code, `people-invite-response-v1`, is canonical even though it differs from the Dec 6 design doc string `lastdb-invite-resp-v1`. Leave the code label as it is.
 
 The address is stable for the life of the invite. It does not include `n`. The acceptance is the one object at that address. The inviter computes the same address from the secret it chose, fetches it, and opens it.
 

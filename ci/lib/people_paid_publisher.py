@@ -1,4 +1,4 @@
-"""Use the existing private ExeMem role provisioning path for app proof.
+"""Use the existing private LastDB Cloud role provisioning path for app proof.
 
 The app recipe receives no credential or eligibility bypass. The trusted
 private workflow supplies an executable and owns its per-run setup/cleanup.
@@ -18,7 +18,7 @@ def provisioner():
     # role is the authorization boundary, not forgeable environment strings.
     app_environment()
     if not trusted_private_main():
-        raise RuntimeError("paid app proof requires the trusted ExeMem main workflow")
+        raise RuntimeError("paid app proof requires the trusted LastDB Cloud main workflow")
     path = Path(os.environ.get("LASTDB_CI_PUBLISHER_PROVISION", ""))
     if not path.is_absolute() or not path.is_file() or not os.access(path, os.X_OK):
         raise RuntimeError("the private workflow must supply LASTDB_CI_PUBLISHER_PROVISION")

@@ -10,7 +10,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   calls use `POST /v1/read` and `POST /v1/write`.
 - `ci/` holds the DEV sharing recipes run by `dev-sharing.yml`. Database and
   stream/device ids are Hex32 (64 lowercase hex), not UUID. DEV sharing takes
-  a `RELAY_URL` (LastDB Cloud DEV origin for `/relay/v1`). Pin `lastdb_source_sha` at
+  a `RELAY_URL` (a loopback reference_relay, or the LastDB Cloud DEV origin for
+  `/relay/v1` on the live check). The recipes need a LastDB release at
   or after the EdgeVector/lastdb#2186 merge
   `4ede9c2c55c1ad13063d067b897e68acaa41ad08` (API_VERSION 55; grants decide
   direct vs proposal writes; no `multi_writer` / birth `policy`). Hosted DEV
@@ -21,10 +22,10 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   and access ends only when a grant's `until_ms` passes.
   `people-share` writes a `social/Photo` with a full `file` and a ≤64 KiB
   `inline_file` thumbnail after accept; that step needs LastDB shared file
-  sync and app API v48 (included in the #2186 pin above). Cloud legs run on
-  `main`, or on a `workflow_dispatch` that sets `lastdb_source_sha` (including
-  from a PR branch). Recipe CI gates accept that source-pin dispatch the
-  same way as main. A `pull_request` event still gets syntax only.
+  sync and app API v48 (included in the #2186 commit above). The live check runs on
+  `main`, or on a `workflow_dispatch` from a PR branch. The recipes accept that
+  dispatch the same way as main. A `pull_request` event runs the loopback modes
+  and never the live check.
 - `lastdb-app.json` is the app manifest and the source of People's private
   schema definitions. Each schema object uses a local name such as `Person`.
   The installer stores that name as `people/<Name>` from the manifest
@@ -40,9 +41,12 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
-- Main-push and nightly sharing recipes use `reference_relay` with fresh synthetic identities in a loopback-only CI network namespace. The scale recipe is excluded from LastDB Cloud DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
+- People proves itself on a released LastDB (Tom, 2026-12-07/08). `dev-sharing.yml` runs the sharing modes twice: on the newest stable release, which is the gate (`sharing-required` is a required check and a green main run starts `publish-app.yml`), and on the newest nightly, which only warns. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not make the nightly job blocking and do not add a build of LastDB here.
 
-- No tests. Pull requests get syntax, manifest and `--help` checks.
+- Pull-request, main-push and daily sharing recipes use `reference_relay` on loopback with fresh synthetic identities. The jobs run on macOS, which has no network namespace: keep each mode's relay on 127.0.0.1, the cleaned environment of `ci/reference_sharing.sh`, and no secret in the job. The scale recipe is excluded from LastDB Cloud DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
+
+- No tests. Pull requests get syntax, manifest and `--help` checks, and the
+  loopback sharing modes.
   The Org repository runs the launcher operation against People's `db app-binding`
   command and stock Brain on loopback. Keep the lookup's JSON fields compatible.
   The reference-relay sharing flow is proven on main
@@ -51,25 +55,24 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `people-direct`, `people-org`, `people-org-lifecycle`, plus the two halves
   `people-share-roles` and `people-org-restore` that run side by side with `people-share`
   and `people-org-lifecycle` to keep each leg short). It runs on every
-  push to main, hourly at minute 41 UTC when the newest published LastDB
-  nightly has not yet been attempted, daily at 09:23 UTC, and by manual
-  dispatch. A red schedule or push run opens one `scheduled-failure` issue.
-  It never runs on a pull request. The recipes
+  pull request, every push to main, daily at 09:23 UTC, and by manual
+  dispatch. A schedule or push run that is red on the stable release opens one
+  `scheduled-failure` issue. The recipes
   are in `ci/`. `people-direct` and `people-org` start four fresh LastDB
   nodes and `people-org-lifecycle` five. The other modes start two. The two Org
   modes prove a shared database with dozens of members and mixed roles
   (`ci/org_members.py`). Org uses the ordinary whole-database sharing code and
   signed grants (Org writers get `write`; Share proposal-only members get
   `submit`). The `org` launcher reads People's saved app binding and
-  delegates to LastDB's general database-bound launcher. The nodes are built from the source commit of the newest
-  published LastDB nightly (nightlies ship no Linux archive), or from a pinned
-  `lastdb_source_sha` at or after #2186. The reference-relay matrix uses fresh
+  delegates to LastDB's general database-bound launcher. The nodes are the released `lastdb` and `lastdbd` of the job's
+  channel, stable or nightly (Apple silicon, so the jobs run on macOS); only
+  `reference_relay` is built, from that release's source commit. The reference-relay modes use fresh
   synthetic publishers and recipients; the opted-in live path retains publisher enrollment. The recipe drives this commit's `people`
   command through the launcher on the app socket. A step that sets up the
   node keeps the owner socket. A change that alters command output or behaviour must update
   the recipes in the same PR.
 - A registry listing is tied to one exact LastDB API version. `people-prepare`
-  fails when the DEV `next` list has no People entry for the nightly's API
+  fails when the DEV `next` list has no People entry for the release's API
   version: with `people_dev_listing_mismatch` when the list command falls back
   to an entry for an older API version, and with
   `people_dev_listing_missing_for_api` when it finds none. The fix is to
@@ -85,8 +88,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 - Versioned app dependencies are approved in
   `decision-2026-12-03-versioned-app-dependencies`. People declares
   `dependencies: {}`; Org declares its supported People range. If an older
-  nightly rejects that object, validate with the compatible LastDB source and
-  release the updated CLI. Keep the approved declaration intact. Required CI
+  LastDB release rejects that object, the job on that release fails until a
+  compatible release is published. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
 - People 1.0.17's actual install probe, `people check`, requires owner API 55
   within the daemon's advertised supported window. Only this probe may read
@@ -95,10 +98,10 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   strict metadata validation, and every record/database/app operation on the
   app socket. The check needs no account or relay. `ci/people_prepare.py` runs
   the manifest probe in the real restricted install context before local
-  People operations. A source-pin dispatch at c4827d14322d1a4c66b2cb352b931cb882a8c90f
-  proves acceptance; an owner-54 build must refuse. Until a matching nightly
-  is released, a default old-nightly refusal is expected and is not a reason
-  to weaken the probe or revert the approved dependency declaration.
+  People operations. A LastDB build at or after c4827d14322d1a4c66b2cb352b931cb882a8c90f
+  accepts; an owner-54 build must refuse. A refusal by an older release is
+  expected and is not a reason to weaken the probe or revert the approved
+  dependency declaration.
 - `ci/lib/` holds the node helpers the recipes need (`support`, `node`,
   `harness`, `node_auth`, the BIP39 word list). They were carried from
   LastDB's scripts and belong to this repo now: they use only the LastDB
@@ -106,7 +109,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   that behaviour. Two things still come from `EdgeVector/lastdb`:
   `lastdb_node/environments.json` (`prod` endpoints, plus legacy fallback if
   `dev` is present) and the app SDK's data client, which `ci/people_sdk.mjs`
-  uses to read shared records. Both are taken at the nightly's source commit.
+  uses to read shared records. Both are taken at the release's source commit.
   DEV endpoints come from `LASTDB_DEV_ENVIRONMENTS_JSON` (GitHub Actions
   secret / env var) or `${XDG_CONFIG_HOME:-$HOME/.config}/lastdb/dev-environments.json`
   for local runs.

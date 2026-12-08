@@ -266,10 +266,11 @@ def summary(message):
 
 
 def accepted_ci():
-    """True for main Actions, or a source-pin workflow_dispatch (any ref).
+    """True for main Actions, or a workflow_dispatch that names its LastDB source (any ref).
 
-    pull_request events stay refused. A pinned LastDB SHA on workflow_dispatch
-    is how a PR branch proves DEV sharing before merge.
+    pull_request events stay refused. The workflow sets LASTDB_SOURCE_COMMIT to the
+    source commit of the LastDB release it downloaded. A workflow_dispatch from a PR
+    branch is how that branch proves live DEV sharing before merge.
     """
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return False

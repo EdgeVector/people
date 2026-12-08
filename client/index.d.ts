@@ -108,6 +108,9 @@ export interface PeopleInviteOperation {
   role: 'read' | 'submit' | 'write';
   recipient?: string;
   grantPublished?: boolean;
+  /** Safe stage flags; contains no request, response, key, address or invitation. */
+  progress?: { requestUploaded: boolean; recipientBound: boolean; grantRecorded: boolean;
+    grantPublished: boolean; responsePrepared: boolean; attached: boolean };
   grantEntryHash?: string;
   expiresAt: number;
   appId: string | null;

@@ -130,6 +130,15 @@ def public_state(state):
             "status": state["status"], "databaseId": invite["databaseId"], "role": invite["role"],
             "expiresAt": invite["expiresAt"], "appId": invite.get("appId"),
             "publisher": invite["publisher"], "identityTrust": "introduced_by_invite"}
+    # Only stage booleans leave the private journal; never request/response bytes.
+    kept["progress"] = {
+        "requestUploaded": state.get("requestUploaded") is True,
+        "recipientBound": "claim" in state,
+        "grantRecorded": "grantAck" in state,
+        "grantPublished": state.get("publicationConfirmed") is True,
+        "responsePrepared": "responseObject" in state,
+        "attached": state.get("attached") is True,
+    }
     if now_ms() >= invite["expiresAt"] and (state["status"] not in ("complete", "cancelled", "failed")
                                           or retryable_preparation(state)):
         kept["status"] = "expired"

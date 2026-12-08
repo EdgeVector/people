@@ -104,7 +104,7 @@ def materialize(service, state):
     rows = service.node.databases("list").get("databases") or []
     database = next((row for row in rows if row.get("id") == invite["databaseId"]), None)
     if (not database or database.get("publisher") != invite["publisher"]
-            or database.get("state") != "ready" or (database.get("may") or {}).get("read") is not True):
+            or database.get("state") != "ready" or not permission_ready(database.get("may"), invite["role"])):
         return
     # Native materialization has verified the ordinary log/grant. A publisher
     # grants after schemas and initial records, so that stream prefix is usable.
@@ -120,3 +120,15 @@ def materialize(service, state):
 def accept(service, state):
     return service.node.databases("accept", link=state["acceptance"]["link"],
                                   name=state.get("name"))["database"]
+
+
+def permission_ready(may, role):
+    """Use native effective admission; an existing stronger grant also counts."""
+    may = may or {}
+    if may.get("read") is not True:
+        return False
+    if role == "read":
+        return True
+    if role == "submit":
+        return may.get("propose") is True or may.get("write") is True
+    return role == "write" and may.get("write") is True

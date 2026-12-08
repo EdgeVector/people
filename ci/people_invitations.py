@@ -14,6 +14,8 @@ import uuid
 from node import OwnedNode
 from invitation_preparation import prove_permission_boundary, unpaid_preparation, safe_progress
 from invitation_preparation import refuse_invalid_join_name, refuse_occupied_join_name
+from invitation_wait import progress, ready
+from invitation_upgrades import prove_existing_read_upgrades
 from people_app import command, install, launcher_env, people, sdk, write_owned
 from people_app_environment import app_environment, connect_publisher, run_app_operation
 from people_paid_publisher import provisioned_publisher
@@ -43,18 +45,6 @@ def worker(node):
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=5)
-
-
-def progress(node, operation):
-    return sdk(node, "invite-status", operationId=operation)
-
-
-def ready(node, operation):
-    def usable(value):
-        require(value["status"] not in ("failed", "expired", "cancelled"), "people_invitation_not_terminal",
-                detail=safe_progress(value))
-        return value["status"] == "ready"
-    return until("people_invitation_ready", lambda: progress(node, operation), usable)
 
 
 def record(node, database, key):
@@ -171,8 +161,9 @@ def paid_operation(programs, root, publisher, recipient, database, previous):
     raced = people(recipient, "db", "create", "ci-invite-raced")["id"]
     # Both sides resume saved operations after the initial commands have exited.
     stage("process_workers_and_download")
-    with worker(publisher), worker(recipient):
-        result = ready(recipient, join_id)
+    with worker(publisher) as owner_worker, worker(recipient) as recipient_worker:
+        workers = (("publisher", owner_worker), ("recipient", recipient_worker))
+        result = ready(recipient, join_id, publisher=publisher, publisher_operation=request_id, workers=workers)
         require(result["databaseId"] == database and result["role"] == "submit", "people_invitation_database")
         local = people(recipient, "db", "list")
         require(any(row["id"] == occupied and row.get("name") == "ci-invite-occupied" for row in local)
@@ -185,9 +176,12 @@ def paid_operation(programs, root, publisher, recipient, database, previous):
         prove_cancel(publisher, recipient, database)
         stage("refuse_second_recipient")
         prove_single_use(programs, root, publisher, database, created["invitation"], result["recipient"])
+        prove_existing_read_upgrades(publisher, recipient, workers, await_text)
     stage("restart_and_exact_grant_publication")
-    with worker(publisher), worker(recipient):
-        require(ready(recipient, join_id)["status"] == "ready", "people_invitation_restart_recovery")
+    with worker(publisher) as owner_worker, worker(recipient) as recipient_worker:
+        workers = (("publisher", owner_worker), ("recipient", recipient_worker))
+        require(ready(recipient, join_id, publisher=publisher, publisher_operation=request_id,
+                      workers=workers)["status"] == "ready", "people_invitation_restart_recovery")
         completed = progress(publisher, request_id)
         require(completed["status"] == "complete" and completed.get("grantPublished") is True
                 and len(completed.get("grantEntryHash", "")) == 64, "people_invitation_exact_grant_publication")

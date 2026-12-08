@@ -10,7 +10,8 @@ from support import OperationError, require
 
 
 def safe_progress(value):
-    return json.dumps({"status": value.get("status"), "diagnostic": value.get("diagnostic")})
+    return json.dumps({"status": value.get("status"), "diagnostic": value.get("diagnostic"),
+                       "progress": value.get("progress"), "hasError": bool(value.get("error"))})
 
 
 def refuse_invalid_join_name(node, invitation, request_id):

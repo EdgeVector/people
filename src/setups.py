@@ -12,10 +12,7 @@ from lastdb import LastDBError, PeopleError
 from sharing import may
 
 
-SHARED_ALBUMS = "shared-albums"
-VERSION = 1
-ALBUM_SCHEMAS = ("Album", "AlbumItem", "Photo", "Comment")
-CATALOG = Path(__file__).resolve().parents[1] / "setups" / "shared-albums-v1"
+ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "people/DatabaseSetup"
 LABEL = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 DEFINITION_ID = re.compile(r"[0-9a-f]{64}\Z")
@@ -23,6 +20,22 @@ CONTRACT_FIELDS = ("descriptive_name", "purpose_statement", "schema_type")
 # A setup record whose database_id starts with this holds the create's retry
 # key: the create did not return an id yet.
 PENDING = "pending-key:"
+# shared-albums keeps its own files. last-social-v1 references those four and
+# adds Post, Reaction and Member. The retry key is "{name}:{version}:{local}".
+HEARTH = (
+    ("setups/shared-albums-v1", "Album"),
+    ("setups/shared-albums-v1", "AlbumItem"),
+    ("setups/shared-albums-v1", "Photo"),
+    ("setups/shared-albums-v1", "Comment"),
+)
+SETUPS = {
+    "shared-albums": (1, HEARTH),
+    "last-social-v1": (1, HEARTH + (
+        ("setups/last-social-v1", "Post"),
+        ("setups/last-social-v1", "Reaction"),
+        ("setups/last-social-v1", "Member"),
+    )),
+}
 
 
 class Setups:
@@ -32,8 +45,9 @@ class Setups:
 
     def open(self, args):
         setup = args["setupName"]
-        version = args.get("requiredVersion", VERSION)
-        if setup != SHARED_ALBUMS or type(version) is not int or version != VERSION:
+        spec = SETUPS.get(setup) if isinstance(setup, str) else None
+        version = args.get("requiredVersion", spec[0] if spec else None)
+        if spec is None or type(version) is not int or version != spec[0]:
             raise PeopleError("choose a supported People database setup and version")
         selectors = set(args) & {"databaseId", "localName"}
         if len(selectors) != 1:
@@ -45,21 +59,18 @@ class Setups:
         finish = args.get("finishExisting") is True
         if finish and selector != "databaseId":
             raise PeopleError("select an owned database by ID to finish setup")
-        definitions = {}
-        for name in ALBUM_SCHEMAS:
-            request = json.loads((CATALOG / f"{name}.json").read_text())
-            definitions[request["schema"]["name"]] = request
+        definitions = load_definitions(spec[1])
         if selector == "databaseId":
             database = self.database(value)
             if finish:
                 if not may(database, "grant") or not database.get("name"):
                     raise PeopleError("select a named database you own to finish setup")
                 database, verified = self.provision(
-                    database["name"], definitions, existing=database)
+                    setup, version, database["name"], definitions, existing=database)
             else:
-                verified = self.verify(value, definitions)
+                verified = self.verify(setup, value, definitions)
         else:
-            database, verified = self.provision(value, definitions)
+            database, verified = self.provision(setup, version, value, definitions)
         return {"databaseId": database["id"], "name": database.get("name"),
                 "setupName": setup, "version": version, "definitions": verified}
 
@@ -69,9 +80,9 @@ class Setups:
             raise PeopleError("select a ready whole-database share by ID")
         return row
 
-    def provision(self, name, definitions, *, existing=None):
+    def provision(self, setup, version, name, definitions, *, existing=None):
         # Save a retry key before the create request so a lost reply is retryable.
-        key = f"{SHARED_ALBUMS}:{VERSION}:{name}"
+        key = f"{setup}:{version}:{name}"
         saved = self.node.get_record(SCHEMA, key)
         if saved is None:
             saved = self.reserve(name, key, existing)
@@ -89,13 +100,13 @@ class Setups:
         if database_id != stored:
             saved = self.bind(key, saved, database_id)
         if saved["fields"]["ready"]:
-            return database, self.verify(database_id, definitions)
-        installed = self.verify(database_id, definitions, allow_missing=True)
+            return database, self.verify(setup, database_id, definitions)
+        installed = self.verify(setup, database_id, definitions, allow_missing=True)
         missing = [request for schema, request in definitions.items() if schema not in installed]
         if missing:
             with ThreadPoolExecutor(max_workers=len(missing)) as pool:
                 list(pool.map(lambda request: self.install(database_id, request), missing))
-        verified = self.verify(database_id, definitions)
+        verified = self.verify(setup, database_id, definitions)
         self.save(key, saved, {"database_id": database_id, "ready": True})
         return database, verified
 
@@ -162,7 +173,7 @@ class Setups:
             # A concurrent install can win. The full catalog check verifies
             # what actually exists before declaring this setup ready.
 
-    def verify(self, database_id, definitions, *, allow_missing=False):
+    def verify(self, setup, database_id, definitions, *, allow_missing=False):
         listed = self.node.databases(
             "schemas", database=database_id, include_full=True, include_definition_ids=True)
         rows = {row["name"]: row for row in listed["schemas"]}
@@ -172,9 +183,23 @@ class Setups:
             if row is None and allow_missing:
                 continue
             if not matches(row, request):
-                raise PeopleError(f"{name} does not match the shared-albums version 1 setup")
+                raise PeopleError(mismatch(setup, name))
             verified[name] = row["definition_id"]
         return verified
+
+
+def load_definitions(files):
+    definitions = {}
+    for folder, stem in files:
+        request = json.loads((ROOT / folder / f"{stem}.json").read_text())
+        definitions[request["schema"]["name"]] = request
+    return definitions
+
+
+def mismatch(setup, name):
+    if setup == "shared-albums":
+        return f"{name} does not match the shared-albums version 1 setup"
+    return f"{name} does not match the {setup} version 1 setup"
 
 
 def declaration(database_id, request):

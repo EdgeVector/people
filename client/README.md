@@ -1,6 +1,6 @@
 # People client for JavaScript apps
 
-This client ships with People 1.1.0. Install a matching LastDB release whose
+This client ships with People 1.2.0. Install a matching LastDB release whose
 supported owner API range includes 55 and advertises the `mailbox` extension.
 The People install probe checks those requirements without a cloud account.
 Sharing additionally needs the matching relay and encrypted mailbox backend.
@@ -202,6 +202,9 @@ const verified = await people.setupDatabase({
 const albums = root.select(verified.databaseId);
 albums.rememberDefinition('social/Album', verified.definitions['social/Album']!);
 ```
+
+`last-social-v1` is the same call with `setupName: 'last-social-v1'`. It places
+those four schemas plus `social/Post`, `social/Reaction`, and `social/Member`.
 
 Access comes from publisher-signed grant entries on the LastDB chain. The
 member role is `read`, `submit`, or `write` (`write` = direct, `submit` =

@@ -68,7 +68,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   block lists the full names for read and for write.
 - `setups/shared-albums-v1/` holds the schema definitions of the
   `shared-albums` version 1 setup. This is the only copy of the
-  definitions. Shared databases are whole-database shares. Member access
+  definitions. `last-social-v1` references those four files and adds
+  `Post`, `Reaction`, and `Member` under `setups/last-social-v1/`.
+  Shared databases are whole-database shares. Member access
   is the per-member chain role (`read`, `submit`, or `write`)
   from publisher-signed grant entries: `write` publishes Direct entries on the
   member's own stream, `submit` sends Proposals, `read`/`any` are read only.

@@ -1,0 +1,39 @@
+{
+  "app_id": "social",
+  "schema": {
+    "name": "social/Post",
+    "descriptive_name": "Post",
+    "purpose_statement": "One post in a family share. The hash coordinate post_id is a UUID v7.",
+    "schema_type": "Hash",
+    "record_keys": {
+      "primary": {
+        "kind": "hash"
+      },
+      "alternates": {}
+    },
+    "fields": [
+      "title",
+      "body",
+      "kind",
+      "album_id",
+      "created_at",
+      "updated_at"
+    ],
+    "field_types": {
+      "title": "String",
+      "body": "String",
+      "kind": "String",
+      "album_id": "String",
+      "created_at": "DateTime",
+      "updated_at": "DateTime"
+    },
+    "field_descriptions": {
+      "title": "Optional post title.",
+      "body": "Post text.",
+      "kind": "Post kind: text, photos, or album.",
+      "album_id": "Optional album_id when this post refers to an album.",
+      "created_at": "When this post was created, RFC 3339.",
+      "updated_at": "When this post was last updated, RFC 3339."
+    }
+  }
+}

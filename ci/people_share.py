@@ -2,7 +2,8 @@
 
 Two legs run it side by side, each from its own fresh identities (`SHARE_PART`, set by `dev-sharing.yml`):
 `people-share` runs the shared albums, and `people-share-roles` runs the role check, whose
-short grant period (`SHORT_GRANT`) is a fixed wait.
+short grant period (`SHORT_GRANT`) is a fixed wait. The albums leg also proves
+`last-social-v1` on the fresh publisher before that share.
 """
 
 import fcntl
@@ -10,6 +11,7 @@ import json
 import os
 import uuid
 
+from last_social import prove_last_social
 from people_app import (SETUP, expect_setup_offline, install, observe_access,
                         open_content_apps, pick, read_album, read_records, report_content_flow, sdk,
                         people, write_owned)
@@ -198,6 +200,7 @@ def roles_only(programs, root, publisher, recipient):
 def transfer(programs, root, publisher, recipient):
     if PART == "roles":
         return roles_only(programs, root, publisher, recipient)
+    prove_last_social(programs, root, publisher)
     name = f"ci-people-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
     if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
         install(publisher, root, revision)

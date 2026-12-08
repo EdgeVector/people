@@ -1,0 +1,33 @@
+{
+  "app_id": "social",
+  "schema": {
+    "name": "social/Member",
+    "descriptive_name": "Member",
+    "purpose_statement": "One person in this share. The hash coordinate is that person's node key.",
+    "schema_type": "Hash",
+    "record_keys": {
+      "primary": {
+        "kind": "hash"
+      },
+      "alternates": {}
+    },
+    "fields": [
+      "node_key",
+      "display_name",
+      "joined_at",
+      "avatar_photo_id"
+    ],
+    "field_types": {
+      "node_key": "String",
+      "display_name": "String",
+      "joined_at": "DateTime",
+      "avatar_photo_id": "String"
+    },
+    "field_descriptions": {
+      "node_key": "Node key of this member. The hash coordinate is this key.",
+      "display_name": "Name shown for this member.",
+      "joined_at": "When this member joined, RFC 3339.",
+      "avatar_photo_id": "photo_id of the avatar. Only the owner's card stores one."
+    }
+  }
+}

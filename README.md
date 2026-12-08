@@ -127,6 +127,8 @@ lists the extension `databases`. The JSON body carries `action`:
 `declare_schema` sends `app_id` from the catalog on the app socket and on the
 owner socket. The shared-albums catalog uses `app_id` `social` and the names
 `social/Album`, `social/AlbumItem`, `social/Photo`, and `social/Comment`.
+`last-social-v1` uses that same `app_id` and adds `social/Post`,
+`social/Reaction`, and `social/Member`.
 LastDB stores those names. They are not in `access.read` or `access.write`.
 The read list and the write list are the nine `people/<Name>` schemas. The
 installer stores each manifest schema under the app id, so local name `Person`
@@ -153,7 +155,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `circle list`, `circle show CIRCLE` | Circles, their members, and their linked databases |
 | `circle set CIRCLE [--members A,B] [--link DB=ROLE] [--unlink DB] [--rename NAME]` | Create a circle, or change the named parts of one |
 | `circle remove CIRCLE` | Remove a circle and the access it grants |
-| `db create NAME [--org] [--setup shared-albums]` | Create a whole-database share or an Org database (writers get `write` grants), optionally from a named setup |
+| `db create NAME [--org] [--setup shared-albums or last-social-v1]` | Create a whole-database share or an Org database (writers get `write` grants), optionally from a named setup |
 | `db verify ID --setup NAME [--finish]` | Verify a database against a named setup |
 | `db attach-app DB APP [--org NAME] [--command NAME]` | Prepare an installed app and save its database for Org |
 | `db app-binding ORG APP` | Read an app's saved database and command |
@@ -299,6 +301,15 @@ IDs. Add `--finish` to install missing schemas in an owned database.
 Additive schema updates can introduce more fields under the same name. When
 replacing a record, read it first, retain the fields and keys you aren't
 editing, and send the replacement against the record's current revision.
+
+`people db create family --setup last-social-v1` creates a Family whole-database
+share and places seven schemas: `social/Album`, `social/AlbumItem`,
+`social/Photo`, `social/Comment`, `social/Post`, `social/Reaction`, and
+`social/Member`. The first four are the shared-albums files.
+`people db verify ID --setup last-social-v1` checks that share. Add `--finish`
+to install a missing schema in an owned database. The 1.0 contract for
+`last-social-v1` is that changes only add fields. A breaking change gets a new
+setup name.
 
 ## Sharing proposals from apps
 
@@ -533,7 +544,7 @@ the app socket, with `people` registered:
 
 | Mode | What it proves |
 | --- | --- |
-| `people-share` | Save a contact, set up `shared-albums`, grant, invite, accept and read on a whole-database share, with two scoped content clients; after accept, a `social/Photo` with a full `file` and an `inline_file` thumbnail reaches the recipient byte-identical (needs LastDB shared file sync / API v48+) |
+| `people-share` | Save a contact, set up `shared-albums`, grant, invite, accept and read on a whole-database share, with two scoped content clients; after accept, a `social/Photo` with a full `file` and an `inline_file` thumbnail reaches the recipient byte-identical (needs LastDB shared file sync / API v48+). On the fresh publisher it also proves `last-social-v1`: the seven schemas, one record of each, an added optional field, and a refused field-type change |
 | `people-circles` | Circles grant submit from the chain role, Comment proposals, app sharing requests, grants changed outside People, direct grant, and circle edits that keep the stronger grant |
 | `people-prepare` | The manifest and schemas produce a valid unsigned registry declaration for this commit on a fresh node |
 | `people-link` | Deliver via `grant#any` plus a People consent-code hand-off |

@@ -57,9 +57,13 @@ The body of every object at `addr(n)` stays encrypted to the invitee, using that
 
 The inviter persists one `n` per contact. The first post uses the saved `n`, or 0 when none is saved. After a successful upload the inviter stores that `n` as used and the next post uses `n + 1`. On a write-once 409 for a different object, the inviter increments `n` and retries at the new address. It keeps the exact sealed bytes of the object it is retrying, and it seals again only because the address changed. It does not write a second object at the address that returned 409.
 
-The invitee persists one read cursor per contact. The cursor starts at -1, meaning no slot has been opened. Each pass probes `cursor + 1` through `cursor + 8` inclusive (eight addresses). A missing object is a gap. The invitee still reads the rest of the window, so a slot deleted by the 2-day lifecycle does not stall a later slot. When it opens a valid object at slot `k`, the cursor becomes `k`. Several objects in one window are handled in ascending slot order.
+The invitee persists one read cursor per contact. The cursor starts at -1, meaning no slot has been opened. Each pass probes `cursor + 1` through `cursor + 8` inclusive (eight addresses). A missing object inside that window is a gap. The invitee still reads the rest of the window, so a slot deleted by the 2-day lifecycle does not stall a later slot that is still inside the window. When it opens a valid object at slot `k`, the cursor becomes `k`. Several objects in one window are handled in ascending slot order. A present object that fails verification does not move the cursor past it. The next pass reads that slot again.
 
-The cost is one short poll window per saved contact. A later escalation, not in this version, is a per-recipient notification address.
+The eight-slot window covers the retention gap and about seven re-post intervals of offline time. It does not cover a longer gap. The inviter's counter persists across invites, so a contact that is offline while slots `cursor + 1` through `cursor + 8` are posted and then deleted would otherwise probe those same absent addresses forever.
+
+When that window is entirely absent, and this contact's last catch-up was at least 24 hours ago (or it has never run), the same pass probes checkpoints `cursor + 16`, `+32`, `+64`, `+128`, `+256`, `+512`, and `+1024`, in that order, and stops at the first address that exists. If none exist, the cursor stays. An empty window is also the state before the first post, so the cursor is not moved merely because the window was empty. If checkpoint `k` exists, the invitee binary-searches `(cursor, k]` for the lowest present slot `m` (at most 10 fetches), opens `m` and the later present slots through `k` in order, and sets the cursor to the highest slot it opened. A gap wider than 1024 slots waits for the per-recipient notification address.
+
+The steady-state cost is one short poll window per saved contact. A catch-up adds at most those seven checkpoints and the binary search, and only after a full day of an empty window. A later escalation, not in this version, is a per-recipient notification address.
 
 ## Three objects
 
@@ -115,7 +119,7 @@ The domain string in the tree is `people-invite-response-v1`. A shorthand `lastd
 
 The address is stable for the life of the invite. It does not include `n`. The acceptance is the one object at that address. The inviter computes the same address from the secret it chose, fetches it, and opens it.
 
-An accountless invitee uploads with the voucher in the latest invite. The paid inviter registers that voucher with the existing `register_voucher` call: hash domain `lastdb-invite-voucher-v1`, `address` equal to this response address, `ends_at_ms` at most 24 hours ahead. Each re-post registers a fresh voucher for that same address. This spec does not add a voucher API. A paid invitee uses the ordinary paid upload and the invite omits `voucher`.
+An accountless invitee uploads with the voucher carried in the newest opened invite whose registration is still inside 24 hours. A slot can remain readable after that voucher has expired. The expired voucher is not upload authorization. The paid inviter registers each voucher with the existing `register_voucher` call: hash domain `lastdb-invite-voucher-v1`, `address` equal to this response address, `ends_at_ms` at most 24 hours ahead. Each re-post registers a fresh voucher for that same address. This spec does not add a voucher API. A paid invitee uses the ordinary paid upload and the invite omits `voucher`.
 
 ### Join material
 
@@ -137,7 +141,7 @@ An invite is logically valid for 7 days (`expiresAt - issuedAt` = `7 * 24 * 60 *
 
 Each upload is a fresh write-once object at the next slot. The inviter's node re-posts about every 24 hours, under the 2-day deletion window and the 24-hour voucher cap, until the invite is accepted, cancelled, or past 7 days.
 
-A re-post at about 24 hours leaves a successor slot in place before the previous slot's 48-hour life ends, and it replaces the voucher before the 24-hour cap. The logical end stays on `expiresAt`. After `expiresAt`, or after cancellation, the inviter posts no further invite slot. Cancellation before acceptance uploads one invite object at the next slot with `status` `cancelled` and the same `inviteId`, then stops. An invitee that already opened an earlier slot and then opens that object does not write an acceptance.
+A re-post at about 24 hours, and no later than 24 hours, leaves a successor slot in place before the previous slot's 48-hour life ends, and it replaces the voucher before the 24-hour cap. Object retention is not voucher validity: the previous object can still be fetched after its voucher has expired, and the accountless invitee uses the newest invite whose voucher is still inside the cap. The logical end stays on `expiresAt`. After `expiresAt`, or after cancellation, the inviter posts no further invite slot. Cancellation before acceptance uploads one invite object at the next slot with `status` `cancelled` and the same `inviteId`, then stops. An invitee that already opened an earlier slot and then opens that object does not write an acceptance.
 
 Access after acceptance ends by the grant's `until_ms`, the existing rule. There is no revoke.
 
@@ -157,18 +161,21 @@ The link-paste `MAX_LINK_BYTES` of 24 KiB is unchanged. It bounds `people-invite
 
 ## Local state
 
-M3 stores the inviter's per-contact slot counter and the invitee's per-contact cursor in People private state, beside the existing invitation journal. Existing journal records are not rewritten. A missing counter means `n = 0`. A missing cursor means `-1`.
+M3 stores the inviter's per-contact slot counter, the invitee's per-contact cursor, and the time of that contact's last catch-up in People private state, beside the existing invitation journal. Existing journal records are not rewritten. A missing counter means `n = 0`. A missing cursor means `-1`. A missing catch-up time means the catch-up has never run.
 
 ## M3 acceptance
 
 M3 checks the types on two fresh DEV nodes through `POST /v1/x/mailbox` `seal` and `open`, with no upload. One node seals each object; the other opens it. The opened payload, signer, purpose, and header address must match this spec. App scope must refuse the same object on a different app id.
 
-The end-to-end check must include an invite picked up on day 3 after one re-post:
+M3 also checks the empty-window catch-up. Slots `cursor + 1` through `cursor + 8` are absent, a later slot at one checkpoint (`cursor + 16` through `cursor + 1024`) is present, and the invitee opens it and advances the cursor to that slot. When every checkpoint is absent, the cursor stays where it is.
 
-1. At t = 0 the inviter uploads the invite at slot `n`.
-2. At about t = 24h the inviter re-posts the same logical invite at slot `n + 1`, with a fresh voucher, and does not upload again before the pickup.
-3. At t = 60h the invitee's cursor is still below `n`. Slot `n` is past its 48-hour life and is absent. Slot `n + 1` is still inside its 48-hour life. The invitee probes `cursor + 1` through `cursor + 8`, opens slot `n + 1`, and writes the acceptance to the response address. The inviter returns join material at the next slot.
-4. The check fails if pickup required the t = 0 object, a day inside the address, a second object at one address, or a change to R2 lifecycle or the voucher cap.
+The end-to-end check must include an invite picked up on day 3 after a re-post. The accountless path is part of the check. Object retention and voucher validity are separate:
+
+1. At t = 0 the inviter uploads the invite at slot `n`, with a voucher registered at t = 0.
+2. At about t = 24h the inviter re-posts the same logical invite at slot `n + 1`, with a fresh voucher. This is the re-post that keeps the invite available after slot `n` is deleted.
+3. At about t = 48h the inviter re-posts again at slot `n + 2`, with a fresh voucher. The voucher from t = 24h expires at about t = 48h, while the object at `n + 1` can remain readable until about t = 72h. The t = 48h voucher is what authorizes an accountless upload on day 3.
+4. At t = 60h the invitee's cursor is still below `n`. Slot `n` is past its 48-hour life and is absent. The invitee probes `cursor + 1` through `cursor + 8`, opens the live re-post at `n + 2` (and `n + 1` if it is still present), and writes the acceptance to the response address using the voucher from slot `n + 2`. That voucher was registered at about t = 48h and remains inside the 24-hour cap. The inviter returns join material at the next slot.
+5. The check fails if pickup required the t = 0 object, if the acceptance used the voucher from t = 0 or t = 24h, if a day was inside the address, if a second object was written at one address, or if R2 lifecycle or the voucher cap was changed.
 
 ## Out of scope for this version
 

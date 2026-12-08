@@ -1,7 +1,7 @@
 """Prove Deliver (grant#any read) with a People consent-code hand-off.
 
 People creates the database. The owner grants public read on the chain, mints
-a consent code (no ExeMem share_link), and the reader accepts by pasting it.
+a consent code (no LastDB Cloud share_link), and the reader accepts by pasting it.
 No snapshots. Grants only add, so this recipe proves the open path only.
 """
 

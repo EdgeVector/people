@@ -39,7 +39,7 @@ name: DEV sharing
 # - lastdb_release → that nightly tag's published Linux archive. The local
 #   reference relay is built from the source commit named by the archive.
 # - Neither input (a push, the schedules, and a dispatch that names no build,
-#   such as the ExeMem deploy gate) → the newest published nightly of
+#   such as the LastDB Cloud deploy gate) → the newest published nightly of
 #   EdgeVector/lastdb, built from that nightly's source commit. Nightlies
 #   ship only the Apple silicon archive since EdgeVector/lastdb#1985, and the
 #   sharing jobs run on Linux, so the archive cannot be the build under test.
@@ -80,7 +80,7 @@ on:
         description: "Build LastDB from this 40-hex commit. Mutually exclusive with lastdb_release. Empty (with no lastdb_release) selects the newest published nightly"
         type: string
       relay_url:
-        description: "ExeMem DEV relay origin (https://….execute-api….amazonaws.com), no /relay path and no credentials. Empty uses LASTDB_DEV_ENVIRONMENTS_JSON (or environments.dev.exemem_api fallback)"
+        description: "LastDB Cloud DEV relay origin (https://….execute-api….amazonaws.com), no /relay path and no credentials. Empty uses LASTDB_DEV_ENVIRONMENTS_JSON (or environments.dev.cloud_api fallback)"
         type: string
       people_install_revision:
         description: "For a sharing mode, optionally install this exact signed People source from the registry"
@@ -394,7 +394,7 @@ jobs:
           retention-days: 1
           overwrite: true
 
-# Explicit live dispatches share the ExeMem DEV relay. Keep their ordered log
+# Explicit live dispatches share the LastDB Cloud DEV relay. Keep their ordered log
 # writer to one run at a time. Local reference_relay runs have isolated data.
   turn:
     name: Wait for the DEV relay turn
@@ -629,7 +629,7 @@ jobs:
   # Isolated live DEV job: runs only on explicit workflow_dispatch with live_check=true
   # (never on pull_request), so secrets.LASTDB_DEV_ENVIRONMENTS_JSON is never reachable from PRs.
   sharing-live:
-    name: ${{ matrix.mode }} on ExeMem DEV
+    name: ${{ matrix.mode }} on LastDB Cloud DEV
     needs: [recipe-syntax, new-nightly, build-lastdb, turn]
     if: >-
       always() &&
@@ -798,7 +798,7 @@ jobs:
             printf 'RELAY_URL=%s\n' "$url"
             printf 'LASTDB_RELAY_URL=%s\n' "$url"
           } >> "$GITHUB_ENV"
-          printf 'ExeMem DEV relay origin resolved from `%s` (`/relay/v1`)\n' "$source_label" >> "$GITHUB_STEP_SUMMARY"
+          printf 'LastDB Cloud DEV relay origin resolved from `%s` (`/relay/v1`)\n' "$source_label" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the LastDB app SDK for content reads
         if: matrix.mode == 'people-share'
         run: |

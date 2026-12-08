@@ -1,7 +1,7 @@
 """Comment ownership, schema upgrade, and proposal settlement for people-circles.
 
 Proposals settle on the signed chain. Status comes from the write status call and
-local record reads — not ExeMem mutation-log inbox/list APIs.
+local record reads — not LastDB Cloud mutation-log inbox/list APIs.
 """
 
 import uuid

@@ -21,7 +21,7 @@ is needed. Both package manifests and the app carry the same version.
 People manages verified contacts, reusable circles, consent-code invites, and
 encrypted single-use invitation conversations. For
 schemas, records, and files, use `connect` and `select` from `@lastdb/app-sdk`.
-Point both at the same LastDB home. The publisher needs a connected ExeMem
+Point both at the same LastDB home. The publisher needs a connected LastDB Cloud
 account.
 
 | Method | Command it runs |

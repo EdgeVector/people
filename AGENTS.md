@@ -47,11 +47,11 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   calls use `POST /v1/read` and `POST /v1/write`.
 - `ci/` holds the DEV sharing recipes run by `dev-sharing.yml`. Database and
   stream/device ids are Hex32 (64 lowercase hex), not UUID. DEV sharing takes
-  a `RELAY_URL` (ExeMem DEV origin for `/relay/v1`). Pin `lastdb_source_sha` at
+  a `RELAY_URL` (LastDB Cloud DEV origin for `/relay/v1`). Pin `lastdb_source_sha` at
   or after the EdgeVector/lastdb#2186 merge
   `4ede9c2c55c1ad13063d067b897e68acaa41ad08` (API_VERSION 55; grants decide
   direct vs proposal writes; no `multi_writer` / birth `policy`). Hosted DEV
-  legs that publish member Direct entries also need exemem-infra serving relay
+  legs that publish member Direct entries also need lastdb-infra serving relay
   revision 7. A database row reports `default`, `may` and `role`; People reads
   no `kind`, `access`, `selfAccess` or `policy`. `relays` is read-only;
   nodes also get `LASTDB_RELAY_URL`. There is no revoke: grants only add,
@@ -77,7 +77,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
-- Main-push and nightly sharing recipes use `reference_relay` with fresh synthetic identities in a loopback-only CI network namespace. The scale recipe is excluded from ExeMem DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
+- Main-push and nightly sharing recipes use `reference_relay` with fresh synthetic identities in a loopback-only CI network namespace. The scale recipe is excluded from LastDB Cloud DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
 
 - No tests. Pull requests get syntax, manifest and `--help` checks.
   The Org repository runs the launcher operation against People's `db app-binding`
@@ -110,11 +110,10 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   version to lie within that window. It fails with `people_dev_listing_mismatch`
   for an incompatible/wrong app or source, and with
   `people_dev_listing_missing_for_api` when it finds none. The fix is to
-  republish, not to change the recipe. Publication belongs to the registry's
-  generic `scripts/dev_node.py` procedure: follow its
-  [Standing DEV node](https://github.com/EdgeVector/lastdb-app-registry#standing-dev-node)
-  instructions and `brain get sop-publish-app-to-dev-registry --type sop`.
-  It uses the standing node's own key and ExeMem account, places manifest
+  republish, not to change the recipe. Publication uses the standing DEV
+  publisher node procedure (`lastdb app publish --env dev --channel next` via
+  `scripts/dev_node.py` and `brain get sop-publish-app-to-dev-registry --type sop`).
+  It uses the standing node's own key and LastDB Cloud account, places manifest
   schemas, publishes and verifies the exact signed entry with native
   `lastdb app list`. Use a dependency-aware LastDB release. People's product
   validation runs in CI through `ci/people_prepare.py`; publication does not

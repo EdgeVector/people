@@ -31,7 +31,7 @@ class Member:
             owner.call("POST", "/api/apps/declare-schema", {"app_id": "people", "schema": schema},
                        expect_ok=False)
         self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith(("LASTDB_", "FOLDDB_", "EXEMEM_"))}
+                    if not key.startswith(("LASTDB_", "FOLDDB_"))}
         self.env.update(LASTDB_HOME=str(self.home), LASTDB_APP="people", LASTDB_APP_DATA=str(self.data),
                         LASTDB_APPS_ROOT=str(apps),
                         LASTDB_SOCKET_PATH=str(owner.socket.with_name("apps.sock")))

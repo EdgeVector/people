@@ -42,8 +42,7 @@ def prove_last_social(programs, root, publisher):
             "last_social_definitions")
     finished = people(publisher, "db", "verify", database, "--setup", SETUP, "--finish")
     require(finished["definitions"] == definitions, "last_social_verify")
-    for schema, key, record in records(database, node_key):
-        round_trip(publisher, database, schema, key, record)
+    round_trip(publisher, database, records(database, node_key))
     previous = definitions[POST]
     upgraded, fields = add_place(publisher, database)
     require(HEX32.fullmatch(upgraded) and upgraded != previous, "last_social_new_definition")
@@ -114,18 +113,31 @@ def photo_record():
     }
 
 
-def round_trip(node, database, schema, key, record):
+def round_trip(node, database, samples):
+    """One write of every sample, then one keyed read, then a local compare."""
+    prepared = [prepare(database, schema, key, record) for schema, key, record in samples]
+    written = content_json(node, "POST", "/v1/write", {
+        "mutations": [item["mutation"] for item in prepared],
+    })
+    require(written.get("written") == len(prepared), "last_social_write")
+    page = content_json(node, "POST", "/v1/read", {"reads": [item["read"] for item in prepared]})
+    results = page.get("results")
+    require(isinstance(results, list) and len(results) == len(prepared), "last_social_read_pages")
+    for item, result in zip(prepared, results):
+        rows = result.get("records") if isinstance(result, dict) else None
+        got = rows[0].get("record") if isinstance(rows, list) and len(rows) == 1 else None
+        label = item["schema"].split("/")[-1].lower()
+        require(got == item["record"], "last_social_read_%s" % label,
+                detail="%s != %s" % (got, item["record"]))
+
+
+def prepare(database, schema, key, record):
     key_value = key if isinstance(key, dict) else {"hash": key}
-    label = schema.split("/")[-1].lower()
     update = {"schema": schema, "key_value": key_value, "mutation_type": "create", "record": record}
-    written = content_json(node, "POST", "/v1/write", {"mutations": [owned_item(database, update)]})
-    require(written.get("written") == 1, "last_social_write_%s" % label)
-    page = content_json(node, "POST", "/v1/read", {"reads": [{
-        "database": database, "schema": schema, "key": record_key(key_value),
-    }]})
-    rows = (page.get("results") or [{}])[0].get("records")
-    got = rows[0].get("record") if isinstance(rows, list) and len(rows) == 1 else None
-    require(got == record, "last_social_read_%s" % label, detail="%s != %s" % (got, record))
+    return {
+        "schema": schema, "record": record, "mutation": owned_item(database, update),
+        "read": {"database": database, "schema": schema, "key": record_key(key_value)},
+    }
 
 
 def add_place(node, database):

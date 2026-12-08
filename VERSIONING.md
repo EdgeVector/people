@@ -12,8 +12,13 @@ A `stable` registry channel is a distribution lane. It does not change the app's
 - Shared databases use publisher-signed grants. `write` permits direct publication, `submit` permits proposals, and `read` permits reads. Existing data and bindings remain usable across compatible app upgrades.
 
 People 1.1 requires owner API 55 within the node's advertised supported window
-and the advertised `mailbox` app extension. Hosted sharing requires relay
-revision 7. The install probe reads only version metadata on its selected
+and the advertised `mailbox` app extension. The supported production baseline
+for its invitation flow is LastDB stable 0.23.96. The signed nightly
+`0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately in DEV.
+The existing install probe enforces interface metadata, not a Native patch or
+build floor: 0.23.95 can pass the probe while retaining the unpaid-to-paid
+recovery defect. Hosted sharing requires relay revision 7.
+The install probe reads only version metadata on its selected
 capability socket; record, grant and mailbox operations use the restricted app
 socket. The 1.0.x releases remain available for alpha installations without
 mailbox support. Its consent-code formats and existing commands are unchanged.

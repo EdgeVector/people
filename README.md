@@ -17,8 +17,13 @@ direct member publication and whole-database stream discovery also require a
 relay serving revision 7. Upgrade that backend before publishing this app cohort.
 
 People 1.1 adds encrypted single-use invitations and requires the LastDB
-`mailbox` app extension in addition to `databases`. The install probe refuses
-an older daemon. Existing People 1.0.18 releases and consent-code commands
+`mailbox` app extension in addition to `databases`. Its supported production
+baseline for this flow is LastDB stable **0.23.96**. The install probe checks
+the API window and mailbox metadata; it does not enforce a patch or build
+floor. A 0.23.95 node can pass that probe but has the unpaid-to-paid recovery
+defect, so upgrade before using this flow. The signed nightly
+`0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately in DEV.
+Existing People 1.0.18 releases and consent-code commands
 remain supported; the new invitation flow does not change their formats.
 
 ## Single-use invitations

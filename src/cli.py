@@ -53,7 +53,7 @@ COMMANDS = {
             flag("name"),
             flag("--org", action="store_true",
                  help="Organization database: grant writers `write` so they publish directly"),
-            flag("--setup", help="Install a named setup, for example shared-albums"),
+            flag("--setup", help="Install a named setup, for example shared-albums or last-social-v1"),
             SETUP_VERSION)),
         "verify": ("Verify a database against a named setup", (
             flag("database", help="Exact database ID"), flag("--setup", required=True), SETUP_VERSION,

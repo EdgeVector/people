@@ -1,0 +1,37 @@
+{
+  "app_id": "social",
+  "schema": {
+    "name": "social/Reaction",
+    "descriptive_name": "Reaction",
+    "purpose_statement": "One person's reaction to one record. The hash coordinate is social/Post: plus the target key. The range coordinate is the reactor's node key.",
+    "schema_type": "HashRange",
+    "record_keys": {
+      "primary": {
+        "kind": "hash_range",
+        "range_type": "String"
+      },
+      "alternates": {}
+    },
+    "fields": [
+      "target",
+      "kind",
+      "created_at"
+    ],
+    "field_types": {
+      "target": {
+        "Object": {
+          "database": "String",
+          "schema": "String",
+          "key": "String"
+        }
+      },
+      "kind": "String",
+      "created_at": "DateTime"
+    },
+    "field_descriptions": {
+      "target": "The record this reaction is about: database, schema, and key.",
+      "kind": "Reaction kind: like, love, laugh, wow, sad, or care.",
+      "created_at": "When this reaction was written, RFC 3339."
+    }
+  }
+}

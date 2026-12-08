@@ -31,6 +31,12 @@ scoped by selected node home. Invitation lifetime is independent of the app's
 release version; the initial flow fixes its access end at creation and never
 silently renews it.
 
+People 1.2 adds the `last-social-v1` setup: the four shared-albums schemas plus
+`social/Post`, `social/Reaction`, and `social/Member`. That setup's own contract
+stays at version 1. Changes to it only add fields, and a breaking change gets a
+new setup name. Existing `shared-albums` commands, keys, and records continue
+to resolve.
+
 Breaking a supported command, JSON envelope, client interface, key layout or stored-data compatibility requires a major release. Compatible additions are minor releases; compatible fixes, documentation and release tooling are patches.
 
 ## Version sources and release evidence

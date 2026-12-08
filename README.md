@@ -16,18 +16,96 @@ Contacts work offline. Publishing and sharing need a connected LastDB Cloud acco
 direct member publication and whole-database stream discovery also require a
 relay serving revision 7. Upgrade that backend before publishing this app cohort.
 
+People 1.1 adds encrypted single-use invitations and requires the LastDB
+`mailbox` app extension in addition to `databases`. Its supported production
+baseline for this flow is LastDB stable **0.23.96**. The install probe checks
+the API window and mailbox metadata; it does not enforce a patch or build
+floor. A 0.23.95 node can pass that probe but has the unpaid-to-paid recovery
+defect, so upgrade before using this flow. The signed nightly
+`0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately in DEV.
+Existing People 1.0.18 releases and consent-code commands
+remain supported; the new invitation flow does not change their formats.
+
+## Single-use invitations
+
+The publisher needs a paid LastDB cloud account; joining does not require one.
+Prepare the content app's schemas in an owned database, then create one link:
+
+```sh
+people invitation create canvas --app vectorplace --role submit --request-id UUID --serve
+```
+
+The recipient pastes the returned `people-invite-v1.` link on standard input:
+
+```sh
+people invitation inspect --app vectorplace
+people invitation join --app vectorplace --request-id UUID
+people invitation process --watch
+people invitation status UUID
+```
+
+Inspect verifies the publisher, database, role and end locally without sending
+a claim. VectorPlace uses it to show those details before explicit Join.
+
+Use a new canonical UUID for each operation and retain it before the call.
+Repeating that operation recovers the same link or claim after a lost reply.
+If unused preparation fails because the publisher lacks paid eligibility,
+status offers `retryable: true`. After fixing the account, explicitly repeat
+create with the same UUID. This reuses the link and original end; workers do
+not automatically revive that refusal. Verification and bound failures stay closed.
+`status` needs only the operation UUID, so a restart needs no pasted token.
+Join returns promptly with `waiting`; a worker uploads the saved encrypted
+request. The recipient needs no paid cloud account. The publisher pays the
+request voucher and encrypted acceptance.
+
+Optional `--name` is a local native identifier, not a display label. People
+refuses an occupied name before claiming. If another operation takes the name
+later, the saved acceptance attaches by database ID without renaming local
+data or issuing another grant. An already attached database keeps its name.
+
+The creating device must keep the People worker running to accept requests.
+`create --serve` prints the ready link and keeps that worker in the foreground
+until stopped. Without `--serve`, create returns for a caller that already
+manages `people invitation process --watch`; LastDB running alone is insufficient.
+VectorPlace owns this foreground worker for its server session, so closing a
+browser tab does not stop it; stopping the server does. The client worker also
+detects abrupt server exit through its parent pipe. No daemon or scheduled job
+is installed. Both devices resume their private journal on the next
+session. Progress is `waiting`, `downloading`, then `ready`; ready requires the
+verified ordinary grant and app schemas to be locally usable.
+
+The default role is `submit`. `read` gives view access; `write` deliberately
+allows direct edits to any item. Claim and initial membership end 24 hours
+after creation; joining late leaves less access. This flow sets no renewal
+beyond that end. Normal stronger grants still count. A name introduced by an
+invitation is not an independently verified People contact.
+
+`people invitation cancel UUID` cancels only an unused invitation on its
+creating device. After binding, use normal membership removal. Cancellation
+does not recall keys or revoke an existing grant. The worker can return a
+signed cancellation to a pending recipient while the link remains valid.
+
+Treat links as secrets. People stores exact encrypted requests/responses and
+operation state privately under `LASTDB_APP_DATA`, scoped to the selected node
+home. It binds one recipient before asking LastDB to sign a normal grant with
+a stable idempotency key. It saves exact response bytes before upload. Retries
+never extend the grant or choose another recipient. Missing/corrupt state
+fails closed. No private node key is exported or owner-socket crypto bypassed.
+
+Automatic opening of a received link and automatic installation are deferred;
+this release provides copy-and-paste Join in installed apps.
+
 ## How People talks to LastDB
 
 The LastDB launcher starts an installed People command. It sets
-`LASTDB_SOCKET_PATH` to the app socket (`<home>/apps.sock`) and
+`LASTDB_SOCKET_PATH` to its temporary per-app capability socket and
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
 
-The install probe makes one narrow exception: it reads only `GET /api/version`
-from the selected home's Unix owner socket, with a five-second timeout, because
-the app socket does not serve daemon metadata. It requires owner API 55 to lie
-within `min_supported_api_version..api_version`. It makes no cloud or relay
-request. Record, database and app operations continue to use the restricted
-app socket; the probe grants no additional access.
+The install probe reads only `GET /api/version` on that selected capability
+socket with a five-second timeout. It requires owner API 55 within
+`min_supported_api_version..api_version` and the advertised mailbox extension.
+It makes no cloud/relay request and grants no additional access. Record,
+database and mailbox operations stay on the restricted app socket.
 
 Private records use `POST /v1/read` and `POST /v1/write`. The installer places
 the schemas in `lastdb-app.json`. People does not declare those while it runs.

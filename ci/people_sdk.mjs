@@ -49,6 +49,21 @@ try {
     case 'accept':
       result = await people.acceptInvitation(input.receipt, input.publisher, input.name);
       break;
+    case 'create-invite':
+      result = await people.createInvite(input.database, input.options);
+      break;
+    case 'inspect-invite':
+      result = await people.inspectInvite(input.invitation, input.options);
+      break;
+    case 'join-invite':
+      result = await people.joinInvite(input.invitation, input.options);
+      break;
+    case 'invite-status':
+      result = await people.getInviteStatus(input.operationId);
+      break;
+    case 'cancel-invite':
+      result = await people.cancelInvite(input.operationId);
+      break;
     case 'read': {
       const root = await connect({ appId: input.appId ?? 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
       const [page] = await root.read([{

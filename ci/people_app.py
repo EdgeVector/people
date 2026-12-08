@@ -15,7 +15,7 @@ from support import CREDENTIALS_FILE, OperationError, decode_json, environment_p
 
 ROOT = Path(__file__).resolve().parents[1]
 SETUP = ROOT / "setups/shared-albums-v1"
-GROUPS = ("person", "circle", "db", "grant", "request")
+GROUPS = ("person", "circle", "db", "grant", "request", "invitation")
 APP = "people"
 RECEIPT = "lastdb-app-install.json"
 HEX32 = re.compile(r"[0-9a-f]{64}\Z")
@@ -60,7 +60,7 @@ def write_launcher_receipt(current):
         "source": manifest["source"], "sha": blank, "api_version": 1, "lastdb_build": "ci",
         "publisher_account": "0" * 32, "publisher_key": "ci", "publisher_sig": "ci",
         "status": "listed", "published_at": "2026-11-18T00:00:00Z",
-        "access": {"read": "*", "write": "*", "extensions": ["databases"]},
+        "access": {"read": "*", "write": "*", "extensions": manifest["access"]["extensions"]},
     }
     receipt = {
         "app_id": APP, "sha": blank, "version": manifest["version"], "channel": "next",

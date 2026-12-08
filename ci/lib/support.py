@@ -178,20 +178,30 @@ def dev_environments(env=None):
     raise OperationError("dev_environments_missing")
 
 
+def canonical_cloud_profile(profile):
+    result = dict(profile)
+    if "cloud_api" in profile:
+        require("exemem_api" not in profile or profile["exemem_api"] == profile["cloud_api"],
+                "cloud_api_profile_alias_conflict")
+    elif "exemem_api" in profile:
+        result["cloud_api"] = profile["exemem_api"]
+    return result
+
+
 def environment_profile(name, env=None):
     if name == "dev":
-        return dev_environments(env)
+        return canonical_cloud_profile(dev_environments(env))
     environ = os.environ if env is None else env
     source = (environ.get("LASTDB_SOURCE") or "").strip()
     path = Path(source) / "lastdb_node/environments.json" if source else None
     require(path is not None and path.is_file() and path.stat().st_size <= 65536, "lastdb_source_missing")
     environments = decode_json(path.read_bytes()).get("environments")
     require(isinstance(environments, dict) and isinstance(environments.get(name), dict), "environment_missing")
-    return environments[name]
+    return canonical_cloud_profile(environments[name])
 
 
 def dev_endpoint():
-    endpoint = dev_environments().get("cloud_api")
+    endpoint = environment_profile("dev").get("cloud_api")
     require(
         isinstance(endpoint, str)
         and re.fullmatch(r"https://[a-z0-9]+\.execute-api\.[a-z0-9-]+\.amazonaws\.com", endpoint),
@@ -282,7 +292,7 @@ def accepted_ci():
     return bool(re.fullmatch(r"[0-9a-f]{40}", sha))
 
 
-def _run_two_node_operation(operation, allow_reference_relay):
+def _run_two_node_operation(operation, allow_reference_relay, cloud_environment):
     from node import OwnedNode, Programs
 
     os.umask(0o077)
@@ -300,7 +310,12 @@ def _run_two_node_operation(operation, allow_reference_relay):
                 "share_reference_relay_only")
     else:
         require(accepted_ci(), "share_accepted_ci_only")
-        dev_endpoint()
+        if cloud_environment == "prod":
+            from people_app_environment import app_environment
+            require(app_environment() == "prod", "app_prod_target_required")
+        else:
+            require(cloud_environment == "dev", "share_environment_invalid")
+            dev_endpoint()
     programs = Programs(args.bin_dir.resolve(strict=True), args.version, dict(os.environ))
     with tempfile.TemporaryDirectory(prefix="ldb-share-", dir="/tmp") as temporary:
         root = Path(temporary).resolve()
@@ -326,9 +341,9 @@ def _run_two_node_operation(operation, allow_reference_relay):
     summary(message)
 
 
-def run_operation(operation, *, allow_reference_relay=False):
+def run_operation(operation, *, allow_reference_relay=False, cloud_environment="dev"):
     try:
-        _run_two_node_operation(operation, allow_reference_relay)
+        _run_two_node_operation(operation, allow_reference_relay, cloud_environment)
     except OperationError as error:
         print(json.dumps(failure(error)), flush=True)
         raise SystemExit(1) from None

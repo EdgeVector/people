@@ -1,6 +1,6 @@
 {
   "app_id": "people",
-  "version": "1.0.19",
+  "version": "1.1.0",
   "source": "https://github.com/EdgeVector/people.git",
   "audience": "public",
   "metadata": {
@@ -301,7 +301,7 @@
       "people/DatabaseSetup",
       "people/DatabaseApp"
     ],
-    "extensions": ["databases"]
+    "extensions": ["databases", "mailbox"]
   },
   "install": {
     "links": [

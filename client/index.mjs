@@ -3,6 +3,7 @@
 // no build step. It ships with People, so it matches People's commands.
 
 import { execFile } from 'node:child_process';
+import { invitationClient } from './invitations.mjs';
 
 /** A failed People command (`command_failed`) or output of the wrong shape (`invalid_response`). */
 export class PeopleError extends Error {
@@ -55,6 +56,7 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
   }
 
   return {
+    ...invitationClient({ dataDir, lastdbPath }, PeopleError),
     /** List the owner's reusable circle labels and stable IDs. */
     async listCircles() {
       const value = await run(['circle', 'list'], []);

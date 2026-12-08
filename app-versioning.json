@@ -3,6 +3,7 @@
   "stability": "stable",
   "compatibility_contract": "VERSIONING.md",
   "version_sources": [
+    {"path": "package.json", "keys": ["version"]},
     {
       "path": "client/package.json",
       "keys": [

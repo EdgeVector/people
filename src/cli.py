@@ -87,6 +87,25 @@ COMMANDS = {
         flag("--name", help="Contact name, with --contact"),
         flag("--contact", type=Path, help="Contact file for a new or updated contact"),
         flag("--out", type=Path, help="Write the consent code to this file, readable by you only"))),
+    "invitation": ("Single-use encrypted invitations managed by People", {
+        "create": ("Create an invitation for one new member", (
+            DATABASE, flag("--request-id", help="Stable operation UUID; reuse when retrying"),
+            flag("--role", choices=("read", "submit", "write"), default="submit"),
+            flag("--serve", action="store_true", help="Print the link, then process invitations in the foreground"),
+            flag("--app", help="Installed content app whose schemas are prepared in the database"))),
+        "join": ("Request membership with an invitation link", (
+            flag("receipt", nargs="?", help="Link file. Default: standard input"),
+            flag("--request-id", help="Stable local operation UUID"),
+            flag("--name", help="Local database name"), flag("--app", help="Expected content app"))),
+        "inspect": ("Verify an invitation and show its access without claiming it", (
+            flag("receipt", nargs="?", help="Link file. Default: standard input"), flag("--app", help="Expected content app"))),
+        "status": ("Read durable local invitation progress", (flag("operation"),)),
+        "cancel": ("Cancel an unused invitation on its creating device", (flag("operation"),)),
+        "process": ("Process pending invitations on this device", (
+            flag("--watch", action="store_true", help="Run until this foreground process is stopped"),
+            flag("--exit-on-stdin-close", action="store_true", help=argparse.SUPPRESS),
+            flag("--interval-ms", type=int, default=2000))),
+    }),
     "request": ("Sharing changes proposed by apps", {
         "submit": ("Save a JSON declaration from standard input for owner review", ()),
         "status": ("Read the outcome of a proposal", (flag("request_id"),)),

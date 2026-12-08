@@ -3,6 +3,43 @@
 People is the command-line address book and sharing settings for LastDB. It
 moved out of `EdgeVector/lastdb` on 2026-11-16.
 
+- People 1.1 adds `invitation create/join/status/cancel/process` and the matching
+  client methods. Invitation policy, private per-home journals and foreground
+  workers live in `src/invitation*.py` and `src/invitations.py`. Generic crypto
+  and mailbox I/O use `POST /v1/x/mailbox` through `src/mailbox.py`; grants and
+  received database acceptance use the existing `databases` extension. Never
+  replace a native grant receipt/idempotency marker with a People-only claim.
+  The daemon does not run a People invitation worker. VectorPlace owns a
+  foreground worker process group for its server lifetime; CLI callers run
+  `people invitation process --watch`. Keep legacy consent commands for alpha.
+- The private ExeMem main-only mailbox proof runs `ci/people_invitations.py`
+  at an exact reviewed People source. It uses three fresh
+  synthetic identities: one enrolled publisher and two accountless recipients.
+  It proves private request/reply, ordinary submit writes and a later replace,
+  creator/extension refusals, single use, cancellation and worker recovery.
+  The private workflow supplies `LASTDB_CI_PUBLISHER_PROVISION`; the shared
+  `ci/lib/people_paid_publisher.py` context calls `provision ACCOUNT` after
+  enrollment and always `cleanup ACCOUNT` in finally. No paid credential or
+  role belongs in public People CI. Keep it bounded and opt-in; reference_relay
+  gains no billing/cloud service code. Never retain invitation or join material.
+  Its CI-only `LASTDB_CI_APP_ENVIRONMENT` target defaults to `dev`; `prod`
+  requires that trusted private main context and `RELAY_URL` exactly equal to
+  the selected native source's compiled PROD origin. The shared
+  `ci/lib/people_app_environment.py` validates a complete mailbox profile and
+  forbids ambient native routing overrides. Publisher enrollment uses normal
+  native self-serve connect for that target; recipients stay accountless.
+  This target never changes the legacy DEV-only sharing entry points.
+  The trusted private main context accepts canonical `EdgeVector/lastdb-infra`
+  and its legacy `EdgeVector/exemem-infra` name for in-flight rename runs only.
+  The existing AWS role remains the authority; target/origin checks still apply.
+  Selected-source endpoint profiles use canonical `cloud_api`; legacy
+  `exemem_api` is an alias only when the canonical key is absent. Conflicting
+  dual values refuse before routing; there is no URL fallback.
+  Post-cleanup signed runtime qualification sets
+  `LASTDB_CI_REQUIRE_PAID_TARGET_GUARD=1` to require the real opposite-target
+  paid voucher/upload refusals. Foundation source-handoff runs leave it off
+  and explicitly report that qualification as deferred, not passed.
+
 - `src/people` is the entrypoint, the file with no extension. `src/people.py`
   is the contacts module. Python imports the `.py` file. `src/cli.py` holds
   the command grammar, and `src/commands.py` maps each command to an
@@ -71,10 +108,10 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   command through the launcher on the app socket. A step that sets up the
   node keeps the owner socket. A change that alters command output or behaviour must update
   the recipes in the same PR.
-- A registry listing is tied to one exact LastDB API version. `people-prepare`
-  fails when the DEV `next` list has no People entry for the release's API
-  version: with `people_dev_listing_mismatch` when the list command falls back
-  to an entry for an older API version, and with
+- Native registry selection uses the advertised App API compatibility window.
+  `people-prepare` requires the selected DEV `next` People listing's interface
+  version to lie within that window. It fails with `people_dev_listing_mismatch`
+  for an incompatible/wrong app or source, and with
   `people_dev_listing_missing_for_api` when it finds none. The fix is to
   republish, not to change the recipe. Publication uses the standing DEV
   publisher node procedure (`lastdb app publish --env dev --channel next` via
@@ -91,17 +128,25 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   LastDB release rejects that object, the job on that release fails until a
   compatible release is published. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
-- People 1.0.17's actual install probe, `people check`, requires owner API 55
-  within the daemon's advertised supported window. Only this probe may read
-  `GET /api/version` on the selected home's native owner socket: the restricted
-  app socket does not expose version metadata. Keep the five-second timeout,
-  strict metadata validation, and every record/database/app operation on the
-  app socket. The check needs no account or relay. `ci/people_prepare.py` runs
+- People 1.1's actual install probe, `people check`, requires owner API 55
+  within the daemon's advertised supported window and the `mailbox` extension.
+  Its supported production baseline for the invitation flow is stable 0.23.96;
+  signed nightly `0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately
+  in DEV. The probe does not enforce a Native patch/build floor. In particular,
+  0.23.95 passes this interface check but has the known unpaid-to-paid recovery
+  defect; do not describe mailbox presence as proof that this flow works there.
+  Do not add a version comparator, build allowlist or new Native capability to
+  infer that guarantee. Keep the documented production baseline explicit.
+  It reads `GET /api/version` on its selected capability socket. Keep the
+  five-second timeout, strict metadata validation, and every record/database/
+  mailbox operation on the app socket. The check needs no account or relay.
+  Older 1.0.x releases remain available for alpha nodes without mailbox.
+  `ci/people_prepare.py` runs
   the manifest probe in the real restricted install context before local
-  People operations. A LastDB build at or after c4827d14322d1a4c66b2cb352b931cb882a8c90f
-  accepts; an owner-54 build must refuse. A refusal by an older release is
-  expected and is not a reason to weaken the probe or revert the approved
-  dependency declaration.
+  People operations. Historical qualification at c4827d14322d1a4c66b2cb352b931cb882a8c90f
+  proves the older API boundary; an owner-54 or mailbox-less build must refuse
+  this release. A refusal by an older release is expected and is not a reason
+  to weaken the probe or revert the approved dependency declaration.
 - `ci/lib/` holds the node helpers the recipes need (`support`, `node`,
   `harness`, `node_auth`, the BIP39 word list). They were carried from
   LastDB's scripts and belong to this repo now: they use only the LastDB
@@ -118,7 +163,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `index.d.ts`. It replaced the adapter that lived in
   `@lastdb/app-sdk`. When a command's name, flags or JSON output change,
   change `client/` in the same commit; `ci/people_sdk.mjs` exercises it.
-  Keep `client/package.json`'s version equal to `lastdb-app.json`'s.
+  Keep both package manifests' versions equal to `lastdb-app.json`'s. The root
+  package exposes this client over pinned Git transport; no npm service needed.
 - Preserve whole-database sharing on the signed-history model: publisher-signed
   grant chain entries, signed heads for comparison only, and relay
   bootstrap from a publisher-signed `relays` entry. People must never treat a

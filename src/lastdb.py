@@ -29,6 +29,7 @@ class PeopleError(Exception):
 
 class LastDBError(PeopleError):
     def __init__(self, method, path, status, body):
+        self.method, self.path = method, path
         self.status = status
         self.body = body
         self.code, self.detail = error_detail(body)
@@ -170,8 +171,8 @@ class LastDB:
         self.app_id = os.environ.get("LASTDB_APP")
 
     def check_compatibility(self):
-        """Read only daemon version metadata; app operations keep their app socket."""
-        with closing(LocalConnection(resolve_owner_socket(self.home), timeout=5)) as connection:
+        """Read only version metadata on the selected capability socket."""
+        with closing(LocalConnection(self.socket, timeout=5)) as connection:
             connection.request("GET", "/api/version", headers={"X-LastDB-Client": "people"})
             response = connection.getresponse()
             raw = response.read(16385)
@@ -190,6 +191,10 @@ class LastDB:
         if not minimum <= 55 <= current:
             raise PeopleError(f"People requires LastDB owner API 55; this node supports {minimum}..{current}. "
                               "Upgrade LastDB and People to matching releases before installing People")
+        extensions = version.get("extensions")
+        if not isinstance(extensions, list) or "mailbox" not in extensions:
+            raise PeopleError("People 1.1 requires the LastDB mailbox app extension; "
+                              "upgrade LastDB before installing this People release")
         return {"ready": True, "ownerApiVersion": current, "minSupportedOwnerApiVersion": minimum}
 
     def state_dir(self):

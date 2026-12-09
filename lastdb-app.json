@@ -1,6 +1,20 @@
 {
   "app_id": "people",
-  "version": "1.2.0",
+  "version": "1.2.1",
+  "skills": {
+    "people-find-contacts-and-databases": {
+      "path": "skills/people-find-contacts-and-databases/SKILL.md",
+      "description": "Resolve a People contact, circle, or LastDB database and verify the exact member key and access before acting."
+    },
+    "people-change-sharing": {
+      "path": "skills/people-change-sharing/SKILL.md",
+      "description": "Create or inspect a share and change People circle or direct grants with an exact preview and readback."
+    },
+    "people-send-or-join-invitation": {
+      "path": "skills/people-send-or-join-invitation/SKILL.md",
+      "description": "Prepare, inspect, and join a People single-use invitation for a LastDB app or use a verified contact's hand-off code."
+    }
+  },
   "source": "https://github.com/EdgeVector/people.git",
   "audience": "public",
   "metadata": {

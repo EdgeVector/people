@@ -128,7 +128,41 @@ def operation(programs, root, publisher, recipient):
         paid_operation(programs, root, publisher, recipient, database, previous)
 
 
+def prove_snapshot_pending_grant(publisher, recipient):
+    """Grant immediately after create. Current nodes answer 409; a later pass finishes."""
+    # lastdb#2374 will answer with code first_snapshot_pending. Released nodes still
+    # use the 409 sentence, which is the refusal this pass records.
+    stage("grant_before_first_snapshot")
+    fresh = people(publisher, "db", "create", "ci-snapshot-invite")["id"]
+    request_id = str(uuid.uuid4())
+    created = sdk(publisher, "create-invite", database=fresh, options={"requestId": request_id})
+    require(created["status"] == "open", "people_invitation_snapshot_open")
+    join_id = str(uuid.uuid4())
+    joined = sdk(recipient, "join-invite", invitation=created["invitation"], options={"requestId": join_id})
+    require(joined["status"] == "waiting", "people_invitation_snapshot_join_waiting")
+    people(recipient, "invitation", "process")
+    uploaded = progress(recipient, join_id)
+    require(uploaded["status"] == "waiting" and uploaded.get("progress", {}).get("requestUploaded") is True,
+            "people_invitation_snapshot_request_uploaded", detail=safe_progress(uploaded))
+    people(publisher, "invitation", "process")
+    owner = progress(publisher, request_id)
+    diagnostic = owner.get("diagnostic") if isinstance(owner.get("diagnostic"), dict) else {}
+    require(owner["status"] == "bound" and diagnostic.get("reason") == "first_snapshot_pending"
+            and diagnostic.get("httpStatus") == 409
+            and owner.get("progress", {}).get("grantRecorded") is not True,
+            "people_invitation_first_snapshot_stays_bound", detail=safe_progress(owner))
+    with worker(publisher) as owner_worker, worker(recipient) as recipient_worker:
+        workers = (("publisher", owner_worker), ("recipient", recipient_worker))
+        result = ready(recipient, join_id, publisher=publisher, publisher_operation=request_id, workers=workers)
+        require(result["status"] == "ready" and result["databaseId"] == fresh,
+                "people_invitation_first_snapshot_later_pass")
+        completed = progress(publisher, request_id)
+        require(completed["status"] == "complete" and completed.get("grantPublished") is True,
+                "people_invitation_first_snapshot_published", detail=safe_progress(completed))
+
+
 def paid_operation(programs, root, publisher, recipient, database, previous):
+    prove_snapshot_pending_grant(publisher, recipient)
     stage("mailbox_permission_boundary")
     prove_permission_boundary(publisher, root)
     prove_paid_target_boundary(publisher)

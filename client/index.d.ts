@@ -123,7 +123,8 @@ export interface PeopleInviteOperation {
   retryable?: true;
   error?: string;
   /** Closed local diagnostic labels; contains no payload, address, token or provider text. */
-  diagnostic?: { phase: string; action: string; httpStatus: number; reason: string };
+  diagnostic?: { phase: string; action: string; httpStatus: number; reason: string;
+    code?: 'busy' | 'no_cloud_account' | 'first_snapshot_pending' };
 }
 
 export interface PeopleInviteWorker {

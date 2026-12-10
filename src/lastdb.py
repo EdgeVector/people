@@ -51,14 +51,16 @@ def error_detail(body):
 
 # Signed-history grant and relay calls on POST /v1/x/databases. The node owns
 # the enrollment wait. no_cloud_account is HTTP 409 conflict; 503s are busy.
-# A first snapshot that is still pending is also retryable. Current nodes
-# answer that as HTTP 409 with FIRST_SNAPSHOT_MESSAGE and no dedicated code.
-# Newer nodes answer code first_snapshot_pending on whatever status they choose.
+# A first snapshot that is still pending is retryable. Current nodes answer
+# HTTP 409 with FIRST_SNAPSHOT_MESSAGE and no dedicated code. After lastdb#2374
+# the same sentence is HTTP 503 with the existing code busy and Retry-After.
+# The first_snapshot_pending code is still recognized and is not required.
 NO_CLOUD_ACCOUNT = "this node has no cloud account"
 DATABASE_ENROLLING = "the database is still enrolling with the cloud; retry"
 CHAIN_UNCONFIRMED = "signed grant was not confirmed"
 FIRST_SNAPSHOT_PENDING = "first_snapshot_pending"
 FIRST_SNAPSHOT_MESSAGE = "this database must publish its first snapshot before signing authority entries"
+BUSY = "busy"
 
 
 def no_cloud_account(error):
@@ -76,15 +78,22 @@ def chain_unconfirmed(error):
 
 
 def first_snapshot_pending(error):
-    """The database has not published the snapshot a grant has to follow.
+    """The grant has to wait for the database's first snapshot.
 
-    The code matches on every status. The sentence matches the current 409.
+    The sentence matches on every status: HTTP 409 today, HTTP 503 code busy
+    after lastdb#2374. The retired first_snapshot_pending code still matches.
     """
     if not isinstance(error, LastDBError):
         return False
     if error.code == FIRST_SNAPSHOT_PENDING:
         return True
-    return error.status == 409 and error.detail == FIRST_SNAPSHOT_MESSAGE
+    return error.detail == FIRST_SNAPSHOT_MESSAGE
+
+
+def grant_busy(error):
+    """HTTP 503 code busy from the databases grant path. Retry it."""
+    return (isinstance(error, LastDBError) and error.status == 503
+            and error.code == BUSY and error.path == "/v1/x/databases")
 
 
 def retry_after_seconds(header, body):

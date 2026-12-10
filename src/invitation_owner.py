@@ -2,7 +2,7 @@
 
 import http.client
 
-from lastdb import LastDBError, PeopleError, first_snapshot_pending
+from lastdb import LastDBError, PeopleError, first_snapshot_pending, grant_busy
 from mailbox import checked_hex, digest
 from invitation_wire import ACCEPT, REQUEST, check_request, now_ms, retryable_preparation
 
@@ -28,12 +28,17 @@ def remember_snapshot_wait(state, error):
 
 
 def defer_snapshot(service, state, error):
-    """Keep the invitation and retry the grant on a later worker pass."""
-    if not first_snapshot_pending(error) or state.get("kind") != "owner":
+    """Keep the invitation and retry the grant on a later worker pass.
+
+    The snapshot sentence matches on any status. A 503 busy from the databases
+    grant path retries too. Retry-After is a deadline the next pass reads.
+    """
+    sentence = first_snapshot_pending(error)
+    if (not sentence and not grant_busy(error)) or state.get("kind") != "owner":
         return False
     if "grantAck" not in state:
         state["status"] = "bound"
-    state["error"] = SNAPSHOT_RETRY
+    state["error"] = SNAPSHOT_RETRY if sentence else "LastDB is busy; this invitation will retry."
     remember_snapshot_wait(state, error)
     service.journal.save(state)
     return True

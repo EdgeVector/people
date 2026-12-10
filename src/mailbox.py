@@ -71,7 +71,11 @@ class Mailbox:
         elif no_cloud_account(error):
             reason = "no_cloud_account"
         action = self.last_action if error.path == "/v1/x/mailbox" else "databases"
-        return {"phase": phase, "action": action, "httpStatus": error.status, "reason": reason}
+        report = {"phase": phase, "action": action, "httpStatus": error.status, "reason": reason}
+        # Closed codes only. The sentence keeps the first_snapshot_pending label.
+        if getattr(error, "code", None) in ("busy", "no_cloud_account", "first_snapshot_pending"):
+            report["code"] = error.code
+        return report
 
     def identity(self):
         reply = self.call("identity")

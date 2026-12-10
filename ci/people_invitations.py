@@ -131,19 +131,23 @@ def operation(programs, root, publisher, recipient):
 def snapshot_grant_path(owner):
     """Closed label for the first grant, or None when that outcome is not accepted.
 
-    A published snapshot lets the grant through. A refusal stays bound with reason
-    first_snapshot_pending: HTTP 409 is the snapshot sentence, HTTP 503 is the
-    first_snapshot_pending code from lastdb#2374.
+    A published snapshot lets the grant through. A refusal stays bound, with
+    reason first_snapshot_pending because the snapshot sentence matched, and
+    the grant is unrecorded. HTTP 409 is that sentence on current nodes.
+    HTTP 503 code busy is that sentence after lastdb#2374.
     """
     diagnostic = owner.get("diagnostic") if isinstance(owner.get("diagnostic"), dict) else {}
     recorded = (owner.get("progress") or {}).get("grantRecorded") is True
     status = owner.get("status")
     if status in ("publishing", "complete") and recorded:
         return "granted_on_first_pass"
+    if (status != "bound" or recorded or diagnostic.get("reason") != "first_snapshot_pending"):
+        return None
     http = diagnostic.get("httpStatus")
-    if (status == "bound" and not recorded and diagnostic.get("reason") == "first_snapshot_pending"
-            and http in (409, 503)):
-        return "refused_409_snapshot_sentence" if http == 409 else "refused_503_first_snapshot_pending"
+    if http == 409:
+        return "refused_409_snapshot_sentence"
+    if http == 503 and diagnostic.get("code") == "busy":
+        return "refused_503_busy_snapshot"
     return None
 
 

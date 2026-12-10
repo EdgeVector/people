@@ -128,7 +128,60 @@ def operation(programs, root, publisher, recipient):
         paid_operation(programs, root, publisher, recipient, database, previous)
 
 
+def snapshot_grant_path(owner):
+    """Closed label for the first grant, or None when that outcome is not accepted.
+
+    A published snapshot lets the grant through. A refusal stays bound, with
+    reason first_snapshot_pending because the snapshot sentence matched, and
+    the grant is unrecorded. HTTP 409 is that sentence on current nodes.
+    HTTP 503 code busy is that sentence after lastdb#2374.
+    """
+    diagnostic = owner.get("diagnostic") if isinstance(owner.get("diagnostic"), dict) else {}
+    recorded = (owner.get("progress") or {}).get("grantRecorded") is True
+    status = owner.get("status")
+    if status in ("publishing", "complete") and recorded:
+        return "granted_on_first_pass"
+    if (status != "bound" or recorded or diagnostic.get("reason") != "first_snapshot_pending"):
+        return None
+    http = diagnostic.get("httpStatus")
+    if http == 409:
+        return "refused_409_snapshot_sentence"
+    if http == 503 and diagnostic.get("code") == "busy":
+        return "refused_503_busy_snapshot"
+    return None
+
+
+def prove_snapshot_pending_grant(publisher, recipient):
+    """Grant immediately after create. Either outcome finishes on a later pass."""
+    stage("grant_before_first_snapshot")
+    fresh = people(publisher, "db", "create", "ci-snapshot-invite")["id"]
+    request_id = str(uuid.uuid4())
+    created = sdk(publisher, "create-invite", database=fresh, options={"requestId": request_id})
+    require(created["status"] == "open", "people_invitation_snapshot_open")
+    join_id = str(uuid.uuid4())
+    joined = sdk(recipient, "join-invite", invitation=created["invitation"], options={"requestId": join_id})
+    require(joined["status"] == "waiting", "people_invitation_snapshot_join_waiting")
+    people(recipient, "invitation", "process")
+    uploaded = progress(recipient, join_id)
+    require(uploaded["status"] == "waiting" and uploaded.get("progress", {}).get("requestUploaded") is True,
+            "people_invitation_snapshot_request_uploaded", detail=safe_progress(uploaded))
+    people(publisher, "invitation", "process")
+    owner = progress(publisher, request_id)
+    path = snapshot_grant_path(owner)
+    require(path is not None, "people_invitation_first_snapshot_unexpected", detail=safe_progress(owner))
+    print("People invitation first snapshot path: " + path, flush=True)
+    with worker(publisher) as owner_worker, worker(recipient) as recipient_worker:
+        workers = (("publisher", owner_worker), ("recipient", recipient_worker))
+        result = ready(recipient, join_id, publisher=publisher, publisher_operation=request_id, workers=workers)
+        require(result["status"] == "ready" and result["databaseId"] == fresh,
+                "people_invitation_first_snapshot_later_pass")
+        completed = progress(publisher, request_id)
+        require(completed["status"] == "complete" and completed.get("grantPublished") is True,
+                "people_invitation_first_snapshot_published", detail=safe_progress(completed))
+
+
 def paid_operation(programs, root, publisher, recipient, database, previous):
+    prove_snapshot_pending_grant(publisher, recipient)
     stage("mailbox_permission_boundary")
     prove_permission_boundary(publisher, root)
     prove_paid_target_boundary(publisher)

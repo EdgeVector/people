@@ -28,13 +28,15 @@ class PeopleError(Exception):
 
 
 class LastDBError(PeopleError):
-    def __init__(self, method, path, status, body):
+    def __init__(self, method, path, status, body, retry_after=None):
         self.method, self.path = method, path
         self.status = status
         self.body = body
         self.code, self.detail = error_detail(body)
         if self.detail is None:
             self.detail = body if isinstance(body, str) else "request failed"
+        # Seconds from Retry-After, or from a retry_after field. None means no hint.
+        self.retry_after = retry_after
         super().__init__(f"{method} {path} returned HTTP {status} ({self.detail})")
 
 
@@ -49,9 +51,14 @@ def error_detail(body):
 
 # Signed-history grant and relay calls on POST /v1/x/databases. The node owns
 # the enrollment wait. no_cloud_account is HTTP 409 conflict; 503s are busy.
+# A first snapshot that is still pending is also retryable. Current nodes
+# answer that as HTTP 409 with FIRST_SNAPSHOT_MESSAGE and no dedicated code.
+# Newer nodes answer code first_snapshot_pending on whatever status they choose.
 NO_CLOUD_ACCOUNT = "this node has no cloud account"
 DATABASE_ENROLLING = "the database is still enrolling with the cloud; retry"
 CHAIN_UNCONFIRMED = "signed grant was not confirmed"
+FIRST_SNAPSHOT_PENDING = "first_snapshot_pending"
+FIRST_SNAPSHOT_MESSAGE = "this database must publish its first snapshot before signing authority entries"
 
 
 def no_cloud_account(error):
@@ -68,14 +75,45 @@ def chain_unconfirmed(error):
                  or error.detail == CHAIN_UNCONFIRMED))
 
 
+def first_snapshot_pending(error):
+    """The database has not published the snapshot a grant has to follow.
+
+    The code matches on every status. The sentence matches the current 409.
+    """
+    if not isinstance(error, LastDBError):
+        return False
+    if error.code == FIRST_SNAPSHOT_PENDING:
+        return True
+    return error.status == 409 and error.detail == FIRST_SNAPSHOT_MESSAGE
+
+
+def retry_after_seconds(header, body):
+    """Seconds to wait, from a Retry-After header or an error retry_after field."""
+    if isinstance(header, str) and header.strip().isdigit():
+        return int(header.strip())
+    error = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return None
+    hint = error.get("retry_after")
+    if type(hint) is int and hint >= 0:
+        return hint
+    millis = error.get("retry_after_ms")
+    if type(millis) is int and millis >= 0:
+        return (millis + 999) // 1000
+    return None
+
+
 def raise_chain_refusal(error):
     """Raise a signed-history refusal. People does not wait.
 
-    Still enrolling, and any other HTTP 503 except an unconfirmed chain write,
-    tells the user to run the same command again. An unconfirmed sentence is
-    raised unchanged. Every other status, including no cloud account, is raised
-    unchanged.
+    A first snapshot that is still pending, still enrolling, and any other
+    HTTP 503 except an unconfirmed chain write, tells the user to run the same
+    command again. An unconfirmed sentence is raised unchanged. Every other
+    status, including no cloud account, is raised unchanged.
     """
+    if first_snapshot_pending(error):
+        raise PeopleError("the database must publish its first snapshot before signing authority entries; "
+                          "run the same command again") from error
     if not isinstance(error, LastDBError) or error.status != 503 or chain_unconfirmed(error):
         raise error
     if error.code == "database_enrolling" or error.detail == DATABASE_ENROLLING:
@@ -218,6 +256,7 @@ class LastDB:
             with connection.getresponse() as response:
                 raw = response.read(8 * 1024 * 1024 + 1)
                 status = response.status
+                retry_after = response.getheader("Retry-After")
         if len(raw) > 8 * 1024 * 1024:
             raise PeopleError("LastDB reply exceeds the People response limit")
         try:
@@ -225,7 +264,8 @@ class LastDB:
         except (ValueError, UnicodeError):
             result = raw.decode(errors="replace").strip()
         if status not in statuses or not isinstance(result, dict) or (expect_ok and result.get("ok") is not True):
-            raise LastDBError(method, path, status, result)
+            raise LastDBError(method, path, status, result,
+                              retry_after=retry_after_seconds(retry_after, result))
         return result
 
     def databases(self, action, **fields):

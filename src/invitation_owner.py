@@ -2,9 +2,41 @@
 
 import http.client
 
-from lastdb import LastDBError, PeopleError
+from lastdb import LastDBError, PeopleError, first_snapshot_pending
 from mailbox import checked_hex, digest
 from invitation_wire import ACCEPT, REQUEST, check_request, now_ms, retryable_preparation
+
+
+SNAPSHOT_RETRY = "The database has not published its first snapshot; this invitation will retry."
+# A hint longer than a day is not a wait this pass can trust.
+SNAPSHOT_WAIT_MAX_S = 86_400
+
+
+def snapshot_waiting(state):
+    """True while a Retry-After hint still asks this pass to leave the grant alone."""
+    resume_at = state.get("resumeAt")
+    return type(resume_at) is int and now_ms() < resume_at
+
+
+def remember_snapshot_wait(state, error):
+    """Record the hint. The next worker pass reads it."""
+    delay = error.retry_after if type(getattr(error, "retry_after", None)) is int else None
+    if delay is not None and 0 < delay <= SNAPSHOT_WAIT_MAX_S:
+        state["resumeAt"] = now_ms() + delay * 1000
+    else:
+        state.pop("resumeAt", None)
+
+
+def defer_snapshot(service, state, error):
+    """Keep the invitation and retry the grant on a later worker pass."""
+    if not first_snapshot_pending(error) or state.get("kind") != "owner":
+        return False
+    if "grantAck" not in state:
+        state["status"] = "bound"
+    state["error"] = SNAPSHOT_RETRY
+    remember_snapshot_wait(state, error)
+    service.journal.save(state)
+    return True
 
 
 def retry_preparation(service, state):
@@ -18,8 +50,12 @@ def retry_preparation(service, state):
 def preparation_failure(service, state, error):
     if state.get("kind") != "owner" or state.get("status") != "preparing":
         return False
+    snapshot = isinstance(error, LastDBError) and first_snapshot_pending(error)
     reason = "verification"
-    if isinstance(error, LastDBError):
+    if snapshot:
+        reason = "transport"
+        remember_snapshot_wait(state, error)
+    elif isinstance(error, LastDBError):
         paid = {"mailbox upload requires a paid account", "mailbox upload requires a connected paid account"}
         if error.status == 403 and isinstance(error.detail, str) and error.detail in paid:
             reason = "eligibility"
@@ -29,7 +65,8 @@ def preparation_failure(service, state, error):
         reason = "transport"
     state["failure"] = {"stage": "preparing", "reason": reason}
     state["status"] = "preparing" if reason == "transport" else "failed"
-    state["error"] = ("Connect the publisher to a paid LastDB cloud account, then retry this invitation."
+    state["error"] = (SNAPSHOT_RETRY if snapshot else
+                      "Connect the publisher to a paid LastDB cloud account, then retry this invitation."
                       if reason == "eligibility" else "Invitation preparation failed verification."
                       if reason in ("verification", "refused") else "Mailbox unavailable; preparation will resume.")
     service.journal.save(state)
@@ -46,6 +83,7 @@ def prepare(service, state):
         state["status"] = "open"
         state.pop("error", None)
         state.pop("failure", None)
+        state.pop("resumeAt", None)
     service.journal.save(state)
 
 
@@ -62,6 +100,8 @@ def process(service, state):
         deliver_cancellation(service, state)
         return
     if state["status"] == "preparing":
+        if snapshot_waiting(state):
+            return
         prepare(service, state)
     if state["status"] == "open":
         bind(service, state)
@@ -120,6 +160,9 @@ def deliver_cancellation(service, state):
 
 def fulfill(service, state):
     invite = state["invite"]
+    # A Retry-After hint leaves this grant for a later pass.
+    if snapshot_waiting(state):
+        return
     if "grantAck" not in state:
         # The native marker and grant entry commit together; replay returns the
         # exact prior acknowledgement or conflicts on a changed recipient/body.
@@ -131,6 +174,9 @@ def fulfill(service, state):
                 or type(ack.get("writerSeq")) is not int or ack["writerSeq"] <= 0):
             raise PeopleError("native grant acknowledgement differs from the bound invitation")
         state["grantAck"], state["status"] = ack, "publishing"
+        state.pop("error", None)
+        state.pop("diagnostic", None)
+        state.pop("resumeAt", None)
         service.journal.save(state)
     if now_ms() >= invite["expiresAt"]:
         state["status"] = "expired"
@@ -146,6 +192,12 @@ def fulfill(service, state):
                 or publication.get("status") not in ("pending", "published")):
             raise PeopleError("native publication status differs from the exact invitation grant")
         if publication["status"] == "pending":
+            # The grant is recorded. A snapshot refusal from the previous pass is over.
+            if "error" in state or "resumeAt" in state:
+                state.pop("error", None)
+                state.pop("diagnostic", None)
+                state.pop("resumeAt", None)
+                service.journal.save(state)
             return
         state["publicationConfirmed"] = True
         service.journal.save(state)

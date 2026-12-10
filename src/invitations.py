@@ -171,6 +171,8 @@ class Invitations:
                 state["diagnostic"] = worker.mailbox.diagnostic(error, state["status"])
                 if invitation_owner.preparation_failure(self, state, error):
                     return
+                if invitation_owner.defer_snapshot(self, state, error):
+                    return
                 if error.status in (400, 401, 403, 404, 409, 422):
                     state["status"] = "failed"
                     state["error"] = ("Invitation request was refused; it may already be used."

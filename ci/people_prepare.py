@@ -96,7 +96,7 @@ def require_listing(listed, payload, source, window):
         summary(f"No readable DEV `next` listing of People for LastDB API {api_version}: `{safe_reason}`.\n\n"
                 "If the listing is missing, install and upgrade refuse on this LastDB build until People "
                 "is published to the DEV `next` channel by the standing DEV publisher node "
-                "(`lastdb app publish --env dev --channel next`; brain SOP `sop-publish-app-to-dev-registry`). "
+                "(`lastdb app publish --env dev --channel next`). "
                 "An installed copy keeps running.")
         # A missing list file answers 403 or 404; a list without People names the app.
         missing = "no app '" in reason or "returned 403" in reason or "returned 404" in reason

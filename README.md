@@ -431,8 +431,7 @@ People's product validation runs in CI, including `people-prepare`. Accepted
 source on `main` is published to `next` and promoted to `stable` after Homebrew
 qualification via `.github/workflows/publish-app.yml`; DEV `next` registry
 listings for `people-prepare` are published by the standing DEV publisher node
-(`lastdb app publish --env dev --channel next`, matching `scripts/dev_node.py`
-and the brain SOP `sop-publish-app-to-dev-registry`). The publisher places the
+(`lastdb app publish --env dev --channel next`, matching `scripts/dev_node.py`). The publisher places the
 manifest schemas and verifies the exact signed listing through the native
 LastDB registry client. Use a LastDB release that supports versioned app
 dependencies.

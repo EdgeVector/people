@@ -345,11 +345,29 @@ class Sharing:
             raise PeopleError("accepted database publisher differs from the trusted publisher")
         # Member discovers the first relay from the publisher-signed relays entry.
         try:
-            self.bootstrap_relay(payload["databaseId"])
+            self.bootstrap_relay_when_open(payload["databaseId"])
         except LastDBError as error:
             if not no_cloud_account(error):
                 raise
         return database
+
+    def bootstrap_relay_when_open(self, database_id, wait_seconds=60):
+        """Bootstrap the relay once the accepted database is open on this node.
+
+        The node registers the database at accept and opens its store when the
+        first snapshot has arrived, which can take several seconds on a cloud
+        relay. Until then the signed-history read answers HTTP 404 (the database
+        is not open on this node). Wait for it for a bounded time and raise the
+        last refusal if it stays closed.
+        """
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            try:
+                return self.bootstrap_relay(database_id)
+            except LastDBError as error:
+                if error.status != 404 or time.monotonic() >= deadline:
+                    raise
+            time.sleep(1)
 
 
 def checked_ack(ack, database_id, role, period_ms, renew_until_ms):

@@ -31,6 +31,7 @@ from lastdb import LastDBError, PeopleError, no_cloud_account, raise_chain_refus
 
 
 TRANSPORT_ERRORS = (OSError, http.client.HTTPException)
+NO_RELAYS_ENTRY = "no signed relays entry"
 PENDING_SCHEMA = "people/SharingUpdate"
 ROLES = frozenset({"read", "submit", "write"})
 DEFAULT_GRANT_LENGTH = "24h"
@@ -351,21 +352,26 @@ class Sharing:
                 raise
         return database
 
-    def bootstrap_relay_when_open(self, database_id, wait_seconds=60):
-        """Bootstrap the relay once the accepted database is open on this node.
+    def bootstrap_relay_when_open(self, database_id, wait_seconds=20):
+        """Bootstrap the relay after accept, when the publisher signed a relays entry.
 
-        The node registers the database at accept and opens its store when the
-        first snapshot has arrived, which can take several seconds on a cloud
-        relay. Until then the signed-history read answers HTTP 404 (the database
-        is not open on this node). Wait for it for a bounded time and raise the
-        last refusal if it stays closed.
+        The accept already registered the database. LastDB authors no relays entry
+        on a cloud relay today, so the node answers HTTP 404 "no signed relays entry
+        is held for this database". The member then syncs through its own account's
+        relay, so that answer ends the bootstrap and the accept stands. While the
+        store is still opening, the same 404 says "not open on this node": wait for
+        it for a short, bounded time and then raise.
         """
         deadline = time.monotonic() + wait_seconds
         while True:
             try:
                 return self.bootstrap_relay(database_id)
             except LastDBError as error:
-                if error.status != 404 or time.monotonic() >= deadline:
+                if error.status != 404:
+                    raise
+                if NO_RELAYS_ENTRY in str(error.detail):
+                    return None
+                if time.monotonic() >= deadline:
                     raise
             time.sleep(1)
 

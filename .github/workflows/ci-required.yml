@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check that CI points down the layers
+        uses: EdgeVector/.github/repo-layer-check@cdfc526f998ce1961183f4195458a4384356fd6a # warnings only
       - name: Python syntax
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache

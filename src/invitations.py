@@ -62,7 +62,7 @@ class Invitations:
 
     def check_prepared(self, database, app_id):
         if app_id:
-            schemas = self.node.databases("schemas", database=database).get("schemas") or []
+            schemas = self.node.databases("schemas", database=database)["schemas"]
             if not any(schema_belongs_to_app(row, app_id) for row in schemas):
                 raise PeopleError("prepare the app's schemas in this database before inviting")
         # Use the existing signed-history confirmation path, including enrollment.

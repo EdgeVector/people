@@ -1,7 +1,8 @@
 """Prepare an unsigned People DEV registry declaration for this commit using a CI node.
 
 The same node reads the signed DEV `next` listing through native compatibility
-selection. Its listing API must lie inside the advertised App API window.
+selection. A listing's `api_version` is the app API version; it must equal the
+node's `app_api_version` (the contract has one version, no window).
 Missing, unreadable or incompatible listings still fail the operation.
 """
 
@@ -21,7 +22,7 @@ from support import OperationError, accepted_ci, failure, require, running, summ
 sys.path.insert(0, str(ROOT / "src"))
 from app import PeopleApp  # noqa: E402
 from sharing import DEFAULT_GRANT_LENGTH, parse_grant_length  # noqa: E402
-from lastdb import LastDB  # noqa: E402
+from lastdb import API_VERSION, APP_API_VERSION, LastDB  # noqa: E402
 
 APP_ID = "people"
 
@@ -29,10 +30,9 @@ APP_ID = "people"
 def probe_compatibility(node):
     """Run the manifest's check command through the real managed capability."""
     checked = people(node, "check")
-    require(checked.get("ready") is True
-            and checked["minSupportedOwnerApiVersion"] <= 55 <= checked["ownerApiVersion"],
-            "people_install_probe_owner_api")
-    summary("People's actual check command accepted API 55 and the mailbox extension on its "
+    require(checked.get("ready") is True and checked.get("apiVersion") == API_VERSION
+            and checked.get("appApiVersion") == APP_API_VERSION, "people_install_probe_owner_api")
+    summary(f"People's actual check command accepted API {API_VERSION} and the mailbox extension on its "
             "managed capability socket, without a cloud account or relay request.")
 
 
@@ -56,9 +56,8 @@ def prepare():
         with running(node):
             probe_compatibility(node)
             version = node.call("/api/version")
-            window = (version.get("min_supported_app_api_version"), version.get("app_api_version"))
-            require(all(type(value) is int for value in window) and 0 < window[0] <= window[1],
-                    "people_prepare_app_api_window")
+            require(version["api_version"] == API_VERSION and version["app_api_version"] == APP_API_VERSION,
+                    "people_prepare_api_version")
             lastdb = LastDB(home, programs.directory / "lastdb")
             app = PeopleApp(lastdb, parse_grant_length(DEFAULT_GRANT_LENGTH))
             app.home()
@@ -84,16 +83,16 @@ def prepare():
     statement = json.dumps(payload, separators=(",", ":"), sort_keys=True)
     print(f"PEOPLE_DECLARATION {statement}", flush=True)
     summary(f"Unsigned DEV registry declaration\n\n`{statement}`")
-    require_listing(listed, payload, expected_origin, window)
+    require_listing(listed, payload, expected_origin, version["app_api_version"])
 
 
-def require_listing(listed, payload, source, window):
-    """Require the native-selected listing to fit the advertised App API window."""
+def require_listing(listed, payload, source, node_app_api_version):
+    """Require the native-selected listing to name this node's exact app API version."""
     api_version = payload["api_version"]
     if listed.returncode != 0:
         reason = (listed.stderr.strip().splitlines() or ["no output"])[-1][:300]
         safe_reason = re.sub(r"https://[^\s'\"`]+", "[redacted-url]", reason)
-        summary(f"No readable DEV `next` listing of People for LastDB API {api_version}: `{safe_reason}`.\n\n"
+        summary(f"No readable DEV `next` listing of People for LastDB app API {api_version}: `{safe_reason}`.\n\n"
                 "If the listing is missing, install and upgrade refuse on this LastDB build until People "
                 "is published to the DEV `next` channel by the standing DEV publisher node "
                 "(`lastdb app publish --env dev --channel next`). "
@@ -104,12 +103,12 @@ def require_listing(listed, payload, source, window):
     entry = json.loads(listed.stdout)
     selected_api = entry.get("api_version")
     require(entry.get("app_id") == APP_ID and entry.get("source") == source
-            and type(selected_api) is int and window[0] <= selected_api <= window[1]
+            and type(selected_api) is int and selected_api == node_app_api_version
             and entry.get("status") == "listed",
             "people_dev_listing_mismatch")
     behind = ("" if entry.get("sha") == payload["sha"]
               else " This commit is not the listed one; publishing is a separate manual step.")
-    summary(f"DEV `next` listing for LastDB API {api_version}: People {entry.get('app_version')} "
+    summary(f"DEV `next` listing for LastDB app API {api_version}: People {entry.get('app_version')} "
             f"at `{entry.get('sha')}`.{behind}")
 
 

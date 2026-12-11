@@ -15,7 +15,8 @@ from support import decode_json, require, summary
 def mailbox(node, action, **fields):
     with closing(Connection(node.home / "apps.sock")) as connection:
         connection.request("POST", "/v1/x/mailbox", json.dumps({"action": action, **fields}).encode(),
-                           {"Content-Type": "application/json", "X-LastDB-App": "people"})
+                           {"Content-Type": "application/json", "X-LastDB-Client": "people-ci",
+                            "X-LastDB-App": "people"})
         with connection.getresponse() as response:
             raw = response.read(65537)
             require(len(raw) <= 65536, "paid_target_response_size")

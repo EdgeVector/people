@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -8,14 +8,11 @@ const [action, peoplePath, , dataDir, , lastdbPath] = process.argv.slice(2);
 const people = peopleClient({ dataDir, peoplePath, lastdbPath });
 const input = JSON.parse(readFileSync(0, 'utf8'));
 
-function resolveSocketPath(home) {
-  const primary = join(home, 'folddb.sock');
-  if (existsSync(primary)) return primary;
-  const legacy = join(home, 'data', 'folddb.sock');
-  return existsSync(legacy) ? legacy : primary;
-}
+// The owner socket of the node home. There is no other location.
+const socketPath = (home) => join(home, 'owner.sock');
 
-// Content reads use the LastDB app SDK built from the source of the build under test.
+// Content calls use @lastdb/app-sdk 1.0.0 (the generated LastDbClient) built from the
+// source of the build under test. Requests and replies are the contract types.
 async function connect(options) {
   const sdk = await import(pathToFileURL(join(process.env.LASTDB_APP_SDK, 'dist', 'index.js')).href);
   return sdk.connect(options);
@@ -65,13 +62,14 @@ try {
       result = await people.cancelInvite(input.operationId);
       break;
     case 'read': {
-      const root = await connect({ appId: input.appId ?? 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
-      const [page] = await root.read([{
+      const root = await connect({ appId: input.appId ?? 'people-dev-sdk', socketPath: socketPath(dataDir) });
+      const { results: [page] } = await root.read({ reads: [{
         database: input.database,
         schema: input.schema,
         key: { hash: input.key },
-      }]);
-      if (!page || page.error || !Array.isArray(page.records) || page.records.length !== 1) {
+      }] });
+      // A read item answers a ReadRecordsPage or its own ErrorEnvelope.
+      if (!page || 'error' in page || page.records.length !== 1) {
         throw new Error('read failed');
       }
       const row = page.records[0];
@@ -79,28 +77,31 @@ try {
       break;
     }
     case 'list-databases': {
-      const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
-      result = await root.listDatabases();
+      const root = await connect({ appId: 'people-dev-sdk', socketPath: socketPath(dataDir) });
+      result = (await root.databasesListAction({ action: 'list' })).databases;
       break;
     }
     case 'write': {
       // The app writes one record with the one write call and the node answers applied or
       // pending. A member that may neither write nor propose is refused; any other failure
       // stays a failure.
-      const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
+      const root = await connect({ appId: 'people-dev-sdk', socketPath: socketPath(dataDir) });
       try {
-        result = await root.write([input.item]);
+        // WriteResult (200, applied) or WritePending (202, pending).
+        result = await root.write({ mutations: [input.item] });
       } catch (error) {
-        // The write call refuses with the app API error: HTTP 403, code permission_denied.
+        // An AppApiError carries the contract Error: HTTP 403, code permission_denied.
         if (!error || error.status !== 403 || error.code !== 'permission_denied') throw error;
         result = { refused: error.code };
       }
       break;
     }
     case 'write-status': {
-      const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
-      const client = root.select(input.database);
-      result = await Promise.all(input.ids.map(id => client.getWriteStatus(id)));
+      const root = await connect({ appId: 'people-dev-sdk', socketPath: socketPath(dataDir) });
+      // One DatabasesStatusReply ({ ok, mutation_id, status }) per id.
+      result = await Promise.all(input.ids.map((id) => root.databasesWriteStatusAction({
+        action: 'write_status', database: input.database, mutation_id: id,
+      })));
       break;
     }
     default:

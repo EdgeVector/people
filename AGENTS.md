@@ -127,17 +127,12 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   LastDB release rejects that object, the job on that release fails until a
   compatible release is published. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
-- People 1.1's actual install probe, `people check`, requires owner API 55
-  within the daemon's advertised supported window and the `mailbox` extension.
-  Its supported production baseline for signed registry installation is stable
-  0.23.97. The invitation flow passed functional checks on 0.23.96, but that
-  release's managed installer rejects the mailbox declaration. Signed nightly
-  `0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately
-  in DEV. The probe does not enforce a Native patch/build floor. In particular,
-  0.23.95 passes this interface check but has the known unpaid-to-paid recovery
-  defect; do not describe mailbox presence as proof that this flow works there.
-  Do not add a version comparator, build allowlist or new Native capability to
-  infer that guarantee. Keep the documented production baseline explicit.
+- People 2.0's install probe, `people check`, requires exactly LastDB API 56
+  and app API 2 in `GET /api/version` and the `mailbox` extension. There is no
+  supported range and no compatibility for older nodes or older reply shapes:
+  every request and reply is a strict contract type (`contracts/snapshots/` in
+  the LastDB repository). Do not add fallbacks for old field names, old error
+  shapes or the retired `folddb.sock`.
   It reads `GET /api/version` on its selected capability socket. Keep the
   five-second timeout, strict metadata validation, and every record/database/
   mailbox operation on the app socket. The check needs no account or relay.

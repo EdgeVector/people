@@ -36,11 +36,13 @@ def prove_permission_boundary(publisher, root):
     data = root / "apps" / "mailbox-denied" / "data"
     data.mkdir(mode=0o700, parents=True)
     publisher.call("/api/apps/register", {
-        "app": "mailbox-denied", "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
+        "app": "mailbox-denied", "app_api_version": 2,
+        "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
     })
     with closing(Connection(publisher.home / "apps.sock")) as connection:
         connection.request("POST", "/v1/x/mailbox", json.dumps({"action": "identity"}).encode(),
-                           {"Content-Type": "application/json", "X-LastDB-App": "mailbox-denied"})
+                           {"Content-Type": "application/json", "X-LastDB-Client": "people-ci",
+                            "X-LastDB-App": "mailbox-denied"})
         with connection.getresponse() as response:
             require(response.status == 403, "people_mailbox_permission_refusal")
             response.read(65537)

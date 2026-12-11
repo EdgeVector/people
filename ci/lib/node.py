@@ -71,7 +71,8 @@ def cli_refusal(stderr, exit_code, command=None):
             body = decode_json(routed[3])
         except OperationError:
             body = None
-        detail = body.get("error") if isinstance(body, dict) else None
+        error = body.get("error") if isinstance(body, dict) else None
+        detail = error.get("message") if isinstance(error, dict) else None
         text = detail.encode() if isinstance(detail, str) else routed[3] if body is None else b""
         result["error_head"] = error_head(text)
     return result
@@ -176,21 +177,9 @@ def sdk_processes():
 SDK_PROCESSES = sdk_processes()
 
 
-def socket_candidates(home):
-    """Owner socket paths: Step 8.2 `<home>/folddb.sock`, then format-15 `<home>/data/folddb.sock`."""
-    return (home / "folddb.sock", home / "data/folddb.sock")
-
-
-def resolve_socket(home):
-    if SDK_PROCESSES is not None:
-        try:
-            return SDK_PROCESSES.owner_socket(home)
-        except FileNotFoundError:
-            return socket_candidates(home)[0]
-    for candidate in socket_candidates(home):
-        if candidate.exists():
-            return candidate
-    return socket_candidates(home)[0]
+def owner_socket(home):
+    """The owner socket: `owner.sock` in the node home."""
+    return home / "owner.sock"
 
 
 def socket_refusal(path, response):
@@ -210,13 +199,12 @@ class OwnedNode:
         require(isinstance(account, str) and len(account) == 32 and all(c in "0123456789abcdef" for c in account),
                 "owned_account")
         self.account = account
-        self.socket = resolve_socket(home)
+        self.socket = owner_socket(home)
         self.process, self.start_ts, self.instance_id = None, None, None
         self.daemon_log = None
         self.clean_stops, self.forced = 0, False
         self.isolated_copy = isolated_copy
-        require(max(len(str(path).encode()) for path in socket_candidates(home)) + len(".tmp") < 104,
-                "socket_path_size")
+        require(len(str(self.socket).encode()) + len(".tmp") < 104, "socket_path_size")
 
     def call(self, path, body=None):
         connection = Connection(self.socket, timeout=30)
@@ -299,19 +287,14 @@ class OwnedNode:
             raise
 
     def start(self):
-        require(self.process is None and not any(path.exists() for path in socket_candidates(self.home)),
-                "owned_boot_state")
+        require(self.process is None and not self.socket.exists(), "owned_boot_state")
         self.offline()
         self.programs.verify()
         self.process = self.boot_daemon()
 
         def check_boot():
             require(self.process.poll() is None, "daemon_start_exit")
-            for candidate in socket_candidates(self.home):
-                if candidate.exists():
-                    self.socket = candidate
-                    break
-            else:
+            if not self.socket.exists():
                 return False
             try:
                 return self.health()
@@ -324,8 +307,9 @@ class OwnedNode:
     def place_people_schemas(self):
         """Place each manifest schema on the owner socket, as the installer does.
 
-        The declare route stores the name as `<app_id>/<local>`. Retention, if
-        a schema has it, sits beside `schema`. People does not declare schemas.
+        The declare route stores the name as `<app_id>/<local>`. The request is
+        the contract `AppDeclareSchemaRequest`; retention, if a schema has it,
+        sits beside `schema`. People does not declare schemas.
         """
         manifest_path = Path(__file__).resolve().parents[2] / "lastdb-app.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -381,8 +365,7 @@ class OwnedNode:
         receipt = read_json(self.home / ".shutdown_flush_ready", 4096)
         require(verify_shutdown_receipt(receipt, process.pid, self.start_ts) and receipt.get("version") == 1,
                 "daemon_flush_receipt")
-        require(not any(path.exists() for path in socket_candidates(self.home))
-                and not (self.home / "current-session.json").exists(),
+        require(not self.socket.exists() and not (self.home / "current-session.json").exists(),
                 "daemon_shutdown_complete")
         self.process, self.start_ts, self.instance_id = None, None, None
         self.clean_stops += 1

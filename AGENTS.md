@@ -78,7 +78,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
-- People proves itself on a released LastDB (Tom, 2026-12-07/08). `dev-sharing.yml` runs the sharing modes twice: on the newest stable release, which is the gate (`sharing-required` is a required check and a green main run starts `publish-app.yml`), and on the newest nightly, which only warns. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not make the nightly job blocking and do not add a build of LastDB here.
+- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice: on the newest stable release, which is the gate (`sharing-required` is a required check and a green main run starts `publish-app.yml`), and on the newest nightly, which only warns. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not make the nightly job blocking and do not add a build of LastDB here.
 
 - Pull-request, main-push and daily sharing recipes use `reference_relay` on loopback with fresh synthetic identities. The jobs run on macOS, which has no network namespace: keep each mode's relay on 127.0.0.1, the cleaned environment of `ci/reference_sharing.sh`, and no secret in the job. The scale recipe is excluded from LastDB Cloud DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
 
@@ -115,15 +115,14 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `people_dev_listing_missing_for_api` when it finds none. The fix is to
   republish, not to change the recipe. Publication uses the standing DEV
   publisher node procedure (`lastdb app publish --env dev --channel next` via
-  `scripts/dev_node.py` and `brain get sop-publish-app-to-dev-registry --type sop`).
+  `scripts/dev_node.py`).
   It uses the standing node's own key and LastDB Cloud account, places manifest
   schemas, publishes and verifies the exact signed entry with native
   `lastdb app list`. Use a dependency-aware LastDB release. People's product
   validation runs in CI through `ci/people_prepare.py`; publication does not
   run People product operations on the host. CI holds neither the standing
   identity seed nor a publisher key.
-- Versioned app dependencies are approved in
-  `decision-2026-12-03-versioned-app-dependencies`. People declares
+- Versioned app dependencies are approved. People declares
   `dependencies: {}`; Org declares its supported People range. If an older
   LastDB release rejects that object, the job on that release fails until a
   compatible release is published. Keep the approved declaration intact. Required CI

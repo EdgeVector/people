@@ -1,5 +1,11 @@
 # People
 
+**Remember contacts, organize circles, and manage access to shared LastDB databases. Apps can build on its contacts and invitations.**
+
+A [LastDB](https://lastdb.com) app. LastDB lets you build collaborative apps without running infrastructure.
+
+[App page](https://lastdb.com/apps/people) · [All apps](https://lastdb.com/apps) · [Install LastDB](https://lastdb.com/docs/install) · [Build an app](https://lastdb.com/developer)
+
 Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
 
 People remembers verified contacts in the local personal database and manages
@@ -343,8 +349,8 @@ outside that trust boundary before treating owner approval as app isolation.
 
 ## How sharing works
 
-Grants alone decide direct versus proposal writes in every database (Tom,
-2026-12-03; EdgeVector/lastdb#2186, API_VERSION 55). There is no birth policy
+Grants alone decide direct versus proposal writes in every database
+(since 2026-12-03; EdgeVector/lastdb#2186, API_VERSION 55). There is no birth policy
 and no `multi_writer` database kind. A `write` grant means Direct entries on
 the member's own stream. A `submit` grant means Proposals. `read` / `any`
 means read only.
@@ -566,3 +572,11 @@ while `lastdb_node/environments.json` (`prod` endpoints and legacy `dev`
 fallback) and the LastDB app SDK's data client come from `EdgeVector/lastdb`
 at the release's exact source commit. The People client the recipes exercise
 is this repo's `client/`.
+
+## Contributing
+
+Open issues and pull requests in this repository. LastDB's
+[contributing guide](https://github.com/EdgeVector/lastdb/blob/main/CONTRIBUTING.md)
+and [code of conduct](https://github.com/EdgeVector/lastdb/blob/main/CODE_OF_CONDUCT.md)
+apply here too. Ask questions in
+[LastDB Discussions](https://github.com/EdgeVector/lastdb/discussions).

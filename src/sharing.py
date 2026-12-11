@@ -31,6 +31,7 @@ from lastdb import LastDBError, PeopleError, no_cloud_account, raise_chain_refus
 
 
 TRANSPORT_ERRORS = (OSError, http.client.HTTPException)
+NO_RELAYS_ENTRY = "no signed relays entry"
 PENDING_SCHEMA = "people/SharingUpdate"
 ROLES = frozenset({"read", "submit", "write"})
 DEFAULT_GRANT_LENGTH = "24h"
@@ -345,11 +346,34 @@ class Sharing:
             raise PeopleError("accepted database publisher differs from the trusted publisher")
         # Member discovers the first relay from the publisher-signed relays entry.
         try:
-            self.bootstrap_relay(payload["databaseId"])
+            self.bootstrap_relay_when_open(payload["databaseId"])
         except LastDBError as error:
             if not no_cloud_account(error):
                 raise
         return database
+
+    def bootstrap_relay_when_open(self, database_id, wait_seconds=20):
+        """Bootstrap the relay after accept, when the publisher signed a relays entry.
+
+        The accept already registered the database. LastDB authors no relays entry
+        on a cloud relay today, so the node answers HTTP 404 "no signed relays entry
+        is held for this database". The member then syncs through its own account's
+        relay, so that answer ends the bootstrap and the accept stands. While the
+        store is still opening, the same 404 says "not open on this node": wait for
+        it for a short, bounded time and then raise.
+        """
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            try:
+                return self.bootstrap_relay(database_id)
+            except LastDBError as error:
+                if error.status != 404:
+                    raise
+                if NO_RELAYS_ENTRY in str(error.detail):
+                    return None
+                if time.monotonic() >= deadline:
+                    raise
+            time.sleep(1)
 
 
 def checked_ack(ack, database_id, role, period_ms, renew_until_ms):

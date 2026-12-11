@@ -549,6 +549,7 @@ the app socket, with `people` registered:
 
 | Mode | What it proves |
 | --- | --- |
+| `dev-org` | The LastDB developer Org preset with this checkout (`lastdb dev up --preset org --people-source`), driven by LastDB's own `scripts/operations/dev_org_session.py` at the release's source: the writer publishes while the owner is offline, the reader receives it, the owner catches up and the session resumes. Then `scripts/operations/example_apps_proof.py` runs LastDB's example apps, with the shared list as owner, writer and reader on the preset. Its own job, `dev org preset on LastDB stable` (gate) and `... nightly` (warning); it starts only `lastdb dev-relay` on loopback |
 | `people-share` | Save a contact, set up `shared-albums`, grant, invite, accept and read on a whole-database share, with two scoped content clients; after accept, a `social/Photo` with a full `file` and an `inline_file` thumbnail reaches the recipient byte-identical (needs LastDB shared file sync / API v48+). On the fresh publisher it also proves `last-social-v1`: the seven schemas, one record of each, an added optional field, and a refused field-type change |
 | `people-circles` | Circles grant submit from the chain role, Comment proposals, app sharing requests, grants changed outside People, direct grant, and circle edits that keep the stronger grant |
 | `people-prepare` | The manifest and schemas produce a valid unsigned registry declaration for this commit on a fresh node |

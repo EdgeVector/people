@@ -38,7 +38,7 @@ def prove_permission_boundary(publisher, root):
     publisher.call("/api/apps/register", {
         "app": "mailbox-denied", "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
     })
-    with closing(Connection(publisher.home / "apps.sock")) as connection:
+    with closing(Connection(publisher.app_socket)) as connection:
         connection.request("POST", "/v1/x/mailbox", json.dumps({"action": "identity"}).encode(),
                            {"Content-Type": "application/json", "X-LastDB-App": "mailbox-denied"})
         with connection.getresponse() as response:

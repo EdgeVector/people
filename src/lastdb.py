@@ -6,8 +6,8 @@ schemas in `lastdb-app.json`. People does not declare those while it runs.
 
 The launcher sets `LASTDB_SOCKET_PATH` to the app socket and `LASTDB_APP` to
 the app id. The app id is sent as `X-LastDB-App` on `/v1/` calls. Without
-them, People uses the owner socket (`<home>/folddb.sock`, or
-`<home>/data/folddb.sock` on older builds) and sends no app id header.
+them, People asks `lastdb status --json` for the home's owner socket (key
+`socket`) and sends no app id header.
 `declare_schema` sends the catalog `app_id` on either socket.
 """
 
@@ -200,22 +200,45 @@ def record_row(record):
     return row
 
 
-def resolve_owner_socket(home):
-    """Return `<home>/folddb.sock` when present, else `<home>/data/folddb.sock`."""
-    primary = home / "folddb.sock"
-    if primary.exists():
-        return primary
-    legacy = home / "data" / "folddb.sock"
-    return legacy if legacy.exists() else primary
+def node_sockets(executable, home):
+    """The owner and app sockets of `home`, as this LastDB build names them.
+
+    `lastdb status --json` prints both paths whether or not the node runs. It
+    exits 1 when the node is stopped, so the exit status is not checked.
+    """
+    result = subprocess.run(
+        [str(executable), "--data-dir", str(home), "status", "--json", "--timeout", "5"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+    )
+    try:
+        report = json.loads(result.stdout)
+    except ValueError:
+        report = None
+    paths = [report.get(key) if isinstance(report, dict) else None for key in ("socket", "app_socket")]
+    if not all(isinstance(path, str) and path for path in paths):
+        raise PeopleError(f"`lastdb status --json` named no socket for {home}; "
+                          "upgrade LastDB or set LASTDB_SOCKET_PATH")
+    return Path(paths[0]), Path(paths[1])
 
 
 class LastDB:
     def __init__(self, home, executable):
         self.home = Path(home).resolve()
         configured = os.environ.get("LASTDB_SOCKET_PATH")
-        self.socket = Path(configured) if configured else resolve_owner_socket(self.home)
+        self._socket = Path(configured) if configured else None
         self.executable = Path(executable).resolve()
         self.app_id = os.environ.get("LASTDB_APP")
+
+    @property
+    def socket(self):
+        """The launcher's socket, else the owner socket `lastdb status` names. Asked once."""
+        if self._socket is None:
+            self._socket = node_sockets(self.executable, self.home)[0]
+        return self._socket
+
+    @socket.setter
+    def socket(self, path):
+        self._socket = Path(path)
 
     def check_compatibility(self):
         """Read only version metadata on the selected capability socket."""

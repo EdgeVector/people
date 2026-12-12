@@ -159,6 +159,22 @@ class Programs:
         command.extend(arguments)
         return decode_json(execute(command, environment, input_bytes, timeout))
 
+    def sockets(self, home):
+        """The owner and app sockets `lastdb status --json` names for `home`.
+
+        The command prints the paths whether or not the node runs and exits 1
+        when it is stopped, so its exit status is not checked.
+        """
+        self.verify()
+        result = subprocess.run(
+            [str(self.directory / "lastdb"), "--data-dir", str(home), "status", "--json", "--timeout", "5"],
+            env=self.environment, stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+        )
+        report = decode_json(result.stdout)
+        paths = [report.get(key) for key in ("socket", "app_socket")]
+        require(all(isinstance(path, str) and path for path in paths), "status_socket")
+        return Path(paths[0]), Path(paths[1])
+
 
 # An older LastDB source has no process launcher. Keep the lifecycle recipe
 # working there; a newer source shares its launcher with the SDK.
@@ -174,23 +190,6 @@ def sdk_processes():
 
 
 SDK_PROCESSES = sdk_processes()
-
-
-def socket_candidates(home):
-    """Owner socket paths: Step 8.2 `<home>/folddb.sock`, then format-15 `<home>/data/folddb.sock`."""
-    return (home / "folddb.sock", home / "data/folddb.sock")
-
-
-def resolve_socket(home):
-    if SDK_PROCESSES is not None:
-        try:
-            return SDK_PROCESSES.owner_socket(home)
-        except FileNotFoundError:
-            return socket_candidates(home)[0]
-    for candidate in socket_candidates(home):
-        if candidate.exists():
-            return candidate
-    return socket_candidates(home)[0]
 
 
 def socket_refusal(path, response):
@@ -210,12 +209,12 @@ class OwnedNode:
         require(isinstance(account, str) and len(account) == 32 and all(c in "0123456789abcdef" for c in account),
                 "owned_account")
         self.account = account
-        self.socket = resolve_socket(home)
+        self.socket, self.app_socket = programs.sockets(home)
         self.process, self.start_ts, self.instance_id = None, None, None
         self.daemon_log = None
         self.clean_stops, self.forced = 0, False
         self.isolated_copy = isolated_copy
-        require(max(len(str(path).encode()) for path in socket_candidates(home)) + len(".tmp") < 104,
+        require(max(len(str(path).encode()) for path in (self.socket, self.app_socket)) + len(".tmp") < 104,
                 "socket_path_size")
 
     def call(self, path, body=None):
@@ -299,19 +298,14 @@ class OwnedNode:
             raise
 
     def start(self):
-        require(self.process is None and not any(path.exists() for path in socket_candidates(self.home)),
-                "owned_boot_state")
+        require(self.process is None and not self.socket.exists(), "owned_boot_state")
         self.offline()
         self.programs.verify()
         self.process = self.boot_daemon()
 
         def check_boot():
             require(self.process.poll() is None, "daemon_start_exit")
-            for candidate in socket_candidates(self.home):
-                if candidate.exists():
-                    self.socket = candidate
-                    break
-            else:
+            if not self.socket.exists():
                 return False
             try:
                 return self.health()
@@ -381,7 +375,7 @@ class OwnedNode:
         receipt = read_json(self.home / ".shutdown_flush_ready", 4096)
         require(verify_shutdown_receipt(receipt, process.pid, self.start_ts) and receipt.get("version") == 1,
                 "daemon_flush_receipt")
-        require(not any(path.exists() for path in socket_candidates(self.home))
+        require(not self.socket.exists()
                 and not (self.home / "current-session.json").exists(),
                 "daemon_shutdown_complete")
         self.process, self.start_ts, self.instance_id = None, None, None

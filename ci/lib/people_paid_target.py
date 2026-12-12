@@ -13,7 +13,7 @@ from support import decode_json, require, summary
 
 
 def mailbox(node, action, **fields):
-    with closing(Connection(node.home / "apps.sock")) as connection:
+    with closing(Connection(node.app_socket)) as connection:
         connection.request("POST", "/v1/x/mailbox", json.dumps({"action": action, **fields}).encode(),
                            {"Content-Type": "application/json", "X-LastDB-App": "people"})
         with connection.getresponse() as response:

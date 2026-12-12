@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -8,11 +9,15 @@ const [action, peoplePath, , dataDir, , lastdbPath] = process.argv.slice(2);
 const people = peopleClient({ dataDir, peoplePath, lastdbPath });
 const input = JSON.parse(readFileSync(0, 'utf8'));
 
+// The owner socket of the home, as the LastDB build under test names it. `lastdb status`
+// prints the path whether or not the node runs, and exits 1 when it is stopped.
 function resolveSocketPath(home) {
-  const primary = join(home, 'folddb.sock');
-  if (existsSync(primary)) return primary;
-  const legacy = join(home, 'data', 'folddb.sock');
-  return existsSync(legacy) ? legacy : primary;
+  const result = spawnSync(lastdbPath, ['--data-dir', home, 'status', '--json', '--timeout', '5'], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000,
+  });
+  const socket = JSON.parse(result.stdout || 'null')?.socket;
+  if (typeof socket !== 'string' || socket === '') throw new Error('lastdb status named no socket');
+  return socket;
 }
 
 // Content reads use the LastDB app SDK built from the source of the build under test.

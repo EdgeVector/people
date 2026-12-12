@@ -231,6 +231,7 @@ jobs:
           # toolchain and a hash of the lock files of the checked-out LastDB
           # commit, so a job gets a full match only when its dependencies match.
           shared-key: reference-relay-macos-release
+          # app-ci-rules-ok: cache policy, not a job gate; every branch runs this step and restores the cache, only main saves it
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the source-matched reference_relay
         working-directory: ${{ runner.temp }}/lastdb-source
@@ -554,14 +555,15 @@ jobs:
   # LastDB's notify-scheduled-failure.yml checks out the caller and runs
   # scripts/ci/notify_scheduled_failure.py, which accepts only EdgeVector/lastdb.
   # This job is that same issue lifecycle for People. Its input is the result of
-  # the `sharing` job, so only the stable release can open the issue.
+  # the `sharing` job, so only the stable release can open the issue. Only a main
+  # push or the daily schedule reaches it: `push` lists only main, and a schedule
+  # runs on the default branch, so the event names are the whole main guard.
   notify:
     name: Notify on failure
     needs: [recipe-syntax, sharing, dev-org]
     if: >-
       always() &&
       !cancelled() &&
-      github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'push') &&
       (needs.recipe-syntax.result == 'failure' ||
        needs.sharing.result == 'failure' ||

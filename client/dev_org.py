@@ -11,7 +11,7 @@ import time
 
 SOURCE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE / "src"))
-from lastdb import LastDB, PeopleError  # noqa: E402
+from lastdb import LastDB, PeopleError, node_sockets  # noqa: E402
 
 
 class Member:
@@ -34,7 +34,7 @@ class Member:
                     if not key.startswith(("LASTDB_", "FOLDDB_"))}
         self.env.update(LASTDB_HOME=str(self.home), LASTDB_APP="people", LASTDB_APP_DATA=str(self.data),
                         LASTDB_APPS_ROOT=str(apps),
-                        LASTDB_SOCKET_PATH=str(owner.socket.with_name("apps.sock")))
+                        LASTDB_SOCKET_PATH=str(node_sockets(self.cli, self.home)[1]))
 
     def people(self, *args, stdin=None):
         command = [sys.executable, "-B", str(SOURCE / "src/people"), "--json", "--lastdb", self.cli, *args]

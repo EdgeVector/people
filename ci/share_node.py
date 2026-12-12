@@ -262,7 +262,7 @@ def connect(programs, publisher):
         return
     publisher.stop()
     try:
-        receipt = programs.command(publisher.home, ["backup", "connect", "--dev", "--json"], timeout=60)
+        receipt = programs.command(publisher.home, ["cloud", "connect", "--dev", "--json"], timeout=60)
     except OperationError as error:
         raise OperationError(
             "dev_native_enrollment_refused",

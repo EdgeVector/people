@@ -42,10 +42,9 @@ class Member:
         return json.loads(result.stdout)
 
     def contact(self, directory):
+        """This member's People contact, as its node key and the contact file."""
         path = directory / (self.name + ".contact")
-        result = subprocess.run([self.cli, "--data-dir", str(self.home), "share", "contact", "--out", str(path)],
-                                env=self.env, capture_output=True, text=True, timeout=20, check=True)
-        key = json.loads(result.stdout)["recipient_public_key"]
+        key = self.people("contact", "--out", str(path))["nodeKey"]
         if not re.fullmatch(r"[a-f0-9]{64}", key):
             raise ValueError("invalid node key")
         return key, path

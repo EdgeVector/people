@@ -199,6 +199,15 @@ def people(node, *arguments, stdin=None, refusal=None, refusals=(), notices=None
     return decode_json(result.stdout)
 
 
+def own_contact(node, path):
+    """Make the running node's contact at `path` with `people contact`. The result is its node key."""
+    made = people(node, "contact", "--out", str(path))
+    key = made.get("nodeKey")
+    require(isinstance(key, str) and HEX32.fullmatch(key) and made.get("out") == str(path)
+            and Path(path).read_text(encoding="ascii").startswith("people-contact-v1."), "people_contact")
+    return key
+
+
 def expect_setup_offline(node, name):
     """Create a setup on a node with no cloud account. Schemas land locally."""
     require(not (node.home / CREDENTIALS_FILE).exists(), "people_setup_offline_has_no_cloud_account")

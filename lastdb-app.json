@@ -1,7 +1,7 @@
 {
   "app_id": "people",
   "app_api_version": 2,
-  "version": "1.3.0",
+  "version": "2.0.0",
   "skills": {
     "people-find-contacts-and-databases": {
       "path": "skills/people-find-contacts-and-databases/SKILL.md",

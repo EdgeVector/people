@@ -13,7 +13,7 @@ import time
 import uuid
 
 from grant_probe import uploaded_count
-from people_app import SETUP, observe_access, sdk, people
+from people_app import SETUP, observe_access, own_contact, sdk, people
 from people_share import wait_for_album, write_album
 from share_node import await_empty_grants, connect, ensure_relay, hex32_id, owner_grant
 from support import require, retry, run_operation, summary
@@ -73,12 +73,8 @@ def scale(programs, root, publisher, recipient):
                 "social/Album", "social/AlbumItem", "social/Photo", "social/Comment"},
             "people_scale_setup_finished")
     contact = root / "reader.contact"
-    reader_key = programs.command(recipient.home, [
-        "share", "contact", "--out", str(contact),
-    ])["recipient_public_key"]
-    publisher_key = programs.command(publisher.home, [
-        "share", "contact", "--out", str(root / "publisher.contact"),
-    ])["recipient_public_key"]
+    reader_key = own_contact(recipient, contact)
+    publisher_key = own_contact(publisher, root / "publisher.contact")
     await_empty_grants(publisher, database)
     people(publisher, "person", "add", "Ana", "--node-key", reader_key, "--contact", str(contact))
     # Address the contact by node key. After personal-DB sync, the fixed DEV

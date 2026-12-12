@@ -8,7 +8,7 @@ import os
 import re
 import time
 
-from people_app import HEX32, ROOT, owned_item, people, record_key
+from people_app import HEX32, ROOT, own_contact, owned_item, people, record_key
 from share_node import exchange, owner_databases
 from support import OperationError, decode_json, require, summary
 
@@ -27,11 +27,11 @@ BREAKING = (
 LOOPBACK = re.compile(r"http://127\.0\.0\.1:[1-9][0-9]{0,4}\Z")
 
 
-def prove_last_social(programs, root, publisher):
+def prove_last_social(root, publisher):
     """Create the setup, round-trip one record of each schema, then prove the field contract."""
     if not LOOPBACK.fullmatch(os.environ.get("LASTDB_RELAY_URL", "")):
         return
-    node_key = publisher_key(programs, root, publisher)
+    node_key = own_contact(publisher, root / "last-social-publisher.contact")
     created = people(publisher, "db", "create", "family", "--setup", SETUP)
     database = created["databaseId"]
     definitions = created["definitions"]
@@ -59,15 +59,6 @@ def prove_last_social(programs, root, publisher):
                   ", ".join(fields), refused))
     print(message, flush=True)
     summary(message)
-
-
-def publisher_key(programs, root, publisher):
-    contact = root / "last-social-publisher.contact"
-    key = programs.command(publisher.home, [
-        "share", "contact", "--out", str(contact),
-    ])["recipient_public_key"]
-    require(HEX32.fullmatch(key), "last_social_node_key")
-    return key
 
 
 def records(database, node_key):

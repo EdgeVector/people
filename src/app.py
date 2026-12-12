@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import re
 
+import contact
 from lastdb import PeopleError
 from circles import Circles
 from people import People
@@ -39,8 +40,17 @@ class PeopleApp:
     def remember_file(self, node_key, name, path):
         require_node_key(node_key)
         name = checked_name(name)
-        verified = self.node.verify_contact(path, node_key)
-        return public_person(self.people.remember(node_key, name, verified["contactCode"]))
+        text = contact.verified(self.node, contact.read(path), node_key)
+        return public_person(self.people.remember(node_key, name, text))
+
+    def own_contact(self, out=None):
+        """Make this node's contact. Print it, or write it to `out`."""
+        made = contact.make(self.node)
+        if out is None:
+            return made
+        with open(out, "w", encoding="ascii") as stream:
+            stream.write(made["contact"] + "\n")
+        return {"nodeKey": made["nodeKey"], "out": str(out)}
 
     def rename_person(self, node_key, name):
         person = self.people.by_keys([node_key])[node_key]

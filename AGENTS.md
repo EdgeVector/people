@@ -38,6 +38,20 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   paid voucher/upload refusals. Foundation source-handoff runs leave it off
   and explicitly report that qualification as deferred, not passed.
 
+- People 2.0 makes and checks contacts itself (`src/contact.py`, command
+  `people contact [--out FILE]`). The contact text is `people-contact-v1.` plus
+  the mailbox `sign` statement for the purpose `people.contact.v1` over
+  `{"v": 1, "node_key", "encryption_key"}`. `person add --contact` checks it
+  with mailbox `verify` and requires one key: the signer, the payload's
+  `node_key` and the owner's `--node-key`. There is one format and no reader
+  for a contact file LastDB made. Do not run a `lastdb` command to make or
+  check a contact from `src/`, `client/` or `ci/`. LastDB binds a
+  statement to its caller, so both commands require the launcher's
+  `LASTDB_APP=people`, as invitations do, and stop on the owner socket.
+  Recipes take a node key and a contact file from `people contact` on a
+  running node (`own_contact` in `ci/people_app.py`). The key-only org members
+  run their node once for that and never again.
+
 - `src/people` is the entrypoint, the file with no extension. `src/people.py`
   is the contacts module. Python imports the `.py` file. `src/cli.py` holds
   the command grammar, and `src/commands.py` maps each command to an

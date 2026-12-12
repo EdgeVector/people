@@ -107,15 +107,13 @@ def manifest_schema_catalog(app, manifest):
 
 
 def declare_manifest_schema(node, database_id, full_name, raw_entry):
-    schema_obj = dict(raw_entry)
-    retention = schema_obj.pop("retention", None)
+    # A manifest schema is a contract DatabasesSchema, sent as it is.
     ns = full_name.split("/", 1)[0]
     node.databases(
         "declare_schema",
         database=database_id,
         app_id=ns,
-        schema=schema_obj,
-        retention=retention,
+        schema=dict(raw_entry),
         intent="catalog_sync",
     )
 
@@ -131,7 +129,7 @@ def prepare_installed_schemas(node, database_id, app, command):
     reply = node.databases("schemas", database=database_id, include_definition_ids=True, include_full=True)
     held = {
         row["name"]: row.get("definition_id")
-        for row in (reply.get("schemas") or [])
+        for row in reply["schemas"]
         if isinstance(row, dict) and isinstance(row.get("name"), str)
     }
     for name, signed_id in wanted.items():

@@ -71,7 +71,8 @@ def cli_refusal(stderr, exit_code, command=None):
             body = decode_json(routed[3])
         except OperationError:
             body = None
-        detail = body.get("error") if isinstance(body, dict) else None
+        error = body.get("error") if isinstance(body, dict) else None
+        detail = error.get("message") if isinstance(error, dict) else None
         text = detail.encode() if isinstance(detail, str) else routed[3] if body is None else b""
         result["error_head"] = error_head(text)
     return result
@@ -318,8 +319,9 @@ class OwnedNode:
     def place_people_schemas(self):
         """Place each manifest schema on the owner socket, as the installer does.
 
-        The declare route stores the name as `<app_id>/<local>`. Retention, if
-        a schema has it, sits beside `schema`. People does not declare schemas.
+        The declare route stores the name as `<app_id>/<local>`. The request is
+        the contract `AppDeclareSchemaRequest`; retention, if a schema has it,
+        sits beside `schema`. People does not declare schemas.
         """
         manifest_path = Path(__file__).resolve().parents[2] / "lastdb-app.json"
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

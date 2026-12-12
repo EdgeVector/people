@@ -9,7 +9,7 @@ def available_name(service, invite, name):
     """A name is optional local convenience, never the attachment identity."""
     if name is None:
         return None
-    rows = service.node.databases("list").get("databases") or []
+    rows = service.node.databases("list")["databases"]
     if any(row.get("id") == invite["databaseId"] for row in rows):
         # Native accept without a name verifies the existing key and publisher.
         return None
@@ -101,7 +101,7 @@ def materialize(service, state):
             raise PeopleError("LastDB accepted a different publisher or database")
         state["attached"] = True
         service.journal.save(state)
-    rows = service.node.databases("list").get("databases") or []
+    rows = service.node.databases("list")["databases"]
     database = next((row for row in rows if row.get("id") == invite["databaseId"]), None)
     if (not database or database.get("publisher") != invite["publisher"]
             or database.get("state") != "ready" or not permission_ready(database.get("may"), invite["role"])):
@@ -109,7 +109,7 @@ def materialize(service, state):
     # Native materialization has verified the ordinary log/grant. A publisher
     # grants after schemas and initial records, so that stream prefix is usable.
     if invite.get("appId"):
-        schemas = service.node.databases("schemas", database=invite["databaseId"]).get("schemas") or []
+        schemas = service.node.databases("schemas", database=invite["databaseId"])["schemas"]
         if not any(schema_belongs_to_app(row, invite["appId"]) for row in schemas):
             return
     state["status"] = "ready"

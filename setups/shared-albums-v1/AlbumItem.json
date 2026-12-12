@@ -9,8 +9,7 @@
       "primary": {
         "kind": "hash_range",
         "range_type": "String"
-      },
-      "alternates": {}
+      }
     },
     "fields": [
       "photo_id",

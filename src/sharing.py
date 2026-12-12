@@ -55,8 +55,9 @@ def parse_grant_length(text):
 def may(database, permission):
     """Whether the node says its key may do `permission` in this database now.
 
-    The node's list of databases reports `may` for every database from the grants it holds
-    (`write` = direct on the member's stream, `submit` = proposal, `read`/`any` = read only).
+    The node's list of databases reports the contract `DatabasesMay` for every database from
+    the grants it holds (`write` = direct on the member's stream, `propose` = proposal,
+    `read` = read only, `grant` = may sign grants).
     People asks nothing else about a database to know what it can do there.
     """
     return (database.get("may") or {}).get(permission) is True
@@ -77,19 +78,19 @@ def member_row(node_key, role):
 
 def grant_ends(reply):
     """Each member's grant end (`until_ms`) from the folded chain grants."""
-    return {row["nodeKey"]: row["until_ms"] for row in reply.get("members") or []
+    return {row["nodeKey"]: row["until_ms"] for row in reply["members"]
             if isinstance(row.get("nodeKey"), str) and type(row.get("until_ms")) is int}
 
 
 def renewing(reply):
     """Each member's renew-until (`renew_until_ms`) from the folded chain grants."""
-    return {row["nodeKey"]: row["renew_until_ms"] for row in reply.get("members") or []
+    return {row["nodeKey"]: row["renew_until_ms"] for row in reply["members"]
             if isinstance(row.get("nodeKey"), str) and type(row.get("renew_until_ms")) is int}
 
 
 def members_from_grants(reply):
     members = []
-    for row in reply.get("members") or []:
+    for row in reply["members"]:
         key, role = row.get("nodeKey"), row.get("role")
         if not isinstance(key, str) or role not in ROLES:
             raise PeopleError("LastDB returned an invalid grant member")
@@ -150,14 +151,14 @@ class Sharing:
     def configuration(self, database_id):
         """Owner view: chain members, heads for comparison, and relay list."""
         grants = self.grants(database_id)
-        heads = self.heads(database_id).get("heads") or []
+        heads = self.heads(database_id)["heads"]
         kept = {
             "databaseId": database_id,
             "members": members_from_grants(grants),
             "grantEnds": grant_ends(grants),
             "renewUntil": renewing(grants),
             "heads": heads,
-            "relays": self.relays(database_id).get("urls") or [],
+            "relays": self.relays(database_id)["urls"],
         }
         if "any" in grants:
             kept["any"] = grants["any"]
@@ -279,7 +280,7 @@ class Sharing:
         if expected != tip:
             raise LastDBError(
                 "POST", "/v1/x/databases", 409,
-                {"error": {"code": "grant_chain_moved",
+                {"error": {"code": "conflict",
                            "message": "grant chain moved since this update was planned"}})
         receipt = None
         for op in update["ops"]:

@@ -14,9 +14,10 @@ SOCKET_OPERATIONS = {
     "/health": "health", "/api/status": "status", "/api/system/boot-identity": "boot_identity",
     "/api/db/native-status": "native_status",
 }
+# Contract `ErrorCode` values a socket refusal may name as its reason.
 SOCKET_REFUSALS = frozenset({
-    "cas_conflict", "compaction_behind", "field_value_too_large", "persist_queue_full",
-    "read_resource_limit", "storage_full", "write_resource_limit",
+    "busy", "cas_conflict", "compaction_behind", "field_value_too_large", "read_resource_limit",
+    "storage_full", "uds_worker_queue_full", "write_resource_limit",
 })
 
 
@@ -61,14 +62,13 @@ def classify_socket_refusal(path, response, *, decode_json_fn=json.loads, ignore
         return refusal
     if len(raw) > 4096:
         return refusal
-    if raw.startswith(b"node is busy: too many concurrent reads; retry after "):
-        refusal["reason"] = "read_busy"
-        return refusal
     try:
         body = decode_json_fn(raw)
     except ignored_decode_errors:
         return refusal
-    code = body.get("error") if isinstance(body, dict) else None
+    # Every refusal is the contract ErrorEnvelope: {"error": {"code", "message", ...}}.
+    error = body.get("error") if isinstance(body, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
     if isinstance(code, str) and code in SOCKET_REFUSALS:
         refusal["reason"] = code
     return refusal

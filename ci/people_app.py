@@ -57,7 +57,7 @@ def write_launcher_receipt(current):
     blank = "0" * 40
     listing = {
         "app_id": APP, "channel": "next", "app_version": manifest["version"],
-        "source": manifest["source"], "sha": blank, "api_version": 1, "lastdb_build": "ci",
+        "source": manifest["source"], "sha": blank, "api_version": manifest["app_api_version"], "lastdb_build": "ci",
         "publisher_account": "0" * 32, "publisher_key": "ci", "publisher_sig": "ci",
         "status": "listed", "published_at": "2026-11-18T00:00:00Z",
         "access": {"read": "*", "write": "*", "extensions": manifest["access"]["extensions"]},
@@ -81,6 +81,7 @@ def register_people(node, apps):
     access = manifest["access"]
     reply = node.call("/api/apps/register", {
         "app": APP,
+        "app_api_version": manifest["app_api_version"],
         "access": {"read": access["read"], "write": access["write"], "extensions": access["extensions"]},
         "data": str(data.resolve()),
     })
@@ -267,10 +268,9 @@ def read_records(node, database, schema, keys):
             fields = record.get("record") if isinstance(record, dict) else None
             revision = record.get("revision") if isinstance(record, dict) else None
             require(isinstance(fields, dict) and isinstance(revision, str) and revision, "record_read_row")
-            row = {"key": record.get("key"), "revision": revision, "fields": fields,
-                   "file": record.get("file")}
-            if "inline_file" in record:
-                row["inline_file"] = record.get("inline_file")
+            # A contract Record always carries `file` and `inline_file` (null when absent).
+            row = {"key": record["key"], "revision": revision, "fields": fields,
+                   "file": record["file"], "inline_file": record["inline_file"]}
             # created_by and updated_by sit beside the record. The node omits a missing one.
             for name in ("created_by", "updated_by"):
                 value = record.get(name)
@@ -285,14 +285,15 @@ def write_owned(node, database, *updates):
     """Write records in a database this node owns.
 
     POST /v1/write takes op, key, record, and revision. Optional `file` and
-    `inline_file` path objects ride on the mutation (API v48+). The same call
+    `inline_file` path objects ride on the mutation. The same call
     from a member's node is a proposal (`share_node.write_member`). This helper
     is the write of a node that may write directly.
     """
     mutations = [owned_item(database, update) for update in updates]
     reply = node.call("/v1/write", {"mutations": mutations})
     revisions = reply.get("revisions")
-    require(reply.get("written") == len(mutations) and isinstance(revisions, list)
+    require(reply.get("status") == "applied" and reply.get("written") == len(mutations)
+            and isinstance(revisions, list)
             and len(revisions) == len(mutations)
             and all(isinstance(item, str) and item for item in revisions), "owned_write_receipt")
     return revisions

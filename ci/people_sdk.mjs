@@ -20,7 +20,9 @@ function resolveSocketPath(home) {
   return socket;
 }
 
-// Content reads use the LastDB app SDK built from the source of the build under test.
+// Content calls use @lastdb/app-sdk 2.0.3 (the generated LastDbClient). lastdb_api
+// 2.0.3 and lastdb_app_client 2.0.3 are that same contract (API 65). CI builds the
+// package from the LastDB release under test. Requests and replies are the contract types.
 async function connect(options) {
   const sdk = await import(pathToFileURL(join(process.env.LASTDB_APP_SDK, 'dist', 'index.js')).href);
   return sdk.connect(options);
@@ -71,12 +73,13 @@ try {
       break;
     case 'read': {
       const root = await connect({ appId: input.appId ?? 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
-      const [page] = await root.read([{
+      const { results: [page] } = await root.read({ reads: [{
         database: input.database,
         schema: input.schema,
         key: { hash: input.key },
-      }]);
-      if (!page || page.error || !Array.isArray(page.records) || page.records.length !== 1) {
+      }] });
+      // A read item answers a ReadRecordsPage or its own ErrorEnvelope.
+      if (!page || 'error' in page || page.records.length !== 1) {
         throw new Error('read failed');
       }
       const row = page.records[0];
@@ -85,7 +88,7 @@ try {
     }
     case 'list-databases': {
       const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
-      result = await root.listDatabases();
+      result = (await root.databasesListAction({ action: 'list' })).databases;
       break;
     }
     case 'write': {
@@ -94,9 +97,10 @@ try {
       // stays a failure.
       const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
       try {
-        result = await root.write([input.item]);
+        // WriteResult (200, applied) or WritePending (202, pending).
+        result = await root.write({ mutations: [input.item] });
       } catch (error) {
-        // The write call refuses with the app API error: HTTP 403, code permission_denied.
+        // An AppApiError carries the contract Error: HTTP 403, code permission_denied.
         if (!error || error.status !== 403 || error.code !== 'permission_denied') throw error;
         result = { refused: error.code };
       }
@@ -104,8 +108,10 @@ try {
     }
     case 'write-status': {
       const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
-      const client = root.select(input.database);
-      result = await Promise.all(input.ids.map(id => client.getWriteStatus(id)));
+      // One DatabasesStatusReply ({ ok, mutation_id, status }) per id.
+      result = await Promise.all(input.ids.map((id) => root.databasesWriteStatusAction({
+        action: 'write_status', database: input.database, mutation_id: id,
+      })));
       break;
     }
     default:

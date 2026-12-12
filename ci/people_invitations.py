@@ -133,8 +133,7 @@ def snapshot_grant_path(owner):
 
     A published snapshot lets the grant through. A refusal stays bound, with
     reason first_snapshot_pending because the snapshot sentence matched, and
-    the grant is unrecorded. HTTP 409 is that sentence on current nodes.
-    HTTP 503 code busy is that sentence after lastdb#2374.
+    the grant is unrecorded. The node answers that sentence as HTTP 503 code busy.
     """
     diagnostic = owner.get("diagnostic") if isinstance(owner.get("diagnostic"), dict) else {}
     recorded = (owner.get("progress") or {}).get("grantRecorded") is True
@@ -143,10 +142,7 @@ def snapshot_grant_path(owner):
         return "granted_on_first_pass"
     if (status != "bound" or recorded or diagnostic.get("reason") != "first_snapshot_pending"):
         return None
-    http = diagnostic.get("httpStatus")
-    if http == 409:
-        return "refused_409_snapshot_sentence"
-    if http == 503 and diagnostic.get("code") == "busy":
+    if diagnostic.get("httpStatus") == 503 and diagnostic.get("code") == "busy":
         return "refused_503_busy_snapshot"
     return None
 

@@ -72,8 +72,8 @@ class Mailbox:
             reason = "no_cloud_account"
         action = self.last_action if error.path == "/v1/x/mailbox" else "databases"
         report = {"phase": phase, "action": action, "httpStatus": error.status, "reason": reason}
-        # Closed codes only. The sentence keeps the first_snapshot_pending label.
-        if getattr(error, "code", None) in ("busy", "no_cloud_account", "first_snapshot_pending"):
+        # Closed contract codes only. A first snapshot that is still pending is code busy.
+        if getattr(error, "code", None) in ("busy", "no_cloud_account"):
             report["code"] = error.code
         return report
 

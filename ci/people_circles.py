@@ -33,8 +33,7 @@ CIRCLE_NAME = "Family-%s-%s" % (
 REFUSALS = (
     ("save verified contacts", "circle_contact_unavailable"),
     ("share configuration is not confirmed", "circle_lastdb_unconfirmed"),
-    ("grant_unconfirmed", "circle_lastdb_unconfirmed"),
-    ("signed_history_unconfirmed", "circle_lastdb_unconfirmed"),
+    ("signed grant was not confirmed", "circle_lastdb_unconfirmed"),
     ("share_configuration_unconfirmed", "circle_lastdb_unconfirmed"),
     ("invalid_share_configuration", "circle_lastdb_rejected_config"),
     ("the share configuration is at another revision", "circle_revision_changed"),
@@ -54,7 +53,7 @@ def declare(node, database, schema, *, expanded=False):
     return node.call(f"/api/databases/{database}/apps/declare-schema", {
         "app_id": app_id, "schema": {
             "name": name, "descriptive_name": name, "purpose_statement": f"Disposable DEV {name} record.",
-            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}, "alternates": {}},
+            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}},
             "fields": list(fields), "field_types": dict.fromkeys(fields, "String"), "field_descriptions": fields,
         },
     })["definition_id"]
@@ -83,7 +82,7 @@ def _write(node, database, update, mutation_id):
     body = {"mutations": [owned_item(database, update)]}
     with closing(Connection(node.socket)) as connection:
         connection.request("POST", path, json.dumps(body), {
-            "Content-Type": "application/json", "Idempotency-Key": mutation_id,
+            "Content-Type": "application/json", "X-LastDB-Client": "people-ci", "Idempotency-Key": mutation_id,
         })
         with connection.getresponse() as reply:
             raw = reply.read(65537)
@@ -141,7 +140,7 @@ def _mark(value):
 
 
 def _body(raw):
-    """The owner socket returns the sentence. A JSON error keeps its code and message."""
+    """A refusal is the contract ErrorEnvelope; keep its code and message."""
     try:
         parsed = decode_json(raw)
     except OperationError:
@@ -150,10 +149,6 @@ def _body(raw):
         error = parsed.get("error")
         if isinstance(error, dict):
             return clip_public("%s %s" % (error.get("code") or "-", error.get("message") or "-"), 200)
-        if isinstance(error, str):
-            message = parsed.get("message")
-            text = error if not isinstance(message, str) else "%s %s" % (error, message)
-            return clip_public(text, 200)
     text = raw.decode("utf-8", "replace").split("\n", 1)[0]
     return clip_public(text, 200)
 

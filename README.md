@@ -11,28 +11,18 @@ Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
 People remembers verified contacts in the local personal database and manages
 access to owned named LastDB databases set up for sharing. This app was called
 Social before 2026-11-18. It is a command-line tool. Use Python 3.9 or later
-and the LastDB client and daemon from the same build. People 1.0.17 requires
-LastDB owner API 55 within the node's advertised supported API range. The
-install probe, `people check`, refuses an incompatible node before activation
-and says to upgrade LastDB and People together. A LastDB release that still
-reports API 54 is expected to refuse this release; wait for the matching
-published program release.
+and the LastDB client and daemon from the same build. People 2.0 requires the
+strict LastDB API contract: API version 62 and app API version 2, exactly. The
+install probe, `people check`, refuses any other node before activation and
+says to upgrade LastDB and People together.
 
 Contacts work offline. Publishing and sharing need a connected LastDB Cloud account;
 direct member publication and whole-database stream discovery also require a
 relay serving revision 7. Upgrade that backend before publishing this app cohort.
 
-People 1.1 adds encrypted single-use invitations and requires the LastDB
-`mailbox` app extension in addition to `databases`. Its supported production
-baseline for signed registry installation is LastDB stable **0.23.97**.
-The invitation flow passed functional checks on 0.23.96, but that release's
-managed installer rejects the mailbox declaration. The install probe checks
-the API window and mailbox metadata; it does not enforce a patch or build
-floor. A 0.23.95 node can pass that probe but has the unpaid-to-paid recovery
-defect, so upgrade before using this flow. The signed nightly
-`0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately in DEV.
-Existing People 1.0.18 releases and consent-code commands
-remain supported; the new invitation flow does not change their formats.
+Encrypted single-use invitations require the LastDB `mailbox` app extension
+in addition to `databases`. The install probe checks the exact API versions
+and the mailbox metadata. Consent-code commands keep their formats.
 
 ## Single-use invitations
 
@@ -110,8 +100,8 @@ The LastDB launcher starts an installed People command. It sets
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
 
 The install probe reads only `GET /api/version` on that selected capability
-socket with a five-second timeout. It requires owner API 55 within
-`min_supported_api_version..api_version` and the advertised mailbox extension.
+socket with a five-second timeout. It requires `api_version` 62 and
+`app_api_version` 2 in the `VersionReply`, and the advertised mailbox extension.
 It makes no cloud/relay request and grants no additional access. Record,
 database and mailbox operations stay on the restricted app socket.
 
@@ -176,7 +166,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | `request submit`, `request status ID` | For apps: propose a sharing change, read its outcome |
 | `request list`, `request show ID`, `request approve ID`, `request decline ID` | For the owner: review and decide app proposals |
 | `pick-database --intent read\|write [--database ID]` | List the databases an app can use, or select one. `write` lists received databases where the member may propose (`submit`) or publish directly (`write`) |
-| `check` | Check the selected node's owner API compatibility before installation |
+| `check` | Check that the selected node speaks the exact LastDB API and app API versions before installation |
 
 `PERSON` is a saved contact's name, or a node key. `DB` is a database name or
 ID. `CIRCLE` is a circle name or ID.
@@ -475,13 +465,15 @@ A pull request gets syntax, manifest and command-grammar checks
 Both `ci-required` and `sharing-required` must pass before a merge.
 
 `dev-sharing.yml` runs the sharing modes on a released LastDB, twice. The
-newest stable release, the one Homebrew installs, is the gate. The newest
-nightly runs the same modes as a warning: a failure there does not fail the
-run. People does not build LastDB. The released bundle is Apple silicon only,
-so the sharing jobs run on macOS. Only `reference_relay`, which the bundle
-does not ship, is compiled, from the LastDB source commit the release names.
-If People passes on stable and fails on the nightly, report the behavior
-People relies on to `EdgeVector/lastdb`, so that it joins the app contract.
+newest nightly is the gate (`sharing-required` needs it). Stable LastDB is
+still 0.23.x, which rejects app API 2. Stable lane advisory until a stable
+LastDB with app API 2 ships; re-require it after that release. The stable
+lanes keep running and do not fail `sharing-required`. People does not build
+LastDB. The released bundle is Apple silicon only, so the sharing jobs run on
+macOS. Only `reference_relay`, which the bundle does not ship, is compiled,
+from the LastDB source commit the release names. A nightly that breaks People
+fails the gate; report the behavior People relies on to `EdgeVector/lastdb`,
+so that it joins the app contract.
 
 The workflow runs:
 
@@ -549,7 +541,7 @@ the app socket, with `people` registered:
 
 | Mode | What it proves |
 | --- | --- |
-| `dev-org` | The LastDB developer Org preset with this checkout (`lastdb dev up --preset org --people-source`), driven by LastDB's own `scripts/operations/dev_org_session.py` at the release's source: the writer publishes while the owner is offline, the reader receives it, the owner catches up and the session resumes. Then `scripts/operations/example_apps_proof.py` runs LastDB's example apps, with the shared list as owner, writer and reader on the preset. Its own job, `dev org preset on LastDB stable` (gate) and `... nightly` (warning); it starts only `lastdb dev-relay` on loopback |
+| `dev-org` | The LastDB developer Org preset with this checkout (`lastdb dev up --preset org --people-source`), driven by LastDB's own `scripts/operations/dev_org_session.py` at the release's source: the writer publishes while the owner is offline, the reader receives it, the owner catches up and the session resumes. Then `scripts/operations/example_apps_proof.py` runs LastDB's example apps, with the shared list as owner, writer and reader on the preset. Its own job, `dev org preset on LastDB nightly` (gate) and `... stable` (advisory until a stable LastDB with app API 2 ships; re-require it after that release); it starts only `lastdb dev-relay` on loopback |
 | `people-share` | Save a contact, set up `shared-albums`, grant, invite, accept and read on a whole-database share, with two scoped content clients; after accept, a `social/Photo` with a full `file` and an `inline_file` thumbnail reaches the recipient byte-identical (needs LastDB shared file sync / API v48+). On the fresh publisher it also proves `last-social-v1`: the seven schemas, one record of each, an added optional field, and a refused field-type change |
 | `people-circles` | Circles grant submit from the chain role, Comment proposals, app sharing requests, grants changed outside People, direct grant, and circle edits that keep the stronger grant |
 | `people-prepare` | The manifest and schemas produce a valid unsigned registry declaration for this commit on a fresh node |

@@ -119,7 +119,7 @@ def round_trip(node, database, samples):
     written = content_json(node, "POST", "/v1/write", {
         "mutations": [item["mutation"] for item in prepared],
     })
-    require(written.get("written") == len(prepared), "last_social_write")
+    require(written.get("status") == "applied" and written.get("written") == len(prepared), "last_social_write")
     page = content_json(node, "POST", "/v1/read", {"reads": [item["read"] for item in prepared]})
     results = page.get("results")
     require(isinstance(results, list) and len(results) == len(prepared), "last_social_read_pages")
@@ -189,9 +189,8 @@ def error_text(raw):
         if isinstance(raw, (bytes, bytearray)):
             return raw.decode("utf-8", "replace")
         return str(raw)
+    # Every refusal is the contract ErrorEnvelope.
     error = body.get("error") if isinstance(body, dict) else None
-    if isinstance(error, str):
-        return error
     if isinstance(error, dict):
         message = error.get("message")
         return message if isinstance(message, str) else json.dumps(error)

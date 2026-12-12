@@ -1,6 +1,6 @@
 {
   "name": "@lastdb/people-client",
-  "version": "1.2.3",
+  "version": "2.0.0",
   "description": "Use the installed People app from JavaScript or TypeScript.",
   "license": "Apache-2.0",
   "repository": {"type": "git", "url": "https://github.com/EdgeVector/people.git"},

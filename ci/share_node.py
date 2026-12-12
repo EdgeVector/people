@@ -32,20 +32,16 @@ def report(message):
 
 
 def error_head(raw):
-    """Leading static words. Digits and tokens are left out."""
+    """Leading static words of the ErrorEnvelope message. Digits and tokens are left out."""
     if not isinstance(raw, (bytes, bytearray)):
         raw = str(raw).encode()
     try:
         body = decode_json(raw)
     except OperationError:
         body = None
-    if isinstance(body, dict):
-        value = body.get("error") if isinstance(body.get("error"), dict) else body
-        for name in ("message", "reason", "error"):
-            item = value.get(name)
-            if isinstance(item, str) and item:
-                raw = item.encode()
-                break
+    error = body.get("error") if isinstance(body, dict) else None
+    if isinstance(error, dict) and isinstance(error.get("message"), str) and error["message"]:
+        raw = error["message"].encode()
     text = raw.decode("utf-8", "replace")
     match = re.match(r"[A-Za-z _:'-]{0,160}", text)
     return (match.group(0).rstrip(" :") if match else "") or "unrecognized"
@@ -78,7 +74,7 @@ def exchange(node, method, path, body=None, *, empty=False, headers=None):
 
 
 def decoded(status, raw, code, *, ok=True):
-    """Decode one JSON object. App routes such as /v1/read have no ok field."""
+    """Decode one 200 reply. `ReadReply` has no ok field; every `DatabasesReply` has `ok: true`."""
     if status != 200:
         pinned(code, status, raw)
     value = decode_json(raw)
@@ -112,12 +108,13 @@ def until(stage, read, done):
 
 
 def owner_databases(node, action, **fields):
-    """One owner-socket POST /v1/x/databases action (signed-history grant surface)."""
+    """One owner-socket POST /v1/x/databases action (signed-history grant surface).
+
+    The body is exactly one `DatabasesRequest` form; every `DatabasesReply` is 200 with `ok: true`.
+    """
     body = {"action": action, **{key: value for key, value in fields.items() if value is not None}}
     status, raw = exchange(node, "POST", "/v1/x/databases", body)
-    if status not in (200, 202):
-        pinned(f"databases_{action}", status, raw)
-    return decoded(status, raw, f"databases_{action}", ok=False)
+    return decoded(status, raw, f"databases_{action}")
 
 
 def chain_grants(node, database):
@@ -161,7 +158,7 @@ def declare(node, database):
         "app_id": app_id,
         "schema": {
             "name": name, "descriptive_name": name, "purpose_statement": "Disposable DEV note.",
-            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}, "alternates": {}},
+            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}},
             "fields": ["text"], "field_types": {"text": "String"}, "field_descriptions": fields,
         },
     })["definition_id"]
@@ -185,15 +182,15 @@ def replacement(definition, key, text, revision):
 
 
 def shaped(record):
-    row = {"fields": record.get("record") if isinstance(record.get("record"), dict) else {}}
+    """One contract `Record`: `record` and `revision` are required; the node omits a missing author."""
+    require(isinstance(record.get("record"), dict) and isinstance(record.get("revision"), str)
+            and record["revision"], "record_row")
+    row = {"fields": record["record"], "revision": record["revision"]}
     for name in ("created_by", "updated_by"):
         value = record.get(name)
         require(value is None or isinstance(value, str) and value, "record_author")
         if value is not None:
             row[name] = value
-    revision = record.get("revision")
-    if isinstance(revision, str) and revision:
-        row["revision"] = revision
     return row
 
 
@@ -353,7 +350,9 @@ def proposal_statuses(node, database, ids):
                                {"mutation_id": mutation_id})
         if status != 200:
             pinned("proposal_status", status, raw)
-        found.append(decode_json(raw).get("status"))
+        reply = decode_json(raw)
+        require(reply.get("ok") is True and reply.get("mutation_id") == mutation_id, "proposal_status_reply")
+        found.append(reply["status"])
     return found
 
 

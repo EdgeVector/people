@@ -78,7 +78,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
-- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice: on the newest stable release, which is the gate (`sharing-required` is a required check and a green main run starts `publish-app.yml`), and on the newest nightly, which only warns. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not make the nightly job blocking and do not add a build of LastDB here.
+- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice. The newest nightly is the gate (`sharing-required` needs it) while stable is still 0.23.x, which rejects app API 2. The stable lanes keep running and do not fail `sharing-required`. Stable lane advisory until a stable LastDB with app API 2 ships; re-require it after that release. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not add a build of LastDB here.
 
 - Pull-request, main-push and daily sharing recipes use `reference_relay` on loopback with fresh synthetic identities. The jobs run on macOS, which has no network namespace: keep each mode's relay on 127.0.0.1, the cleaned environment of `ci/reference_sharing.sh`, and no secret in the job. The scale recipe is excluded from LastDB Cloud DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
 
@@ -93,8 +93,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `people-share-roles` and `people-org-restore` that run side by side with `people-share`
   and `people-org-lifecycle` to keep each leg short). It runs on every
   pull request, every push to main, daily at 09:23 UTC, and by manual
-  dispatch. A schedule or push run that is red on the stable release opens one
-  `scheduled-failure` issue. The recipes
+  dispatch. A schedule or push run that is red on the nightly release opens one
+  `scheduled-failure` issue. The stable lanes do not. The recipes
   are in `ci/`. `people-direct` and `people-org` start four fresh LastDB
   nodes and `people-org-lifecycle` five. The other modes start two. The two Org
   modes prove a shared database with dozens of members and mixed roles
@@ -127,17 +127,15 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   LastDB release rejects that object, the job on that release fails until a
   compatible release is published. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
-- People 1.1's actual install probe, `people check`, requires owner API 55
-  within the daemon's advertised supported window and the `mailbox` extension.
-  Its supported production baseline for signed registry installation is stable
-  0.23.97. The invitation flow passed functional checks on 0.23.96, but that
-  release's managed installer rejects the mailbox declaration. Signed nightly
-  `0.1.0-nightly.20261208.g2e1ed0c70` was qualified separately
-  in DEV. The probe does not enforce a Native patch/build floor. In particular,
-  0.23.95 passes this interface check but has the known unpaid-to-paid recovery
-  defect; do not describe mailbox presence as proof that this flow works there.
-  Do not add a version comparator, build allowlist or new Native capability to
-  infer that guarantee. Keep the documented production baseline explicit.
+- People 2.0's install probe, `people check`, requires exactly LastDB API 62
+  and app API 2 in `GET /api/version` and the `mailbox` extension. That contract
+  is `@lastdb/app-sdk` 2.0.0, `lastdb_app_client` 2.0.0 and `lastdb_api` 2.0.0.
+  This repo does not vendor them: `ci/people_sdk.mjs` builds `@lastdb/app-sdk`
+  from the LastDB release source under test. There is no
+  supported range and no compatibility for older nodes or older reply shapes:
+  every request and reply is a strict contract type (`contracts/snapshots/` in
+  the LastDB repository). Do not add fallbacks for old field names, old error
+  shapes or the retired `folddb.sock`.
   It reads `GET /api/version` on its selected capability socket. Keep the
   five-second timeout, strict metadata validation, and every record/database/
   mailbox operation on the app socket. The check needs no account or relay.

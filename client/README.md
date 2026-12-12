@@ -1,7 +1,7 @@
 # People client for JavaScript apps
 
-This client ships with People 1.2.0. Install a matching LastDB release whose
-supported owner API range includes 55 and advertises the `mailbox` extension.
+This client ships with People 2.0.0. Install a LastDB release that speaks
+API version 62 and app API version 2 and advertises the `mailbox` extension.
 The People install probe checks those requirements without a cloud account.
 Sharing additionally needs the matching relay and encrypted mailbox backend.
 
@@ -20,7 +20,7 @@ is needed. Both package manifests and the app carry the same version.
 
 People manages verified contacts, reusable circles, consent-code invites, and
 encrypted single-use invitation conversations. For
-schemas, records, and files, use `connect` and `select` from `@lastdb/app-sdk`.
+schemas, records, and files, use `connect` from `@lastdb/app-sdk` 2.0.0.
 Point both at the same LastDB home. The publisher needs a connected LastDB Cloud
 account.
 
@@ -89,13 +89,15 @@ import { connect } from '@lastdb/app-sdk';
 import { peopleClient } from '@lastdb/people-client';
 
 const people = peopleClient({ dataDir: publisherHome });
-const root = await connect({
+const db = connect({
   appId: 'photo-journal',
-  socketPath: join(publisherHome, 'folddb.sock'),
+  socketPath: join(publisherHome, 'owner.sock'),
 });
+await db.checkVersion();
 const database = await people.createSharedDatabase('family-trips');
-const trips = root.select(database.id);
-await trips.declareSchema(tripSchema);
+await db.databasesDeclareSchemaAction({
+  action: 'declare_schema', database: database.id, app_id: 'photo-journal', schema: tripSchema,
+});
 ```
 
 The owner runs People on the publisher's device to add verified contacts and
@@ -113,27 +115,29 @@ key verified independently of the receipt, and save the returned database ID.
 ```ts
 const recipientPeople = peopleClient({ dataDir: recipientHome });
 const received = await recipientPeople.acceptInvitation(receipt, verifiedPublisherKey, 'family-trips');
-const recipient = await connect({
+const recipient = connect({
   appId: 'photo-journal',
-  socketPath: join(recipientHome, 'folddb.sock'),
+  socketPath: join(recipientHome, 'owner.sock'),
 });
 
 // Wait for this ID to be ready in listDatabases() before reading its content.
-const [page] = await recipient.read([{
+const { results: [page] } = await recipient.read({ reads: [{
   database: received.id,
   schema: 'photo-journal/Trip',
   key: { hash: tripKey },
-}]);
-const trip = page.records?.[0];
+}] });
+if ('error' in page) throw new Error(page.error.message);
+const trip = 'records' in page ? page.records[0] : undefined;
 ```
 
 A change to that received database goes through the one write call, as every
-write does: `@lastdb/app-sdk`'s `write([item])` posts `POST /v1/write`. The
+write does: `@lastdb/app-sdk`'s `write({ mutations: [item] })` posts `POST /v1/write`. The
 node asks what its key may do there. A `write` member gets
 `status: "applied"` and publishes Direct entries on its own stream. A
 `submit` member gets `status: "pending"` with `mutation_id`: the write is a
 proposal, and the call does not write a record locally. Show a proposal as
-pending from `getWriteStatus(mutationId)` until the publisher decides. The
+pending from `databasesWriteStatusAction({ action: 'write_status', database, mutation_id })`
+until the publisher decides. The
 state is `pending`, then `published` (accepted) or `not_accepted` (final). A
 reader's write is refused (403).
 
@@ -199,8 +203,8 @@ const created = await people.setupDatabase({
 const verified = await people.setupDatabase({
   setupName: 'shared-albums', requiredVersion: 1, databaseId: created.databaseId,
 });
-const albums = root.select(verified.databaseId);
-albums.rememberDefinition('social/Album', verified.definitions['social/Album']!);
+// Name verified.databaseId in the `database` member of each read and write item.
+const albumDefinition = verified.definitions['social/Album']!;
 ```
 
 `last-social-v1` is the same call with `setupName: 'last-social-v1'`. It places

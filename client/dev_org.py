@@ -11,7 +11,7 @@ import time
 
 SOURCE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE / "src"))
-from lastdb import LastDB, PeopleError  # noqa: E402
+from lastdb import APP_API_VERSION, LastDB, PeopleError  # noqa: E402
 
 
 class Member:
@@ -25,13 +25,12 @@ class Member:
         apps = Path(session["root"]) / "apps" / name
         self.data = apps / "people/data"
         self.data.mkdir(parents=True, exist_ok=True)
-        owner.call("POST", "/api/apps/register", {"app": "people", "access": manifest["access"],
-                   "data": str(self.data)}, expect_ok=False)
+        # AppRegisterRequest: the node refuses any app_api_version but its own (409 version_mismatch).
+        owner.call("POST", "/api/apps/register", {"app": "people", "app_api_version": APP_API_VERSION,
+                   "access": manifest["access"], "data": str(self.data)})
         for schema in manifest["schemas"]:
-            owner.call("POST", "/api/apps/declare-schema", {"app_id": "people", "schema": schema},
-                       expect_ok=False)
-        self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith(("LASTDB_", "FOLDDB_"))}
+            owner.call("POST", "/api/apps/declare-schema", {"app_id": "people", "schema": schema})
+        self.env = {key: value for key, value in os.environ.items() if not key.startswith("LASTDB_")}
         self.env.update(LASTDB_HOME=str(self.home), LASTDB_APP="people", LASTDB_APP_DATA=str(self.data),
                         LASTDB_APPS_ROOT=str(apps),
                         LASTDB_SOCKET_PATH=str(owner.socket.with_name("apps.sock")))

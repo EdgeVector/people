@@ -1,14 +1,14 @@
 """People's connection to a local LastDB.
 
-Record reads and writes use `POST /v1/read` and `POST /v1/write`. Named
-databases and sharing use `POST /v1/x/databases`. The installer places the
-schemas in `lastdb-app.json`. People does not declare those while it runs.
+Every request and reply is a type of the strict LastDB API contract (app API
+version 2). Record reads and writes use `POST /v1/read` and `POST /v1/write`.
+Named databases and sharing use `POST /v1/x/databases`. The installer places
+the schemas in `lastdb-app.json`. People does not declare those while it runs.
 
 The launcher sets `LASTDB_SOCKET_PATH` to the app socket and `LASTDB_APP` to
 the app id. The app id is sent as `X-LastDB-App` on `/v1/` calls. Without
-them, People uses the owner socket (`<home>/folddb.sock`, or
-`<home>/data/folddb.sock` on older builds) and sends no app id header.
-`declare_schema` sends the catalog `app_id` on either socket.
+them, People uses the owner socket `<home>/owner.sock` and sends no app id
+header. A refusal at any status is the contract `ErrorEnvelope`.
 """
 
 from __future__ import annotations
@@ -22,72 +22,61 @@ import socket
 import subprocess
 import tempfile
 
+# The node speaks exactly one version of each; there is no supported range.
+API_VERSION = 62
+APP_API_VERSION = 2
+OWNER_SOCKET = "owner.sock"
+
 
 class PeopleError(Exception):
     pass
 
 
 class LastDBError(PeopleError):
+    """A contract `ErrorEnvelope`: `code`, `message`, and optional `index`, `reason`, `detail`."""
+
     def __init__(self, method, path, status, body, retry_after=None):
         self.method, self.path = method, path
         self.status = status
         self.body = body
-        self.code, self.detail = error_detail(body)
-        if self.detail is None:
-            self.detail = body if isinstance(body, str) else "request failed"
-        # Seconds from Retry-After, or from a retry_after field. None means no hint.
+        error = body.get("error") if isinstance(body, dict) else None
+        if not isinstance(error, dict):
+            error = {}
+        self.code = error.get("code") if isinstance(error.get("code"), str) else None
+        message = error.get("message")
+        self.detail = message if isinstance(message, str) and message else "request failed"
+        self.index = error.get("index")
+        self.reason = error.get("reason")
+        self.error_detail = error.get("detail") if isinstance(error.get("detail"), dict) else None
+        # Seconds from Retry-After, or from the detail's retry_after_ms. None means no hint.
         self.retry_after = retry_after
         super().__init__(f"{method} {path} returned HTTP {status} ({self.detail})")
 
 
-def error_detail(body):
-    if not isinstance(body, dict):
-        return None, None
-    error = body.get("error")
-    if isinstance(error, dict):
-        return error.get("code"), error.get("message") or error.get("code")
-    return error, error
-
-
 # Signed-history grant and relay calls on POST /v1/x/databases. The node owns
-# the enrollment wait. no_cloud_account is HTTP 409 conflict; 503s are busy.
-# A first snapshot that is still pending is retryable. Current nodes answer
-# HTTP 409 with FIRST_SNAPSHOT_MESSAGE and no dedicated code. After lastdb#2374
-# the same sentence is HTTP 503 with the existing code busy and Retry-After.
-# The first_snapshot_pending code is still recognized and is not required.
-NO_CLOUD_ACCOUNT = "this node has no cloud account"
-DATABASE_ENROLLING = "the database is still enrolling with the cloud; retry"
+# the enrollment wait. No cloud account is HTTP 409 no_cloud_account and is
+# final. An unconfirmed signed entry, and a first snapshot that is still
+# unpublished, are HTTP 503 busy; the message names which.
 CHAIN_UNCONFIRMED = "signed grant was not confirmed"
-FIRST_SNAPSHOT_PENDING = "first_snapshot_pending"
 FIRST_SNAPSHOT_MESSAGE = "this database must publish its first snapshot before signing authority entries"
 BUSY = "busy"
 
 
 def no_cloud_account(error):
-    """HTTP 409. This node has no cloud account. Do not retry."""
-    return (isinstance(error, LastDBError) and error.status == 409
-            and (error.code == "no_cloud_account" or error.detail == NO_CLOUD_ACCOUNT))
+    """HTTP 409 no_cloud_account. This node has no cloud account. Do not retry."""
+    return isinstance(error, LastDBError) and error.status == 409 and error.code == "no_cloud_account"
 
 
 def chain_unconfirmed(error):
-    """HTTP 503 after enrollment. The signed chain answer could not be confirmed."""
+    """HTTP 503. The signed chain answer could not be confirmed."""
     return (isinstance(error, LastDBError) and error.status == 503
-            and (error.code in ("grant_unconfirmed", "signed_history_unconfirmed",
-                                "share_configuration_unconfirmed")
-                 or error.detail == CHAIN_UNCONFIRMED))
+            and (error.code == "share_configuration_unconfirmed" or error.detail == CHAIN_UNCONFIRMED))
 
 
 def first_snapshot_pending(error):
-    """The grant has to wait for the database's first snapshot.
-
-    The sentence matches on every status: HTTP 409 today, HTTP 503 code busy
-    after lastdb#2374. The retired first_snapshot_pending code still matches.
-    """
-    if not isinstance(error, LastDBError):
-        return False
-    if error.code == FIRST_SNAPSHOT_PENDING:
-        return True
-    return error.detail == FIRST_SNAPSHOT_MESSAGE
+    """HTTP 503 busy: the grant has to wait for the database's first snapshot."""
+    return (isinstance(error, LastDBError) and error.status == 503 and error.code == BUSY
+            and error.detail == FIRST_SNAPSHOT_MESSAGE)
 
 
 def grant_busy(error):
@@ -97,16 +86,12 @@ def grant_busy(error):
 
 
 def retry_after_seconds(header, body):
-    """Seconds to wait, from a Retry-After header or an error retry_after field."""
+    """Seconds to wait, from a Retry-After header or the error detail's retry_after_ms."""
     if isinstance(header, str) and header.strip().isdigit():
         return int(header.strip())
     error = body.get("error") if isinstance(body, dict) else None
-    if not isinstance(error, dict):
-        return None
-    hint = error.get("retry_after")
-    if type(hint) is int and hint >= 0:
-        return hint
-    millis = error.get("retry_after_ms")
+    detail = error.get("detail") if isinstance(error, dict) else None
+    millis = detail.get("retry_after_ms") if isinstance(detail, dict) else None
     if type(millis) is int and millis >= 0:
         return (millis + 999) // 1000
     return None
@@ -115,21 +100,17 @@ def retry_after_seconds(header, body):
 def raise_chain_refusal(error):
     """Raise a signed-history refusal. People does not wait.
 
-    A first snapshot that is still pending, still enrolling, and any other
-    HTTP 503 except an unconfirmed chain write, tells the user to run the same
-    command again. An unconfirmed sentence is raised unchanged. Every other
-    status, including no cloud account, is raised unchanged.
+    A first snapshot that is still pending, and any other HTTP 503 except an
+    unconfirmed chain write, tells the user to run the same command again. An
+    unconfirmed refusal is raised unchanged. Every other status, including no
+    cloud account, is raised unchanged.
     """
     if first_snapshot_pending(error):
         raise PeopleError("the database must publish its first snapshot before signing authority entries; "
                           "run the same command again") from error
     if not isinstance(error, LastDBError) or error.status != 503 or chain_unconfirmed(error):
         raise error
-    if error.code == "database_enrolling" or error.detail == DATABASE_ENROLLING:
-        detail = "the database is still enrolling with the cloud"
-    else:
-        detail = error.detail if isinstance(error.detail, str) and error.detail else "the grant call failed"
-        detail = detail.rstrip(".")
+    detail = error.detail.rstrip(".") if error.detail else "the grant call failed"
     raise PeopleError(f"{detail}; run the same command again") from error
 
 
@@ -173,23 +154,28 @@ def record_mutation(schema, key, fields, previous):
 def read_result(item):
     if not isinstance(item, dict):
         raise PeopleError("LastDB returned an invalid read result")
-    if "error" in item:
-        raise LastDBError("POST", "/v1/read", 400, item)
+    if set(item) == {"error"}:
+        # One read's own ErrorEnvelope inside a 200 ReadReply.
+        raise LastDBError("POST", "/v1/read", 200, item)
     cursor = item.get("next_cursor")
-    if "records" in item and "keys" not in item:
+    if cursor is not None and not isinstance(cursor, str):
+        raise PeopleError("LastDB returned an invalid read cursor")
+    if set(item) == {"records", "next_cursor"} and isinstance(item["records"], list):
         return {"records": [record_row(row) for row in item["records"]], "next_cursor": cursor}
-    if "keys" in item and "records" not in item and isinstance(item["keys"], list):
+    if set(item) == {"keys", "next_cursor"} and isinstance(item["keys"], list):
         return {"keys": item["keys"], "next_cursor": cursor}
-    raise PeopleError("LastDB returned a read result with no records or keys")
+    raise PeopleError("LastDB returned a read result that is not a ReadRecordsPage or ReadKeysPage")
 
 
 def record_row(record):
-    fields = record.get("record") if isinstance(record, dict) else None
-    revision = record.get("revision") if isinstance(record, dict) else None
+    """A contract `Record`: key, revision, record, file, inline_file, optional created_by/updated_by."""
+    if not isinstance(record, dict) or not {"key", "revision", "record", "file", "inline_file"} <= set(record):
+        raise PeopleError("LastDB returned an invalid record")
+    fields, revision = record["record"], record["revision"]
     if not isinstance(fields, dict) or not isinstance(revision, str) or not revision:
         raise PeopleError("LastDB returned an invalid record")
-    row = {"fields": fields, "revision": revision, "key": record.get("key"), "file": record.get("file")}
-    # The node sets these. A missing key stays omitted. Null is not a value.
+    row = {"fields": fields, "revision": revision, "key": record["key"], "file": record["file"]}
+    # The node sets these. A missing member stays omitted. Null is not a value.
     for name in ("created_by", "updated_by"):
         value = record.get(name)
         if value is None:
@@ -201,12 +187,8 @@ def record_row(record):
 
 
 def resolve_owner_socket(home):
-    """Return `<home>/folddb.sock` when present, else `<home>/data/folddb.sock`."""
-    primary = home / "folddb.sock"
-    if primary.exists():
-        return primary
-    legacy = home / "data" / "folddb.sock"
-    return legacy if legacy.exists() else primary
+    """The owner socket, `<home>/owner.sock`."""
+    return home / OWNER_SOCKET
 
 
 class LastDB:
@@ -218,31 +200,31 @@ class LastDB:
         self.app_id = os.environ.get("LASTDB_APP")
 
     def check_compatibility(self):
-        """Read only version metadata on the selected capability socket."""
+        """Read only the contract VersionReply on the selected socket. The version must match exactly."""
         with closing(LocalConnection(self.socket, timeout=5)) as connection:
             connection.request("GET", "/api/version", headers={"X-LastDB-Client": "people"})
             response = connection.getresponse()
             raw = response.read(16385)
             status = response.status
         if status != 200 or len(raw) > 16384:
-            raise PeopleError("could not verify LastDB owner API; start a compatible LastDB node and retry")
+            raise PeopleError("could not verify the LastDB API version; start a compatible LastDB node and retry")
         try:
             version = json.loads(raw)
         except ValueError:
-            raise PeopleError("LastDB returned invalid owner version metadata") from None
+            raise PeopleError("LastDB returned an invalid VersionReply") from None
         if not isinstance(version, dict) or version.get("ok") is not True:
-            raise PeopleError("LastDB returned invalid owner version metadata")
-        current, minimum = (version.get(key) for key in ("api_version", "min_supported_api_version"))
-        if not (type(current) is int and type(minimum) is int and 0 < minimum <= current <= 0xffffffff):
-            raise PeopleError("LastDB returned invalid owner API compatibility metadata")
-        if not minimum <= 55 <= current:
-            raise PeopleError(f"People requires LastDB owner API 55; this node supports {minimum}..{current}. "
-                              "Upgrade LastDB and People to matching releases before installing People")
+            raise PeopleError("LastDB returned an invalid VersionReply")
+        current, app_api = version.get("api_version"), version.get("app_api_version")
+        if type(current) is not int or type(app_api) is not int:
+            raise PeopleError("LastDB returned an invalid VersionReply")
+        if (current, app_api) != (API_VERSION, APP_API_VERSION):
+            raise PeopleError(f"People requires LastDB API {API_VERSION} and app API {APP_API_VERSION}; "
+                              f"this node speaks API {current} and app API {app_api}. "
+                              "Upgrade LastDB and People to matching releases")
         extensions = version.get("extensions")
         if not isinstance(extensions, list) or "mailbox" not in extensions:
-            raise PeopleError("People 1.1 requires the LastDB mailbox app extension; "
-                              "upgrade LastDB before installing this People release")
-        return {"ready": True, "ownerApiVersion": current, "minSupportedOwnerApiVersion": minimum}
+            raise PeopleError("People requires the LastDB mailbox app extension")
+        return {"ready": True, "apiVersion": current, "appApiVersion": app_api}
 
     def state_dir(self):
         """People's own files. The launcher names this directory in LASTDB_APP_DATA."""
@@ -254,6 +236,11 @@ class LastDB:
         return tempfile.TemporaryDirectory(prefix="people-contact-", dir=root or None)
 
     def call(self, method, path, body=None, *, request_id=None, expect_ok=True, statuses=(200,)):
+        """One contract exchange. A reply outside `statuses` is an ErrorEnvelope and raises LastDBError.
+
+        `expect_ok` requires the `ok: true` member that owner, databases and mailbox replies carry;
+        ReadReply and WriteResult have no `ok`.
+        """
         payload = None if body is None else json.dumps(body, separators=(",", ":")).encode()
         headers = {"X-LastDB-Client": "people", "Content-Type": "application/json"}
         if request_id is not None:
@@ -272,21 +259,22 @@ class LastDB:
             result = json.loads(raw)
         except (ValueError, UnicodeError):
             result = raw.decode(errors="replace").strip()
-        if status not in statuses or not isinstance(result, dict) or (expect_ok and result.get("ok") is not True):
+        if status not in statuses:
             raise LastDBError(method, path, status, result,
                               retry_after=retry_after_seconds(retry_after, result))
+        if not isinstance(result, dict) or (expect_ok and result.get("ok") is not True):
+            raise PeopleError(f"LastDB returned an invalid reply to {method} {path}")
         return result
 
     def databases(self, action, **fields):
-        """One `POST /v1/x/databases` action. A refusal becomes LastDBError.
+        """One `POST /v1/x/databases` action: a `DatabasesRequest` in, a `DatabasesReply` out.
 
-        `request_id` is the Idempotency-Key header. `create` forwards it.
-        Success is the owner route's JSON, including HTTP 202 from `submit`.
+        A refusal becomes LastDBError. `request_id` is the Idempotency-Key header.
         """
         request_id = fields.pop("request_id", None)
         body = {"action": action}
         body.update({key: value for key, value in fields.items() if value is not None})
-        return self.call("POST", "/v1/x/databases", body, request_id=request_id, statuses=(200, 202))
+        return self.call("POST", "/v1/x/databases", body, request_id=request_id)
 
     def read(self, reads):
         if not 1 <= len(reads) <= 64:
@@ -300,9 +288,12 @@ class LastDB:
     def write(self, mutations):
         if not mutations:
             raise PeopleError("a write holds at least one mutation")
+        # 200 WriteResult only: People writes where its key may write directly. A 202
+        # WritePending (a proposal) is not a write People made.
         body = self.call("POST", "/v1/write", {"mutations": mutations}, expect_ok=False)
         revisions = body.get("revisions")
-        if (body.get("written") != len(mutations) or not isinstance(revisions, list)
+        if (body.get("status") != "applied" or body.get("written") != len(mutations)
+                or not isinstance(revisions, list)
                 or len(revisions) != len(mutations)
                 or any(not isinstance(item, str) or not item for item in revisions)):
             raise PeopleError("LastDB returned an incomplete write")

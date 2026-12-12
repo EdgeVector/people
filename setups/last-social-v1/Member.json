@@ -8,8 +8,7 @@
     "record_keys": {
       "primary": {
         "kind": "hash"
-      },
-      "alternates": {}
+      }
     },
     "fields": [
       "node_key",

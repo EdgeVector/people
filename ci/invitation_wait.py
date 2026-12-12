@@ -11,17 +11,14 @@ PAYMENT_LITERAL = "active paid cloud subscription required — run 'lastdb cloud
 
 
 def payment_error(value):
-    if isinstance(value, str):
-        return PAYMENT_LITERAL in value
-    if isinstance(value, dict):
-        return value.get("code") in ("payment_required", "PaymentRequired") or any(
-            payment_error(item) for item in value.values())
-    return False
+    """A contract `last_error` / `last_turn_error` is a string or null."""
+    return isinstance(value, str) and PAYMENT_LITERAL in value
 
 
 def payment_flags(row):
-    return {"upload": payment_error((row.get("upload") or {}).get("last_error")),
-            "download": payment_error((row.get("download") or {}).get("last_error")),
+    """One `StatusCloudSyncDatabase`: `upload` and `download` always carry `last_error`."""
+    return {"upload": payment_error(row["upload"]["last_error"]),
+            "download": payment_error(row["download"]["last_error"]),
             "turn": payment_error(row.get("last_turn_error"))}
 
 
@@ -32,18 +29,19 @@ def progress(node, operation):
 def publisher_admission(node, database):
     """Only closed billing/admission flags; never retain the status or database row."""
     try:
-        cloud = node.call("/api/status").get("status", {}).get("cloud_sync", {})
+        cloud = node.call("/api/status")["status"]["cloud_sync"]
         row = next((row for row in sdk(node, "list-databases") if row.get("id") == database), {})
         may = row.get("may") or {}
         flags = {"paymentHold": cloud.get("payment_hold"), "mayGrant": may.get("grant"),
                  "mayWrite": may.get("write")}
         closed = {name: value if type(value) is bool else None for name, value in flags.items()}
-        databases = cloud.get("databases") or {}
-        closed["targetPaymentErrors"] = payment_flags(databases.get(database) or {})
+        databases = cloud["databases"]
+        target = databases.get(database)
+        closed["targetPaymentErrors"] = payment_flags(target) if target is not None else None
         closed["otherDatabasesWithPaymentErrors"] = sum(
             any(payment_flags(value).values()) for key, value in databases.items() if key != database)
         return closed
-    except (OperationError, OSError, http.client.HTTPException):
+    except (OperationError, OSError, http.client.HTTPException, KeyError, TypeError):
         return {"status": "unavailable"}
 
 

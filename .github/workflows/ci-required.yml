@@ -53,10 +53,15 @@ jobs:
           # Versioned app dependencies are the accepted declaration contract.
           jq -e '.dependencies == {}' lastdb-app.json > /dev/null
           # LastDB computes alternate keys from marked fields. People names no key and marks no field.
-          # lastdb_api SchemaRecordKeys holds only primary; an alternates member is refused.
+          # lastdb_api 2.0.0 SchemaRecordKeys holds only primary. alternates and
+          # field_data_classifications are refused.
           jq -e '[.schemas[].record_keys | has("alternates")] | any | not' lastdb-app.json > /dev/null
-          for file in setups/*/*.json; do jq -e '.schema.record_keys | has("alternates") | not' "$file" > /dev/null; done
-          if grep -n '"alternates"' src/*.py src/people client/index.mjs ci/*.py; then echo "a write or schema sends alternates"; exit 1; fi
+          jq -e '[.schemas[] | has("field_data_classifications")] | any | not' lastdb-app.json > /dev/null
+          for file in setups/*/*.json; do
+            jq -e '.schema.record_keys | has("alternates") | not' "$file" > /dev/null
+            jq -e '.schema | has("field_data_classifications") | not' "$file" > /dev/null
+          done
+          if grep -nE '"alternates"|"field_data_classifications"' src/*.py src/people client/index.mjs ci/*.py; then echo "a write or schema sends alternates or field_data_classifications"; exit 1; fi
           # LastDB keeps no sharing spec. People sends no `sharingMode`, reads no `sharingMode` or `spec` member of a row, and makes no spec binding call.
           if grep -rnE 'sharingMode|sharing_mode|bindDatabaseSpec|databases/spec|--spec|["'"'"']spec["'"'"']' src client/index.mjs client/index.d.ts client/dev_org.py client/dev-org.json  ci setups lastdb-app.json .github/workflows/dev-sharing.yml; then echo "People uses a database sharing spec"; exit 1; fi
       - name: Command grammar

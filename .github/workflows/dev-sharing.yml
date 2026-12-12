@@ -386,7 +386,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require the modes on the stable LastDB release
+      - name: Require the modes on the nightly LastDB release
         env:
           RESULTS: ${{ needs.recipe-syntax.result }},${{ needs.sharing.result }}
           DEV_ORG: ${{ needs.dev-org.result }}

@@ -127,8 +127,11 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   LastDB release rejects that object, the job on that release fails until a
   compatible release is published. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
-- People 2.0's install probe, `people check`, requires exactly LastDB API 59
-  and app API 2 in `GET /api/version` and the `mailbox` extension. There is no
+- People 2.0's install probe, `people check`, requires exactly LastDB API 62
+  and app API 2 in `GET /api/version` and the `mailbox` extension. That contract
+  is `@lastdb/app-sdk` 2.0.0, `lastdb_app_client` 2.0.0 and `lastdb_api` 2.0.0.
+  This repo does not vendor them: `ci/people_sdk.mjs` builds `@lastdb/app-sdk`
+  from the LastDB release source under test. There is no
   supported range and no compatibility for older nodes or older reply shapes:
   every request and reply is a strict contract type (`contracts/snapshots/` in
   the LastDB repository). Do not add fallbacks for old field names, old error

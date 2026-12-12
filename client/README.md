@@ -1,7 +1,7 @@
 # People client for JavaScript apps
 
 This client ships with People 2.0.0. Install a LastDB release that speaks
-API version 59 and app API version 2 and advertises the `mailbox` extension.
+API version 62 and app API version 2 and advertises the `mailbox` extension.
 The People install probe checks those requirements without a cloud account.
 Sharing additionally needs the matching relay and encrypted mailbox backend.
 
@@ -20,7 +20,7 @@ is needed. Both package manifests and the app carry the same version.
 
 People manages verified contacts, reusable circles, consent-code invites, and
 encrypted single-use invitation conversations. For
-schemas, records, and files, use `connect` from `@lastdb/app-sdk` 1.0.0.
+schemas, records, and files, use `connect` from `@lastdb/app-sdk` 2.0.0.
 Point both at the same LastDB home. The publisher needs a connected LastDB Cloud
 account.
 

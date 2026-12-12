@@ -11,8 +11,9 @@ const input = JSON.parse(readFileSync(0, 'utf8'));
 // The owner socket of the node home. There is no other location.
 const socketPath = (home) => join(home, 'owner.sock');
 
-// Content calls use @lastdb/app-sdk 1.0.0 (the generated LastDbClient) built from the
-// source of the build under test. Requests and replies are the contract types.
+// Content calls use @lastdb/app-sdk 2.0.0 (the generated LastDbClient). lastdb_api
+// 2.0.0 and lastdb_app_client 2.0.0 are that same contract (API 62). CI builds the
+// package from the LastDB release under test. Requests and replies are the contract types.
 async function connect(options) {
   const sdk = await import(pathToFileURL(join(process.env.LASTDB_APP_SDK, 'dist', 'index.js')).href);
   return sdk.connect(options);

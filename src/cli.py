@@ -29,12 +29,14 @@ COMMANDS = {
     "person": ("Saved contacts", {
         "add": ("Verify a contact file and save the contact", (
             flag("name"), flag("--node-key", required=True, help="Independently verified node key"),
-            flag("--contact", required=True, type=Path, help="Contact file from `lastdb share contact`"))),
+            flag("--contact", required=True, type=Path, help="Contact file the person made with `people contact`"))),
         "list": ("List saved contacts", ()),
         "show": ("Show what you share with a person and what they share with you", (PERSON,)),
         "rename": ("Change a contact's name", (PERSON, flag("name", help="New name"))),
         "remove": ("Remove a contact that has no active grant and no circle membership", (PERSON,)),
     }),
+    "contact": ("Make this node's contact: the signed public keys another person saves with `person add`", (
+        flag("--out", type=Path, help="Write the contact to this file. Default: print it"),)),
     "circle": ("Reusable lists of people linked to databases", {
         "list": ("List circles with their members and linked databases", ()),
         "show": ("Show one circle", (flag("circle", help="Circle name or ID"),)),
@@ -85,7 +87,7 @@ COMMANDS = {
         flag("--open", action="store_true",
              help="Mint a Deliver consent code (grant#any); do not name a person"),
         flag("--name", help="Contact name, with --contact"),
-        flag("--contact", type=Path, help="Contact file for a new or updated contact"),
+        flag("--contact", type=Path, help="Contact file from `people contact`, for a new or updated contact"),
         flag("--out", type=Path, help="Write the consent code to this file, readable by you only"))),
     "invitation": ("Single-use encrypted invitations managed by People", {
         "create": ("Create an invitation for one new member", (

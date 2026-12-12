@@ -17,7 +17,7 @@ from urllib.parse import quote
 
 from harness import while_restarting
 from node import Connection, OwnedNode
-from people_app import owned_item, record_key
+from people_app import own_contact, owned_item, record_key
 from support import CREDENTIALS_FILE, OperationError, decode_json, require, summary, timeout_detail
 
 
@@ -292,11 +292,9 @@ def no_cloud_account(node):
     require(not (node.home / CREDENTIALS_FILE).exists(), "node_cloud_account")
 
 
-def node_key(programs, node, root, label):
-    key = programs.command(node.home, ["share", "contact", "--out", str(root / f"{label}.contact")])[
-        "recipient_public_key"]
-    require(isinstance(key, str) and re.fullmatch(r"[0-9a-f]{64}", key), "node_key")
-    return key
+def node_key(node, root, label):
+    """The running node's key, from the contact People makes at `<label>.contact`."""
+    return own_contact(node, root / f"{label}.contact")
 
 
 HEX32 = re.compile(r"[0-9a-f]{64}\Z")

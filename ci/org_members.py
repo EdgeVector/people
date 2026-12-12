@@ -3,8 +3,9 @@
 An org is not a code path. It is a shared database with many members and the roles
 People's presets give them. LastDB and the relay see only the grants. The recipes
 keep a few real nodes and add key-only members: each is a fresh identity made offline
-(`lastdb admin backup init`) with its contact file (`lastdb share contact`), and no
-daemon runs for it. People saves each contact and grants it a role:
+(`lastdb admin backup init`). People makes a contact on a running node, so the member's
+node runs once, only for `people contact`, and stops. No daemon runs for it after that.
+People saves each contact and grants it a role:
 
 - `read` and `submit` (Share) members through one circle per role, linked to the database;
 - `write` (Org) members through `people grant set --role write`, one command each.
@@ -12,16 +13,14 @@ daemon runs for it. People saves each contact and grants it a role:
 """
 
 from concurrent.futures import ThreadPoolExecutor
-import re
 import time
 
-from node import execute
-from people_app import people
+from node import OwnedNode
+from people_app import own_contact, people
 from share_node import report
-from support import OperationError, decode_json, require
+from support import OperationError, require, running
 
 
-NODE_KEY = re.compile(r"[0-9a-f]{64}\Z")
 CIRCLES = {"read": "org-readers", "submit": "org-contributors"}
 
 
@@ -30,34 +29,37 @@ def fail(code, detail):
 
 
 def key_only(programs, root, counts):
-    """Fresh offline identities, as `{role: [(name, node key, contact file)]}`."""
-    programs.verify()
+    """Fresh identities, as `{role: [(name, node key, contact file)]}`.
+
+    Each identity's node runs once, to make its contact with `people contact`, and stops.
+    """
     base = root / "members"
     base.mkdir(mode=0o700)
-    lastdb = str(programs.directory / "lastdb")
-    roles = [role for role in ("read", "submit", "write") for _ in range(counts.get(role, 0))]
+    roles = list(enumerate(role for role in ("read", "submit", "write") for _ in range(counts.get(role, 0))))
 
     def make(item):
         index, role = item
         home = base / ("m%03d" % index)
         contact = base / ("m%03d.contact" % index)
-        execute([lastdb, "admin", "backup", "init", "--into", str(home),
-                 "--recovery-phrase-out", str(home / "recovery-phrase.txt"), "--json"],
-                programs.environment, timeout=60)
-        raw = execute([lastdb, "--data-dir", str(home), "share", "contact", "--out", str(contact)],
-                      programs.environment, timeout=60)
-        key = decode_json(raw)["recipient_public_key"]
-        require(isinstance(key, str) and NODE_KEY.fullmatch(key), "org_member_key")
+        initialized = programs.command(None, [
+            "admin", "backup", "init", "--into", str(home),
+            "--recovery-phrase-out", str(home / "recovery-phrase.txt"), "--json",
+        ], timeout=60)
+        node = OwnedNode(home, programs, account=initialized["account_id"])
+        with running(node):
+            key = own_contact(node, contact)
         return role, ("%s %03d" % (role.capitalize(), index), key, contact)
 
     started = time.monotonic()
+    # The first member lays out the launcher tree the others share. The rest run four at a time.
+    made = [make(item) for item in roles[:1]]
     with ThreadPoolExecutor(max_workers=4) as pool:
-        made = list(pool.map(make, enumerate(roles)))
+        made.extend(pool.map(make, roles[1:]))
     members = {role: [row for made_role, row in made if made_role == role] for role in counts}
     keys = [key for rows in members.values() for _name, key, _contact in rows]
     require(len(set(keys)) == len(roles), "org_member_keys_distinct")
-    report("Made %d key-only member identities offline in %.0fs. No daemon runs for them."
-           % (len(roles), time.monotonic() - started))
+    report("Made %d key-only member identities in %.0fs. Each node ran once to make its People contact; "
+           "no daemon runs for them after that." % (len(roles), time.monotonic() - started))
     return members
 
 

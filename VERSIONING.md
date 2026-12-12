@@ -1,6 +1,6 @@
 # People compatibility contract
 
-People is a stable 1.x app. Its release follows the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
+People is a stable app, at 2.x. Its release follows the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
 
 A `stable` registry channel is a distribution lane. It does not change the app's declared stability or compatibility promise.
 
@@ -24,6 +24,21 @@ that declares another version. Hosted sharing requires relay revision 7.
 The install probe reads only version metadata on its selected
 capability socket; record, grant and mailbox operations use the restricted app
 socket. Consent-code formats and existing commands are unchanged.
+
+People 2.0 makes and checks contacts itself. The new command `people contact`
+signs this node's public keys with the mailbox extension, and `person add
+--contact` accepts only that contact: `people-contact-v1.` followed by the
+signed statement for the purpose `people.contact.v1`. A contact file made by
+the LastDB command line, the 1.x format, is refused with a message that asks
+for a new contact. That breaks the supported contact verification of 1.x, so
+this is a major release. People runs no `lastdb` command to make or check a
+contact. Both contact commands run as the installed `people` app
+through the launcher; on the owner socket they stop with an error. Saved
+`people/Person` records keep their keys and fields. People stores an older
+`contact_code` unchanged and does not read it. Every other command, JSON
+envelope and the client interface are unchanged. A dependent that declares
+`people ^1.x` does not resolve People 2.0: widen its range (for example
+`^1.1.0 || ^2.0.0`) and release it before People 2.0 is published.
 
 The compatible 1.1 additions are `invitation create/inspect/join/status/cancel/process`
 and the matching client methods. Private invitation journals are versioned and

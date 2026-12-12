@@ -11,18 +11,18 @@ Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
 People remembers verified contacts in the local personal database and manages
 access to owned named LastDB databases set up for sharing. This app was called
 Social before 2026-11-18. It is a command-line tool. Use Python 3.9 or later
-and the LastDB client and daemon from the same build. People 1.3 requires the
+and the LastDB client and daemon from the same build. People 1.3 and later require the
 strict LastDB API contract: API version 65 and app API version 2, exactly. The
 install probe, `people check`, refuses any other node before activation and
 says to upgrade LastDB and People together.
 
-Contacts work offline. Publishing and sharing need a connected LastDB Cloud account;
+Contacts need no LastDB Cloud account. Publishing and sharing need a connected LastDB Cloud account;
 direct member publication and whole-database stream discovery also require a
 relay serving revision 7. Upgrade that backend before publishing this app cohort.
 
-Encrypted single-use invitations require the LastDB `mailbox` app extension
-in addition to `databases`. The install probe checks the exact API versions
-and the mailbox metadata. Consent-code commands keep their formats.
+Contacts and encrypted single-use invitations require the LastDB `mailbox`
+app extension in addition to `databases`. The install probe checks the exact
+API versions and the mailbox metadata. Consent-code commands keep their formats.
 
 ## Single-use invitations
 
@@ -130,8 +130,10 @@ The read list and the write list are the nine `people/<Name>` schemas. The
 installer stores each manifest schema under the app id, so local name `Person`
 becomes `people/Person`. Placing a schema is the `databases` extension.
 
-`people` runs `lastdb share verify-contact` against an app scratch `--data-dir`
-to verify a contact file without reading the owner home. `invite` reads the
+People makes and checks contacts itself, with `POST /v1/x/mailbox` on the app
+socket: `identity` names this node's keys, `sign` signs them as a contact, and
+`verify` checks another person's contact. People runs no LastDB command for a
+contact. `invite` reads the
 publisher key from the `share_link` open-link payload, and `db attach-app`
 prepares target app schemas over `POST /v1/x/databases` on the app socket.
 
@@ -145,7 +147,8 @@ error prints one `people:` line on standard error and exits non-zero.
 
 | Command | What it does |
 | --- | --- |
-| `person add NAME --node-key KEY --contact FILE` | Verify a contact file and save the contact |
+| `contact [--out FILE]` | Make this node's contact: its signed public keys, for another person to save |
+| `person add NAME --node-key KEY --contact FILE` | Verify a contact file made with `people contact` and save the contact |
 | `person list`, `person show PERSON` | The address book. One person, with what you share and what they share with you |
 | `person rename PERSON NAME`, `person remove PERSON` | Rename a contact. Remove one that has no active grant and is in no circle |
 | `circle list`, `circle show CIRCLE` | Circles, their members, and their linked databases |
@@ -198,12 +201,34 @@ resumes it.
 
 ## Contacts
 
-`lastdb share contact --out PATH` exports a contact file and its public node
-key. Check the key with the person through another channel, then save them:
+A contact is the public key card one person gives another. Each person makes
+their own, on their own node:
+
+```sh
+people contact --out ana.contact
+```
+
+The command prints the node key the contact names (`nodeKey`) and writes the
+contact file. Without `--out` it prints the contact text. The text is
+`people-contact-v1.` followed by a statement the node signed for People: the
+version, the node key and the encryption key. It holds no secret, so it can be
+sent over any channel.
+
+Check the node key with the person through another channel, then save them:
 
 ```sh
 people person add Ana --node-key "$ana_key" --contact ana.contact
 ```
+
+`person add` saves the contact only when its signature verifies and the signer,
+the node key inside the contact and `--node-key` are the same key. There is one
+contact format. A contact file that the LastDB command line made for People
+1.x is refused: ask the person for a new one made with
+`people contact --out PATH`. People you saved before stay saved.
+
+LastDB binds a signed statement to the app that asked for it, so both commands
+run as the installed `people` app through the LastDB launcher. Run on the owner
+socket without the launcher, they stop with an error and make or check nothing.
 
 ## Whole-database sharing
 
@@ -532,7 +557,8 @@ that passes on stable closes it. A manual dispatch does not open or close it.
 `people-direct` and `people-org` start four fresh LastDB nodes and
 `people-org-lifecycle` five. The other modes start two, a publisher and a
 recipient. The two org modes also grant dozens of key-only members: each is a
-fresh identity made offline with its contact file, and no node runs for it
+fresh identity made offline. Its node runs once, only to make its contact with
+`people contact`, and no node runs for it after that
 (`ci/org_members.py`). The nodes come from the
 released LastDB bundle of the job, stable or nightly. Every node has a fresh
 identity made offline. No secret or shared account is used, so runs overlap.

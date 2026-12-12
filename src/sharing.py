@@ -307,9 +307,9 @@ class Sharing:
         if (response.get("databaseId") != database_id or not isinstance(link, str)
                 or not link.startswith(OPEN_PREFIX)):
             raise PeopleError("LastDB returned a mismatched open link")
-        # The open-link payload already names this node's publisher key. Do not
-        # shell out to `lastdb share contact`: that CLI reads LASTDB_HOME from
-        # disk and fails under the macOS app sandbox.
+        # The open-link payload already names this node's publisher key. Read
+        # it there: People runs no LastDB command for a key, and a command that
+        # reads the home from disk fails under the macOS app sandbox.
         publisher, link_database = open_link_identity(link)
         if link_database != database_id:
             raise PeopleError("LastDB returned a mismatched open link")

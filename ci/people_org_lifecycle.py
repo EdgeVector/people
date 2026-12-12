@@ -244,7 +244,7 @@ def returning_member(publisher, ana, cam, database, seq):
 def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key, keys, seq):
     """Step 5b. A write member granted after the cleanup restores and publishes directly."""
     no_cloud_account(eve)
-    keys["Eve"] = node_key(programs, eve, root, "Eve")
+    keys["Eve"] = node_key(eve, root, "Eve")
     people(publisher, "person", "add", "Eve", "--node-key", keys["Eve"], "--contact", str(root / "Eve.contact"))
     grant_role(publisher, database, keys["Eve"], "write", GRANT)
     handoff(publisher, eve, database, "Eve", publisher_key, "from-eve", "write", keys["Eve"])
@@ -293,7 +293,7 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
     members = (("Ana", ana), ("Cam", cam), ("Dan", dan))
     for _person, node in members:
         no_cloud_account(node)
-    publisher_key, keys = enroll(programs, publisher, members, root)
+    publisher_key, keys = enroll(publisher, members, root)
     expected, first_ends = grant_org(programs, root, publisher, database, keys)
     for person, node, role in (("Cam", cam, "read"), ("Dan", dan, "submit"), ("Ana", ana, "write")):
         handoff(publisher, node, database, person, publisher_key, "from-%s" % person.lower(), role, keys[person])

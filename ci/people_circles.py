@@ -15,7 +15,7 @@ from circle_report import (
 from direct_nodes import clip_public
 from node import Connection
 from people_app import (
-    expect_setup_offline, install, observe_access, owned_item, read_records, sdk, people, write_owned,
+    expect_setup_offline, install, observe_access, own_contact, owned_item, read_records, sdk, people, write_owned,
 )
 from share_node import connect, ensure_relay, hex32_id
 from people_declarations import configure_bindings, external_changes, independent_update
@@ -184,8 +184,8 @@ def _transfer(programs, root, publisher, recipient, name, state):
     connect(programs, publisher)
     ensure_relay(publisher, database)
     contact = root / "recipient.contact"
-    reader = programs.command(recipient.home, ["share", "contact", "--out", str(contact)])["recipient_public_key"]
-    sender = programs.command(publisher.home, ["share", "contact", "--out", str(root / "owner.contact")])["recipient_public_key"]
+    reader = own_contact(recipient, contact)
+    sender = own_contact(publisher, root / "owner.contact")
     check(reader != sender, "circle_two_identities", saw("keys", distinct=reader != sender))
     people(publisher, "person", "add", "Ana", "--node-key", reader, "--contact", str(contact), refusals=REFUSALS)
     wait_cloud("circle_cloud_ready", publisher, database)

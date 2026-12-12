@@ -47,9 +47,9 @@ addr(n) = SHA-256(
 
 The shared secret comes from both contacts' node keys. Each node key is Ed25519. LastDB converts it to X25519 the same way mailbox `identity` already does: `encryption_key` is the Montgomery form of the Ed25519 verifying key, and the scalar is the one mailbox `open` uses. `X25519(inviter scalar, invitee Montgomery public)` equals `X25519(invitee scalar, inviter Montgomery public)`. An all-zero shared secret is rejected.
 
-People already stores the other party's Ed25519 node key on the contact: `people/Person.node_key`, and the identity half of `contact_code`. `contact_code` is the verified contact string from `lastdb share verify-contact` (`contactCode`). The node scalar stays in LastDB. People does not receive it.
+People already stores the other party's Ed25519 node key on the contact: `people/Person.node_key`, and the identity half of `contact_code`. `contact_code` is the verified contact text: `people-contact-v1.` followed by the statement the other node signed with mailbox `sign` for the purpose `people.contact.v1`, over `{"v": 1, "node_key", "encryption_key"}`. People makes it with `people contact` and checks it with mailbox `verify` (`src/contact.py`). A contact saved before People 2.0 keeps the older LastDB string; People stores it and does not read it. The node scalar stays in LastDB. People does not receive it.
 
-The contact file also carries a separate X25519 public key, HKDF-derived from the identity seed (`ShareRecipient::from_identity_seed` in lastdb `share_invitation/contact.rs`). That key is not the input to `addr(n)`, and it is not the mailbox `recipient_key`. Sealing uses the Montgomery encryption key.
+The contact carries the same `encryption_key` that mailbox `identity` returns: the Montgomery form of the node key. Sealing uses that key. It is not a second, separately derived key.
 
 The body of every object at `addr(n)` stays encrypted to the invitee, using that Montgomery key as `recipient_key`.
 

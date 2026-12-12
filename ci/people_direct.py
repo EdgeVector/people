@@ -79,11 +79,11 @@ def handoff(publisher, member, database, person, publisher_key, local_name, role
     expect_self_role(member, database, role)
 
 
-def enroll(programs, publisher, members, root):
-    publisher_key = node_key(programs, publisher, root, "publisher")
+def enroll(publisher, members, root):
+    publisher_key = node_key(publisher, root, "publisher")
     keys = {}
     for person, node in members:
-        key = node_key(programs, node, root, person)
+        key = node_key(node, root, person)
         if key == publisher_key or key in keys.values():
             fail("direct_distinct_members", "person=%s distinct=0" % person)
         people(publisher, "person", "add", person, "--node-key", key, "--contact", str(root / ("%s.contact" % person)))
@@ -213,7 +213,7 @@ def share(programs, root, publisher, member_a, member_b, member_c, database, def
     members = (("Ana", member_a), ("Bo", member_b), ("Cam", member_c))
     for node in (member_a, member_b, member_c):
         no_cloud_account(node)
-    publisher_key, keys = enroll(programs, publisher, members, root)
+    publisher_key, keys = enroll(publisher, members, root)
     # Grant by node key: personal-DB sync can leave several contacts with the
     # same display name on the fixed DEV publisher account.
     grant(publisher, database, keys["Ana"], "submit", granted)

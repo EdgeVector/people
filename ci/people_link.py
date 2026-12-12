@@ -7,7 +7,7 @@ No snapshots. Grants only add, so this recipe proves the open path only.
 
 import os
 
-from people_app import install, people, write_owned
+from people_app import install, own_contact, people, write_owned
 from share_node import (
     await_empty_grants, connect, declare, ensure_relay, grant_public_read,
     hex32_id, keyed, no_cloud_account, note, proposal, refuse_proposal, report,
@@ -63,9 +63,7 @@ def operation(programs, root, publisher, recipient):
     grant_public_read(publisher, database)
     write_owned(publisher, database, note(AFTER, "after"))
     no_cloud_account(recipient)
-    publisher_key = programs.command(publisher.home, [
-        "share", "contact", "--out", str(root / "publisher.contact"),
-    ])["recipient_public_key"]
+    publisher_key = own_contact(publisher, root / "publisher.contact")
     receipt = people(publisher, "invite", database, "--open")
     require(receipt["databaseId"] == database and receipt["publisher"] == publisher_key
             and isinstance(receipt.get("consent"), str)

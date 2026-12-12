@@ -30,6 +30,10 @@ def person_remove(app, args):
     return app.remove_person(app.resolve_people([args.person])[0])
 
 
+def contact(app, args):
+    return app.own_contact(args.out)
+
+
 def circle_list(app, _args):
     return app.reusable_circles.load().circles
 
@@ -162,6 +166,7 @@ def change_options(app, args):
 HANDLERS = {
     "person add": person_add, "person list": person_list, "person show": person_show,
     "person rename": person_rename, "person remove": person_remove,
+    "contact": contact,
     "circle list": circle_list, "circle show": circle_show, "circle set": circle_set,
     "circle remove": circle_remove,
     "db create": db_create, "db verify": db_verify, "db list": db_list, "db show": db_show,

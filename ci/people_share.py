@@ -13,7 +13,7 @@ import uuid
 
 from last_social import prove_last_social
 from people_app import (SETUP, expect_setup_offline, install, observe_access,
-                        open_content_apps, pick, read_album, read_records, report_content_flow, sdk,
+                        open_content_apps, own_contact, pick, read_album, read_records, report_content_flow, sdk,
                         people, write_owned)
 from share_node import connect, ensure_relay, hex32_id, refuse_proposal, write_member
 from share_photo import prove_shared_photo
@@ -184,12 +184,8 @@ def roles_only(programs, root, publisher, recipient):
         install(publisher, root, revision)
     connect(programs, publisher)
     contact = root / "reader.contact"
-    reader_key = programs.command(recipient.home, [
-        "share", "contact", "--out", str(contact),
-    ])["recipient_public_key"]
-    publisher_key = programs.command(publisher.home, [
-        "share", "contact", "--out", str(root / "publisher.contact"),
-    ])["recipient_public_key"]
+    reader_key = own_contact(recipient, contact)
+    publisher_key = own_contact(publisher, root / "publisher.contact")
     require(reader_key != publisher_key, "people_separate_identity")
     person = people(publisher, "person", "add", "Ana", "--node-key", reader_key, "--contact", str(contact))
     require(person == {"name": "Ana", "nodeKey": reader_key}
@@ -200,7 +196,7 @@ def roles_only(programs, root, publisher, recipient):
 def transfer(programs, root, publisher, recipient):
     if PART == "roles":
         return roles_only(programs, root, publisher, recipient)
-    prove_last_social(programs, root, publisher)
+    prove_last_social(root, publisher)
     name = f"ci-people-{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
     if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
         install(publisher, root, revision)
@@ -224,12 +220,8 @@ def transfer(programs, root, publisher, recipient):
     definitions = finish_shared_albums(publisher, database)
     verify_shared_albums_setup(publisher, name + "-albums")
     contact = root / "reader.contact"
-    reader_key = programs.command(recipient.home, [
-        "share", "contact", "--out", str(contact),
-    ])["recipient_public_key"]
-    publisher_key = programs.command(publisher.home, [
-        "share", "contact", "--out", str(root / "publisher.contact"),
-    ])["recipient_public_key"]
+    reader_key = own_contact(recipient, contact)
+    publisher_key = own_contact(publisher, root / "publisher.contact")
     require(reader_key != publisher_key, "people_separate_identity")
     retry("people_initial_grants", lambda: roster(publisher, database),
           lambda config: config.get("members") == [])

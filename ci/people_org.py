@@ -218,7 +218,7 @@ def share(programs, root, publisher, ana, bo, cam, database, granted):
     members = (("Ana", ana), ("Bo", bo), ("Cam", cam))
     for _person, node in members:
         no_cloud_account(node)
-    publisher_key, keys = enroll(programs, publisher, members, root)
+    publisher_key, keys = enroll(publisher, members, root)
     expected = org_roster(programs, root, publisher, database, keys, granted)
     for person, node, local_name, role in (("Cam", cam, "from-cam", "read"), ("Bo", bo, "from-bo", "submit"),
                                            ("Ana", ana, "from-ana", "write")):

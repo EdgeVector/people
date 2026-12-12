@@ -22,7 +22,6 @@ import os
 from pathlib import Path
 import socket
 import subprocess
-import tempfile
 
 # The node speaks exactly one version of each; there is no supported range.
 API_VERSION = 65
@@ -259,10 +258,6 @@ class LastDB:
         configured = os.environ.get("LASTDB_APP_DATA")
         return Path(configured) if configured else self.home
 
-    def scratch(self):
-        root = os.environ.get("LASTDB_APP_DATA")
-        return tempfile.TemporaryDirectory(prefix="people-contact-", dir=root or None)
-
     def call(self, method, path, body=None, *, request_id=None, expect_ok=True, statuses=(200,)):
         """One contract exchange. A reply outside `statuses` is an ErrorEnvelope and raises LastDBError.
 
@@ -350,24 +345,3 @@ class LastDB:
     def write_record(self, schema, key, fields, previous):
         written = self.write([record_mutation(schema, key, fields, previous)])
         return {"revision": written["revisions"][0]}
-
-    def verify_contact(self, path, expected_key):
-        # `share verify-contact` canonicalizes `--data-dir` before inspecting
-        # the contact file, even though it never opens the identity home. Run
-        # it against an app-accessible scratch dir so macOS Seatbelt does not
-        # deny <home>.
-        with self.scratch() as directory:
-            result = subprocess.run(
-                [str(self.executable), "--data-dir", str(Path(directory).resolve()),
-                 "share", "verify-contact", str(path), "--recipient-key", expected_key],
-                capture_output=True, text=True, timeout=20,
-            )
-        if result.returncode:
-            raise PeopleError(result.stderr.strip() or "LastDB share failed")
-        return json.loads(result.stdout)
-
-    def verify_saved_contact(self, code, expected_key):
-        with self.scratch() as directory:
-            path = Path(directory) / "recipient.contact"
-            path.write_text(code, encoding="ascii")
-            return self.verify_contact(path, expected_key)

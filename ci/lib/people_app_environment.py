@@ -40,7 +40,7 @@ def app_environment():
 def connect_publisher(programs, publisher):
     target = app_environment()
     publisher.stop()
-    arguments = ["backup", "connect", *(["--dev"] if target == "dev" else []), "--json"]
+    arguments = ["cloud", "connect", *(["--dev"] if target == "dev" else []), "--json"]
     receipt = programs.command(publisher.home, arguments, timeout=60)
     require(receipt.get("environment") == target and receipt.get("account_id") == publisher.account
             and receipt.get("credentials_saved") is True and receipt.get("registration_attempted") is True,

@@ -14,7 +14,7 @@ This recipe follows one org database through that life:
 3. `people grant remove` stops renewal for Dan. After his grant end the relay refuses
    him, he receives nothing new, and every other member stays active.
 4. The owner takes the snapshot of the org database and sweeps the relay
-   (`lastdb backup snapshot|reclaim --database`, the personal commands). Cam is
+   (`lastdb cloud snapshot|reclaim --database`, the personal commands). Cam is
    stopped before it.
 5. Cam restarts behind what the relay kept, restores from the snapshot and converges.
    A new member (Eve) is granted `write` after the cleanup, restores from the snapshot
@@ -199,14 +199,14 @@ def installed(node, name, database, seq):
 def snapshot_and_sweep(programs, publisher, database, floor=0):
     """The owner's snapshot and the sweep, with the personal database's commands."""
     started = time.monotonic()
-    programs.command(publisher.home, ["backup", "snapshot", "--database", database, "--wait"], timeout=300)
+    programs.command(publisher.home, ["cloud", "snapshot", "--database", database, "--wait"], timeout=300)
     taken = known(publisher, database) or {}
     seq = taken.get("snapshot_seq")
     if taken.get("state") != "published" or type(seq) is not int or seq <= floor \
             or type(taken.get("streams")) is not int or taken["streams"] < 2:
         fail("lifecycle_snapshot_record", "state=%s seq=%s streams=%s floor=%s" % (
             taken.get("state"), seq, taken.get("streams"), floor))
-    swept = programs.command(publisher.home, ["backup", "reclaim", "--database", database, "--wait"], timeout=300)
+    swept = programs.command(publisher.home, ["cloud", "reclaim", "--database", database, "--wait"], timeout=300)
     swept = swept if isinstance(swept, dict) else {}
     if swept.get("snapshot_seq") != seq or swept.get("missing_files") != 0 \
             or type(swept.get("entries")) is not int:

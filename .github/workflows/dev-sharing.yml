@@ -8,12 +8,11 @@ name: DEV sharing
 #
 # Which LastDB (Tom, 2026-12-07/08): LastDB keeps the app contract and proves it
 # on every build. People proves itself on a released LastDB, here. The job
-# `sharing` runs twice. The newest stable release (the one Homebrew installs) is
-# the gate: `sharing-required` needs it, main's branch protection requires
-# `sharing-required`, and `publish-app.yml` starts only after a green main run.
-# The newest nightly runs the same modes as a warning: a failure there does not
-# fail the run, block a merge or hold a publication. People does not build
-# LastDB. Only reference_relay, a harness the release bundle does not ship, is
+# `sharing` runs twice. The newest nightly is the gate: `sharing-required` needs
+# it, and main's branch protection requires `sharing-required`. Stable LastDB is
+# still 0.23.x and rejects app API 2.
+# Stable lane advisory until a stable LastDB with app API 2 ships; re-require it after that release.
+# People does not build LastDB. Only reference_relay, a harness the release bundle does not ship, is
 # compiled from the LastDB source at the commit the release names. That same
 # checkout supplies lastdb_node/environments.json (prod endpoints), the process
 # launcher scripts/dev/processes.py and the app SDK's data client.
@@ -30,7 +29,7 @@ name: DEV sharing
 # shared-list example of scripts/operations/example_apps_proof.py). The preset
 # is LastDB product code; its proof with People lives here because CI points
 # down the layers only: LastDB's CI does not check out People. It follows the
-# same stable gate and nightly warning, and it starts only `lastdb dev-relay` on
+# same nightly gate and stable advisory, and it starts only `lastdb dev-relay` on
 # loopback.
 #
 # One manually opted-in mode can still connect to the DEV cloud (`live_check`),
@@ -144,8 +143,8 @@ jobs:
     if: ${{ inputs.live_check != true }}
     runs-on: macos-15
     timeout-minutes: 60
-    # The stable job is the gate. The nightly job only warns.
-    continue-on-error: ${{ matrix.lastdb == 'nightly' }}
+    # Nightly is the gate. Stable lane advisory until a stable LastDB with app API 2 ships; re-require it after that release.
+    continue-on-error: ${{ matrix.lastdb == 'stable' }}
     permissions:
       contents: read
     strategy:
@@ -286,11 +285,11 @@ jobs:
       - name: people-org-restore
         if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-org-restore') }}
         run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-org-restore
-      - name: Warn when the nightly breaks People
-        if: ${{ failure() && matrix.lastdb == 'nightly' }}
+      - name: Note that the stable lane is advisory
+        if: ${{ failure() && matrix.lastdb == 'stable' }}
         shell: bash
         run: |
-          echo "::warning title=LastDB nightly::People does not pass on the newest LastDB nightly. This does not block. If the stable job passes, report the behavior People relies on to EdgeVector/lastdb, so it joins the app contract."
+          echo "::warning title=LastDB stable::Stable lane advisory until a stable LastDB with app API 2 ships; re-require it after that release."
 
   # The LastDB developer Org preset with this People checkout, on each release:
   # four local nodes on `lastdb dev-relay`, an offline writer publish, resume,
@@ -301,8 +300,8 @@ jobs:
     if: ${{ inputs.live_check != true && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'dev-org') }}
     runs-on: macos-15
     timeout-minutes: 30
-    # The stable job is the gate. The nightly job only warns.
-    continue-on-error: ${{ matrix.lastdb == 'nightly' }}
+    # Nightly is the gate. Stable lane advisory until a stable LastDB with app API 2 ships; re-require it after that release.
+    continue-on-error: ${{ matrix.lastdb == 'stable' }}
     permissions:
       contents: read
     strategy:
@@ -372,11 +371,11 @@ jobs:
             python3 "$LASTDB_SOURCE/scripts/operations/example_apps_proof.py" \
               --cli "$LASTDB_BIN/lastdb" --people-source "$GITHUB_WORKSPACE"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Warn when the nightly breaks the Org preset
-        if: ${{ failure() && matrix.lastdb == 'nightly' }}
+      - name: Note that the stable Org preset lane is advisory
+        if: ${{ failure() && matrix.lastdb == 'stable' }}
         shell: bash
         run: |
-          echo "::warning title=LastDB nightly::The LastDB Org developer preset does not pass with People on the newest LastDB nightly. This does not block. If the stable job passes, report it to EdgeVector/lastdb."
+          echo "::warning title=LastDB stable::Stable lane advisory until a stable LastDB with app API 2 ships; re-require it after that release."
 
   # The protected status name for sharing. Keep it verbatim: main's branch
   # protection requires it. A skipped `sharing` job must not read as a pass.
@@ -554,7 +553,8 @@ jobs:
   # LastDB's notify-scheduled-failure.yml checks out the caller and runs
   # scripts/ci/notify_scheduled_failure.py, which accepts only EdgeVector/lastdb.
   # This job is that same issue lifecycle for People. Its input is the result of
-  # the `sharing` job, so only the stable release can open the issue.
+  # the `sharing` job. A stable failure is continue-on-error, so only a nightly
+  # or recipe failure opens the issue.
   notify:
     name: Notify on failure
     needs: [recipe-syntax, sharing, dev-org]

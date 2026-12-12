@@ -11,7 +11,7 @@ A `stable` registry channel is a distribution lane. It does not change the app's
 - Existing `people/*` schema identities, primary keys and records, saved database/app bindings, contact verification, and the preview/token/apply behavior for permission changes.
 - Shared databases use publisher-signed grants. `write` permits direct publication, `submit` permits proposals, and `read` permits reads. Existing data and bindings remain usable across compatible app upgrades.
 
-People 2.0 speaks the strict LastDB API contract: API version 56 and app API
+People 2.0 speaks the strict LastDB API contract: API version 59 and app API
 version 2 exactly, with no supported range, and the advertised `mailbox` app
 extension. It sends and accepts only the contract request and reply types
 (closed objects, the one `ErrorEnvelope` for every refusal) and uses the owner

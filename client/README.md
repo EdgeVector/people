@@ -1,7 +1,7 @@
 # People client for JavaScript apps
 
 This client ships with People 2.0.0. Install a LastDB release that speaks
-API version 56 and app API version 2 and advertises the `mailbox` extension.
+API version 59 and app API version 2 and advertises the `mailbox` extension.
 The People install probe checks those requirements without a cloud account.
 Sharing additionally needs the matching relay and encrypted mailbox backend.
 

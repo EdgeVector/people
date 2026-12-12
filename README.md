@@ -12,7 +12,7 @@ People remembers verified contacts in the local personal database and manages
 access to owned named LastDB databases set up for sharing. This app was called
 Social before 2026-11-18. It is a command-line tool. Use Python 3.9 or later
 and the LastDB client and daemon from the same build. People 2.0 requires the
-strict LastDB API contract: API version 56 and app API version 2, exactly. The
+strict LastDB API contract: API version 59 and app API version 2, exactly. The
 install probe, `people check`, refuses any other node before activation and
 says to upgrade LastDB and People together.
 
@@ -100,7 +100,7 @@ The LastDB launcher starts an installed People command. It sets
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
 
 The install probe reads only `GET /api/version` on that selected capability
-socket with a five-second timeout. It requires `api_version` 56 and
+socket with a five-second timeout. It requires `api_version` 59 and
 `app_api_version` 2 in the `VersionReply`, and the advertised mailbox extension.
 It makes no cloud/relay request and grants no additional access. Record,
 database and mailbox operations stay on the restricted app socket.

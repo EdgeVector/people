@@ -225,7 +225,7 @@ def matches(row, request):
             and row.get("file_required", False) == expected.get("file_required", False)
             and required_fields.issubset(row.get("fields") or [])
             and keys.get("primary") == expected["record_keys"]["primary"]
-            and keys.get("alternates", {}) == expected["record_keys"]["alternates"]
+            and 'alternates' not in keys
             and all(row.get(field) == expected[field] for field in CONTRACT_FIELDS)
             and all((row.get(kind) or {}).get(field) == expected[kind][field]
                     for kind in ("field_types", "field_descriptions") for field in required_fields))

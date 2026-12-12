@@ -23,7 +23,7 @@ import subprocess
 import tempfile
 
 # The node speaks exactly one version of each; there is no supported range.
-API_VERSION = 56
+API_VERSION = 59
 APP_API_VERSION = 2
 OWNER_SOCKET = "owner.sock"
 

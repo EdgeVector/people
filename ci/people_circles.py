@@ -53,7 +53,7 @@ def declare(node, database, schema, *, expanded=False):
     return node.call(f"/api/databases/{database}/apps/declare-schema", {
         "app_id": app_id, "schema": {
             "name": name, "descriptive_name": name, "purpose_statement": f"Disposable DEV {name} record.",
-            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}, "alternates": {}},
+            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}},
             "fields": list(fields), "field_types": dict.fromkeys(fields, "String"), "field_descriptions": fields,
         },
     })["definition_id"]

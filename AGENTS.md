@@ -78,7 +78,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
-- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice: on the newest stable release, which is the gate (`sharing-required` is a required check and a green main run starts `publish-app.yml`), and on the newest nightly, which only warns. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not make the nightly job blocking and do not add a build of LastDB here.
+- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice. The newest nightly is the gate (`sharing-required` needs it) while stable is still 0.23.x, which rejects app API 2. The stable lanes keep running and do not fail `sharing-required`. Stable lane advisory until a stable LastDB with app API 2 ships; re-require it after that release. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not add a build of LastDB here.
 
 - Pull-request, main-push and daily sharing recipes use `reference_relay` on loopback with fresh synthetic identities. The jobs run on macOS, which has no network namespace: keep each mode's relay on 127.0.0.1, the cleaned environment of `ci/reference_sharing.sh`, and no secret in the job. The scale recipe is excluded from LastDB Cloud DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
 
@@ -93,8 +93,8 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   `people-share-roles` and `people-org-restore` that run side by side with `people-share`
   and `people-org-lifecycle` to keep each leg short). It runs on every
   pull request, every push to main, daily at 09:23 UTC, and by manual
-  dispatch. A schedule or push run that is red on the stable release opens one
-  `scheduled-failure` issue. The recipes
+  dispatch. A schedule or push run that is red on the nightly release opens one
+  `scheduled-failure` issue. The stable lanes do not. The recipes
   are in `ci/`. `people-direct` and `people-org` start four fresh LastDB
   nodes and `people-org-lifecycle` five. The other modes start two. The two Org
   modes prove a shared database with dozens of members and mixed roles
@@ -127,7 +127,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   LastDB release rejects that object, the job on that release fails until a
   compatible release is published. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
-- People 2.0's install probe, `people check`, requires exactly LastDB API 56
+- People 2.0's install probe, `people check`, requires exactly LastDB API 59
   and app API 2 in `GET /api/version` and the `mailbox` extension. There is no
   supported range and no compatibility for older nodes or older reply shapes:
   every request and reply is a strict contract type (`contracts/snapshots/` in

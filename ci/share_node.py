@@ -158,7 +158,7 @@ def declare(node, database):
         "app_id": app_id,
         "schema": {
             "name": name, "descriptive_name": name, "purpose_statement": "Disposable DEV note.",
-            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}, "alternates": {}},
+            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}},
             "fields": ["text"], "field_types": {"text": "String"}, "field_descriptions": fields,
         },
     })["definition_id"]

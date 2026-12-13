@@ -119,7 +119,7 @@ def owner_databases(node, action, **fields):
 
 def chain_grants(node, database):
     reply = owner_databases(node, "grants", database=database)
-    require(reply.get("databaseId") == database, "chain_grants_database")
+    require(reply.get("database_id") == database, "chain_grants_database")
     return reply
 
 
@@ -139,9 +139,9 @@ def owner_grant(node, database, grantee, role, length_ms=OUTSIDE_GRANT_LENGTH_MS
     until_ms = int(time.time() * 1000) + length_ms
     ack = owner_databases(node, "grant", database=database, grantee=grantee, role=role,
                           until_ms=until_ms)
-    require(ack.get("databaseId") == database and ack.get("role") == role
+    require(ack.get("database_id") == database and ack.get("role") == role
             and ack.get("until_ms") == until_ms
-            and isinstance(ack.get("entryHash"), str) and type(ack.get("writerSeq")) is int,
+            and isinstance(ack.get("entry_hash"), str) and type(ack.get("writer_seq")) is int,
             "owner_grant_ack")
     return ack
 
@@ -307,9 +307,9 @@ def hex32_id(value, code="hex32_id"):
 
 
 def read_relays(node, database):
-    """`relays` is read-only in #1805: `{databaseId, urls}` from the signed entry."""
+    """`relays` is read-only in #1805: `{database_id, urls}` from the signed entry."""
     reply = owner_databases(node, "relays", database=database)
-    require(reply.get("databaseId") == database and isinstance(reply.get("urls"), list),
+    require(reply.get("database_id") == database and isinstance(reply.get("urls"), list),
             "relays_read")
     return reply
 
@@ -317,7 +317,7 @@ def read_relays(node, database):
 def bootstrap_relay(node, database):
     """People/LastDB bootstrap of the first relay URL from the signed relays entry."""
     reply = owner_databases(node, "bootstrap_relay", database=database)
-    require(reply.get("databaseId") == database and isinstance(reply.get("url"), str) and reply["url"],
+    require(reply.get("database_id") == database and isinstance(reply.get("url"), str) and reply["url"],
             "bootstrap_relay")
     return reply
 
@@ -330,7 +330,7 @@ def ensure_relay(node, database):
     """
     listed = read_relays(node, database)
     if not listed["urls"]:
-        return {"databaseId": database}
+        return {"database_id": database}
     boot = bootstrap_relay(node, database)
     require(boot["url"].rstrip("/") == listed["urls"][0].rstrip("/"), "bootstrap_matches_relays")
     return boot

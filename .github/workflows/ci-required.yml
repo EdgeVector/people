@@ -53,8 +53,11 @@ jobs:
           # Versioned app dependencies are the accepted declaration contract.
           jq -e '.dependencies == {}' lastdb-app.json > /dev/null
           # LastDB computes alternate keys from marked fields. People names no key and marks no field.
-          # lastdb_api 2.0.3 SchemaRecordKeys holds only primary. alternates and
+          # lastdb_api 3.0.0 SchemaRecordKeys holds only primary. alternates and
           # field_data_classifications are refused.
+          jq -e '.app_api_version == 3' lastdb-app.json > /dev/null
+          # App API 3: a declared schema names no computed member. The registry refuses them.
+          jq -e '[.schemas[] | has("owner_app_id") or has("identity_hash") or has("identity_hash_algo_version")] | any | not' lastdb-app.json > /dev/null
           jq -e '[.schemas[].record_keys | has("alternates")] | any | not' lastdb-app.json > /dev/null
           jq -e '[.schemas[] | has("field_data_classifications")] | any | not' lastdb-app.json > /dev/null
           for file in setups/*/*.json; do

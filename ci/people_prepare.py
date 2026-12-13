@@ -22,7 +22,7 @@ from support import OperationError, accepted_ci, failure, require, running, summ
 sys.path.insert(0, str(ROOT / "src"))
 from app import PeopleApp  # noqa: E402
 from sharing import DEFAULT_GRANT_LENGTH, parse_grant_length  # noqa: E402
-from lastdb import API_VERSION, APP_API_VERSION, LastDB  # noqa: E402
+from lastdb import APP_API_VERSION, LastDB  # noqa: E402
 
 APP_ID = "people"
 
@@ -30,9 +30,8 @@ APP_ID = "people"
 def probe_compatibility(node):
     """Run the manifest's check command through the real managed capability."""
     checked = people(node, "check")
-    require(checked.get("ready") is True and checked.get("apiVersion") == API_VERSION
-            and checked.get("appApiVersion") == APP_API_VERSION, "people_install_probe_owner_api")
-    summary(f"People's actual check command accepted API {API_VERSION} and the mailbox extension on its "
+    require(checked == {"ready": True, "appApiVersion": APP_API_VERSION}, "people_install_probe_app_api")
+    summary(f"People's actual check command accepted app API {APP_API_VERSION} and the mailbox extension on its "
             "managed capability socket, without a cloud account or relay request.")
 
 
@@ -56,8 +55,7 @@ def prepare():
         with running(node):
             probe_compatibility(node)
             version = node.call("/api/version")
-            require(version["api_version"] == API_VERSION and version["app_api_version"] == APP_API_VERSION,
-                    "people_prepare_api_version")
+            require(version["app_api_version"] == APP_API_VERSION, "people_prepare_api_version")
             lastdb = LastDB(home, programs.directory / "lastdb")
             app = PeopleApp(lastdb, parse_grant_length(DEFAULT_GRANT_LENGTH))
             app.home()

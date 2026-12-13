@@ -1,7 +1,7 @@
 {
   "app_id": "people",
-  "app_api_version": 2,
-  "version": "2.0.0",
+  "app_api_version": 3,
+  "version": "3.0.0",
   "skills": {
     "people-find-contacts-and-databases": {
       "path": "skills/people-find-contacts-and-databases/SKILL.md",
@@ -65,8 +65,7 @@
         "display_name": "Name shown for this person.",
         "avatar": "Inline thumbnail.",
         "added_at": "When this person was added, RFC 3339."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "AddressBookEntry",
@@ -87,8 +86,7 @@
       },
       "field_descriptions": {
         "person_id": "Primary key of the private Person record."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "SharingUpdate",
@@ -108,8 +106,7 @@
       },
       "field_descriptions": {
         "request": "The exact pending revision and member configuration."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "Circle",
@@ -139,8 +136,7 @@
         "name": "Name the owner gave this circle.",
         "members": "Node keys of the verified contacts in this circle.",
         "links": "Write scope of this circle on each linked database."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "DatabaseUpdate",
@@ -167,8 +163,7 @@
         "database_id": "Stable identifier of the database.",
         "pending": "Whether a circle update for this database is unfinished.",
         "operation": "The latest approved sharing operation on this database and its outcome."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "CirclePolicy",
@@ -188,8 +183,7 @@
       },
       "field_descriptions": {
         "circles": "The circle names, member identities and schema write scopes."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "SharingRequest",
@@ -209,8 +203,7 @@
       },
       "field_descriptions": {
         "request": "The exact app declaration and its sharing outcome."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "PendingSharingRequest",
@@ -237,8 +230,7 @@
         "request_id": "Stable identifier of the saved sharing request.",
         "app_id": "Label of the app that proposed the sharing request.",
         "database_id": "Stable identifier of the database in the proposal."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "DatabaseSetup",
@@ -261,8 +253,7 @@
       "field_descriptions": {
         "database_id": "Stable ID of the database chosen for this setup.",
         "ready": "Whether People confirmed the complete schema setup."
-      },
-      "owner_app_id": "people"
+      }
     },
     {
       "name": "DatabaseApp",
@@ -277,8 +268,7 @@
       "field_descriptions": {
         "database_id": "Stable ID of the selected owned database.",
         "command": "Installed app command to run against that database."
-      },
-      "owner_app_id": "people"
+      }
     }
   ],
   "access": {

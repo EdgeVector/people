@@ -5,7 +5,7 @@ import json
 import uuid
 
 from node import Connection
-from people_app import people, sdk
+from people_app import ROOT, people, sdk
 from support import OperationError, require
 
 
@@ -36,7 +36,8 @@ def prove_permission_boundary(publisher, root):
     data = root / "apps" / "mailbox-denied" / "data"
     data.mkdir(mode=0o700, parents=True)
     publisher.call("/api/apps/register", {
-        "app": "mailbox-denied", "app_api_version": 2,
+        "app": "mailbox-denied",
+        "app_api_version": json.loads((ROOT / "lastdb-app.json").read_text(encoding="utf-8"))["app_api_version"],
         "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
     })
     with closing(Connection(publisher.app_socket)) as connection:

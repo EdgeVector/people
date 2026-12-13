@@ -15,7 +15,7 @@ from support import CREDENTIALS_FILE, OperationError, decode_json, environment_p
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from lastdb_app_python import ApiError
-from lib.app_api import call as app_call
+from lib.app_api import call as app_call, owner_call
 SETUP = ROOT / "setups/shared-albums-v1"
 GROUPS = ("person", "circle", "db", "grant", "request", "invitation")
 APP = "people"
@@ -266,7 +266,7 @@ def record_key(key):
 def read_records(node, database, schema, keys):
     """Keyed reads of one schema through the generated `read` operation."""
     reads = [{"database": database, "schema": schema, "key": record_key(key)} for key in keys]
-    pages = app_call(node, "people", "read", {"reads": reads})["results"]
+    pages = owner_call(node, "read", {"reads": reads})["results"]
     require(isinstance(pages, list) and len(pages) == len(keys), "record_read_pages")
     rows = []
     for page in pages:
@@ -298,7 +298,7 @@ def write_owned(node, database, *updates):
     is the write of a node that may write directly.
     """
     mutations = [owned_item(database, update) for update in updates]
-    reply = app_call(node, "people", "write", {"mutations": mutations})
+    reply = owner_call(node, "write", {"mutations": mutations})
     revisions = reply.get("revisions")
     require(reply.get("status") == "applied" and reply.get("written") == len(mutations)
             and isinstance(revisions, list)

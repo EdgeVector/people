@@ -19,6 +19,16 @@ def call(node, app_id, operation_id, request=None, *, expected_status=200):
         raise
 
 
+def owner_call(node, operation_id, request=None):
+    """Call an app-surface operation with the explicit owner socket identity."""
+    client = connect(socket_path=str(node.socket), app_id="", timeout=30)
+    status, reply = client.call_with_status(
+        operation_id, request, headers={"X-LastDB-Client": "people-ci"})
+    if status != 200:
+        raise ValueError(f"owner {operation_id}: HTTP {status}, expected 200")
+    return reply
+
+
 def exchange(node, operation_id, request=None, *, app_id="", app_socket=False, headers=None):
     """Return status, Retry-After seconds, and encoded JSON for a generated operation."""
     path = node.app_socket if app_socket else node.socket

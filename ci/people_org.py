@@ -234,7 +234,7 @@ def share(programs, root, publisher, ana, bo, cam, database, granted):
         "Ana": member_write(ana, "Ana", database, "org-direct-ana", "org_member_write", expect="applied"),
         "Bo": member_write(bo, "Bo", database, "org-direct-bo", "org_member_write", expect="pending"),
     }
-    report("The writer's /v1/write applied directly (%s); the contributor's was queued as a "
+    report("The writer's /app/write applied directly (%s); the contributor's was queued as a "
            "proposal (%s)." % (outcomes["Ana"], outcomes["Bo"]))
     contributor_rules(ana, bo, everyone, database, keys)
     reader_refused(cam, publisher, database)

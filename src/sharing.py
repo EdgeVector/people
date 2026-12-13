@@ -280,7 +280,7 @@ class Sharing:
         tip = current.get("entryHash")
         if expected != tip:
             raise LastDBError(
-                "POST", "/v1/x/databases", 409,
+                "POST", "/app/x/databases", 409,
                 {"error": {"code": "conflict",
                            "message": "grant chain moved since this update was planned"}})
         receipt = None

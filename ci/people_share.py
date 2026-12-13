@@ -35,7 +35,7 @@ def album(node, database, index):
 
 
 def write_album(node, database, index):
-    """Create one album in a database this node owns. POST /v1/write."""
+    """Create one album in a database this node owns. POST /app/write."""
     write_owned(node, database, {
         "schema": SCHEMA, "key_value": {"hash": f"album-{index}"}, "mutation_type": "create",
         "record": {"title": ALBUMS[index], "description": "Generated DEV record",

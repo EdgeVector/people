@@ -1,26 +1,20 @@
 """Real negative qualification of the cleaned native paid target guard."""
 
 import base64
-from contextlib import closing
-import json
 import os
 import secrets
 import time
 
-from node import Connection
+from lib.app_api import exchange as generated_exchange
 from people_app_environment import app_environment
 from support import decode_json, require, summary
 
 
 def mailbox(node, action, **fields):
-    with closing(Connection(node.app_socket)) as connection:
-        connection.request("POST", "/v1/x/mailbox", json.dumps({"action": action, **fields}).encode(),
-                           {"Content-Type": "application/json", "X-LastDB-Client": "people-ci",
-                            "X-LastDB-App": "people"})
-        with connection.getresponse() as response:
-            raw = response.read(65537)
-            require(len(raw) <= 65536, "paid_target_response_size")
-            return response.status, decode_json(raw)
+    status, _retry_after, raw = generated_exchange(
+        node, "mailbox", {"action": action, **fields}, app_id="people", app_socket=True)
+    require(len(raw) <= 65536, "paid_target_response_size")
+    return status, decode_json(raw)
 
 
 def prove_paid_target_boundary(node):

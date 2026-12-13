@@ -1,11 +1,10 @@
 """Bounded real permission and account-eligibility operations before inviting."""
 
-from contextlib import closing
 import json
 import uuid
 
-from node import Connection
 from people_app import ROOT, people, sdk
+from lib.app_api import exchange as generated_exchange
 from support import OperationError, require
 
 
@@ -40,13 +39,9 @@ def prove_permission_boundary(publisher, root):
         "app_api_version": json.loads((ROOT / "lastdb-app.json").read_text(encoding="utf-8"))["app_api_version"],
         "access": {"read": [], "write": [], "extensions": []}, "data": str(data),
     })
-    with closing(Connection(publisher.app_socket)) as connection:
-        connection.request("POST", "/v1/x/mailbox", json.dumps({"action": "identity"}).encode(),
-                           {"Content-Type": "application/json", "X-LastDB-Client": "people-ci",
-                            "X-LastDB-App": "mailbox-denied"})
-        with connection.getresponse() as response:
-            require(response.status == 403, "people_mailbox_permission_refusal")
-            response.read(65537)
+    status, _retry_after, _raw = generated_exchange(
+        publisher, "mailbox", {"action": "identity"}, app_id="mailbox-denied", app_socket=True)
+    require(status == 403, "people_mailbox_permission_refusal")
 
 
 def unpaid_preparation(publisher, database):

@@ -124,7 +124,7 @@ def prepare_installed_schemas(node, database_id, app, command):
     if not wanted and not wide:
         return
     catalog = manifest_schema_catalog(app, manifest)
-    # Prepare schemas through POST /v1/x/databases so sandboxed `people`
+    # Prepare schemas through the databases app operation so sandboxed `people`
     # does not invoke `lastdb app prepare` against the denied owner socket.
     reply = node.databases("schemas", database=database_id, include_definition_ids=True, include_full=True)
     held = {

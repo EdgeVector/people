@@ -12,7 +12,7 @@ is sent:
 - HTTP 409, `{"error": {"code": "expected_state_mismatch"}}`: the record is not in the
   state the change expects.
 
-The change goes in with the one write call, `POST /v1/write`, as every change does.
+The change goes in with the generated `write` operation, as every change does.
 
 The node knows no proposal for that id (`unknown`). A node built before that change sends
 the proposal, and the publisher signs `not_accepted`. The recipes run against the newest
@@ -24,7 +24,8 @@ import json
 import uuid
 
 from people_app import owned_item
-from share_node import await_decisions, exchange, pinned, proposal_statuses
+from share_node import await_decisions, pinned, proposal_statuses
+from lib.app_api import exchange as generated_exchange
 from support import OperationError
 
 REFUSALS = {"not_record_creator": 403, "expected_state_mismatch": 409}
@@ -49,8 +50,9 @@ def send_doomed(node, database, update, code, stage):
     False means the node queued a proposal (HTTP 202) for the publisher to decide.
     """
     mutation_id = str(uuid.uuid4())
-    status, raw = exchange(node, "POST", "/v1/write", {"mutations": [owned_item(database, update)]},
-                           headers={"Idempotency-Key": mutation_id})
+    status, _retry_after, raw = generated_exchange(
+        node, "write", {"mutations": [owned_item(database, update)]},
+        headers={"Idempotency-Key": mutation_id})
     if status == 202:
         return mutation_id, False
     if not refused_by_rule(status, raw, code):

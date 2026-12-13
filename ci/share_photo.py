@@ -9,7 +9,8 @@ import hashlib
 from pathlib import Path
 
 from people_app import read_records, write_owned
-from support import require, retry, summary
+from lib.app_api import exchange as generated_exchange
+from support import decode_json, require, retry, summary
 
 
 SCHEMA = "social/Photo"
@@ -125,7 +126,8 @@ def read_photo_with_files(node, database, key, file_dir):
     """Owner-socket read with file:true and file_dir. App sockets refuse file_dir."""
     item = {"database": database, "schema": SCHEMA, "key": {"hash": key},
             "file": True, "file_dir": str(file_dir)}
-    page = node.call("/v1/read", {"reads": [item]}).get("results")
+    _status, _retry_after, raw = generated_exchange(node, "read", {"reads": [item]})
+    page = decode_json(raw).get("results")
     require(isinstance(page, list) and len(page) == 1, "people_photo_file_pages")
     require(isinstance(page[0], dict) and "error" not in page[0],
             "people_photo_file_read", detail=str(page[0])[:300])
@@ -138,7 +140,7 @@ def prove_shared_photo(publisher, recipient, database, root):
     """Write a Photo on the publisher; assert the recipient gets identical values.
 
     Full-file bytes are compared after `file:true` + `file_dir` placement.
-    `inline_file` on `/v1/read` is the marker (`name`, `media_type`, `size`,
+    `inline_file` on `/app/read` is the marker (`name`, `media_type`, `size`,
     `sha256`); LastDB stores the ≤64 KiB payload inside the record body (not a
     relay blob). The sha256 is the content comparison for the thumbnail.
     """

@@ -7,12 +7,13 @@ local record reads — not LastDB Cloud mutation-log inbox/list APIs.
 import uuid
 
 from circle_report import (
-    cell, check, comment_line, delete_line, fail, mark, require_absent, saw, status_text,
+    cell, check, comment_line, delete_line, mark, require_absent, saw, status_text,
     wait, wait_pages,
 )
+from lastdb_app_python import ROUTES
 from people_app import observe_access, owned_item, pick, read_records, sdk, write_owned
 from rule_refusal import send_doomed
-from support import OperationError, summary
+from support import summary
 
 
 def _recipe():
@@ -73,14 +74,11 @@ def refuse_created_by(node, database, definition):
     inside, named = owned_item(database, update), owned_item(database, update)
     inside["record"] = {**inside["record"], "created_by": "forged"}
     named["created_by"] = "forged"
+    from share_node import exchange
+    route = ROUTES["write"]
     for item in (inside, named):
-        try:
-            node.call("/v1/write", {"mutations": [item]})
-        except OperationError as error:
-            status = (error.socket_refusal or {}).get("status")
-            check(status == 400, "created_by_write_refused", saw("write", status=status))
-        else:
-            fail("created_by_write_refused", saw("write", accepted=1))
+        status, raw = exchange(node, route["method"], route["path"], {"mutations": [item]})
+        check(status == 400, "created_by_write_refused", saw("write", status=status, detail=raw[:120]))
 
 
 def exercise_comment_ownership(publisher, recipient, database, definitions, reader):

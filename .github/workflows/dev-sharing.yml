@@ -10,8 +10,8 @@ name: DEV sharing
 # on every build. People proves itself on a released LastDB, here. The job
 # `sharing` runs twice. The newest nightly is the gate: `sharing-required` needs
 # it, and main's branch protection requires `sharing-required`. Stable LastDB is
-# still 0.23.x and rejects app API 3.
-# Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release.
+# The API 5 nightly is the gate. Stable stays advisory until a stable LastDB
+# with app API 5 ships; re-require it after that release.
 # People does not build LastDB. Only reference_relay, a harness the release bundle does not ship, is
 # compiled from the LastDB source at the commit the release names. That same
 # checkout supplies lastdb_node/environments.json (prod endpoints), the process
@@ -143,7 +143,7 @@ jobs:
     if: ${{ inputs.live_check != true }}
     runs-on: macos-15
     timeout-minutes: 60
-    # Nightly is the gate. Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release.
+    # Nightly is the gate. Stable stays advisory until a stable LastDB with app API 5 ships.
     continue-on-error: ${{ matrix.lastdb == 'stable' }}
     permissions:
       contents: read
@@ -290,7 +290,7 @@ jobs:
         if: ${{ failure() && matrix.lastdb == 'stable' }}
         shell: bash
         run: |
-          echo "::warning title=LastDB stable::Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release."
+          echo "::warning title=LastDB stable::Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release."
 
   # The LastDB developer Org preset with this People checkout, on each release:
   # four local nodes on `lastdb dev-relay`, an offline writer publish, resume,
@@ -301,7 +301,7 @@ jobs:
     if: ${{ inputs.live_check != true && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'dev-org') }}
     runs-on: macos-15
     timeout-minutes: 30
-    # Nightly is the gate. Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release.
+    # Nightly is the gate. Stable stays advisory until a stable LastDB with app API 5 ships.
     continue-on-error: ${{ matrix.lastdb == 'stable' }}
     permissions:
       contents: read
@@ -376,7 +376,7 @@ jobs:
         if: ${{ failure() && matrix.lastdb == 'stable' }}
         shell: bash
         run: |
-          echo "::warning title=LastDB stable::Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release."
+          echo "::warning title=LastDB stable::Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release."
 
   # The protected status name for sharing. Keep it verbatim: main's branch
   # protection requires it. A skipped `sharing` job must not read as a pass.

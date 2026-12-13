@@ -11,25 +11,36 @@ import time
 
 SOURCE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOURCE / "src"))
-from lastdb import APP_API_VERSION, LastDB, PeopleError, node_sockets  # noqa: E402
+from lastdb import LastDB, PeopleError, node_sockets  # noqa: E402
 
 
 class Member:
-    def __init__(self, session, name, manifest):
+    def __init__(self, session, name):
         self.name = name
         self.home = Path(session["root"]) / name
         self.cli = session["cli"]
-        owner = LastDB(self.home, Path(self.cli))
-        owner.socket = Path(session["sockets"][name])
-        owner.app_id = None
+        install_env = {
+            key: value for key, value in os.environ.items()
+            if key in ("LASTDB_DEV_ENVIRONMENTS_JSON", "LASTDB_DEV_ENVIRONMENTS_FILE")
+            or not key.startswith("LASTDB_")
+        }
+        install_env.update(
+            LASTDB_HOME=str(self.home),
+            LASTDB_DEV_ACTIVE="1",
+            LASTDB_APPS_ROOT=str(self.home.parent / "apps" / self.home.name),
+        )
+        install = subprocess.run(
+            [self.cli, "--data-dir", str(self.home), "app", "dev-install", str(SOURCE)],
+            env=install_env,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, timeout=180,
+        )
+        if install.returncode:
+            detail = install.stderr.strip() or install.stdout.strip() or "LastDB dev install failed"
+            raise ValueError(detail)
         apps = Path(session["root"]) / "apps" / name
         self.data = apps / "people/data"
         self.data.mkdir(parents=True, exist_ok=True)
-        # AppRegisterRequest: the node refuses any app_api_version but its own (409 version_mismatch).
-        owner.call("POST", "/api/apps/register", {"app": "people", "app_api_version": APP_API_VERSION,
-                   "access": manifest["access"], "data": str(self.data)})
-        for schema in manifest["schemas"]:
-            owner.call("POST", "/api/apps/declare-schema", {"app_id": "people", "schema": schema})
         self.env = {key: value for key, value in os.environ.items() if not key.startswith("LASTDB_")}
         self.env.update(LASTDB_HOME=str(self.home), LASTDB_APP="people", LASTDB_APP_DATA=str(self.data),
                         LASTDB_APPS_ROOT=str(apps),
@@ -73,8 +84,7 @@ def grant(owner, database, key, wanted):
 
 
 def setup(session):
-    manifest = json.loads((SOURCE / "lastdb-app.json").read_text())
-    members = {name: Member(session, name, manifest) for name in session["nodes"]}
+    members = {name: Member(session, name) for name in session["nodes"]}
     owner = members.pop("owner")
     # A retry after a partial setup returns the original database even if the parent
     # never received its ID. Each session owns a fresh publisher identity.

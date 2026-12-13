@@ -39,18 +39,23 @@ jobs:
           node --check client/index.mjs
           node --check client/invitations.mjs
       - name: Generated LastDB Python client
-        env:
-          LASTDB_REVISION: 5d340a5a208cb8c83e1289c31f6526d90bc4676e
         run: |
           set -euo pipefail
+          source="$(python3 -c 'import json; print(json.load(open("lastdb-python-sdk.json"))["source"])')"
+          revision="$(python3 -c 'import json; print(json.load(open("lastdb-python-sdk.json"))["revision"])')"
+          generator="$(python3 -c 'import json; print(json.load(open("lastdb-python-sdk.json"))["generator"])')"
+          output="$(python3 -c 'import json; print(json.load(open("lastdb-python-sdk.json"))["output"])')"
+          test "$source" = "https://github.com/EdgeVector/lastdb.git"
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          test "$generator" = "scripts/ci/python_sdk_gen.py"
+          test "$output" = "src/lastdb_app_python.py"
           source_dir="$RUNNER_TEMP/lastdb-source"
           git init "$source_dir"
-          git -C "$source_dir" remote add origin https://github.com/EdgeVector/lastdb.git
-          git -C "$source_dir" fetch --depth 1 origin "$LASTDB_REVISION"
-          test "$(git -C "$source_dir" rev-parse FETCH_HEAD)" = "$LASTDB_REVISION"
+          git -C "$source_dir" remote add origin "$source"
+          git -C "$source_dir" fetch --depth 1 origin "$revision"
+          test "$(git -C "$source_dir" rev-parse FETCH_HEAD)" = "$revision"
           git -C "$source_dir" checkout --detach FETCH_HEAD
-          python3 "$source_dir/scripts/ci/python_sdk_gen.py" --check \
-            --output "$GITHUB_WORKSPACE/src/lastdb_app_python.py"
+          python3 "$source_dir/$generator" --check --output "$GITHUB_WORKSPACE/$output"
       - name: Manifest and setup definitions
         run: |
           set -euo pipefail

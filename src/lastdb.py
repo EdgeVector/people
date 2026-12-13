@@ -1,31 +1,12 @@
-"""People's connection to a local LastDB.
-
-Every request and reply is a type of the strict LastDB API contract (app API
-version 3). `GET /v1/version` names the node's app API version. Record reads and writes use `POST /v1/read` and `POST /v1/write`.
-Named databases and sharing use `POST /v1/x/databases`. The installer places
-the schemas in `lastdb-app.json`. People does not declare those while it runs.
-
-The launcher sets `LASTDB_SOCKET_PATH` to the app socket and `LASTDB_APP` to
-the app id. The app id is sent as `X-LastDB-App` on `/v1/` calls. Without
-them, People asks `lastdb status --json` for the home's owner socket (key
-`socket`) and sends no app id header.
-`declare_schema` sends the catalog `app_id` on either socket. A refusal at any
-status is the contract `ErrorEnvelope`.
-"""
+"""People's connection to a local LastDB through the generated app API client."""
 
 from __future__ import annotations
 
-from contextlib import closing
-import http.client
 import json
 import os
 from pathlib import Path
-import socket
 import subprocess
-
-# The node speaks exactly one app API version; there is no supported range.
-APP_API_VERSION = 3
-
+from lastdb_app_python import APP_API_VERSION, ApiError, ContractError, TransportError, connect
 
 class PeopleError(Exception):
     pass
@@ -52,7 +33,7 @@ class LastDBError(PeopleError):
         super().__init__(f"{method} {path} returned HTTP {status} ({self.detail})")
 
 
-# Signed-history grant and relay calls on POST /v1/x/databases. The node owns
+# Signed-history grant and relay calls on the `databases` app operation. The node owns
 # the enrollment wait. No cloud account is HTTP 409 no_cloud_account and is
 # final. An unconfirmed signed entry, and a first snapshot that is still
 # unpublished, are HTTP 503 busy; the message names which.
@@ -79,9 +60,9 @@ def first_snapshot_pending(error):
 
 
 def grant_busy(error):
-    """HTTP 503 code busy from the databases grant path. Retry it."""
+    """HTTP 503 code busy from the databases grant operation. Retry it."""
     return (isinstance(error, LastDBError) and error.status == 503
-            and error.code == BUSY and error.path == "/v1/x/databases")
+            and error.code == BUSY and error.path == "/app/x/databases")
 
 
 def retry_after_seconds(header, body):
@@ -113,17 +94,6 @@ def raise_chain_refusal(error):
     raise PeopleError(f"{detail}; run the same command again") from error
 
 
-class LocalConnection(http.client.HTTPConnection):
-    def __init__(self, path, timeout=95):
-        super().__init__("localhost", timeout=timeout)
-        self.path = str(path)
-
-    def connect(self):
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(self.timeout)
-        self.sock.connect(self.path)
-
-
 def point_key(key):
     """A hash key, plus a range when the schema has one."""
     if isinstance(key, str):
@@ -151,37 +121,24 @@ def record_mutation(schema, key, fields, previous):
 
 
 def read_result(item):
-    if not isinstance(item, dict):
-        raise PeopleError("LastDB returned an invalid read result")
+    """Translate a contract-validated ReadResult into People's record view."""
     if set(item) == {"error"}:
-        # One read's own ErrorEnvelope inside a 200 ReadReply.
-        raise LastDBError("POST", "/v1/read", 200, item)
+        raise LastDBError("POST", "/app/read", 200, item)
     cursor = item.get("next_cursor")
-    if cursor is not None and not isinstance(cursor, str):
-        raise PeopleError("LastDB returned an invalid read cursor")
-    if set(item) == {"records", "next_cursor"} and isinstance(item["records"], list):
+    if "records" in item:
         return {"records": [record_row(row) for row in item["records"]], "next_cursor": cursor}
-    if set(item) == {"keys", "next_cursor"} and isinstance(item["keys"], list):
+    if "keys" in item:
         return {"keys": item["keys"], "next_cursor": cursor}
-    raise PeopleError("LastDB returned a read result that is not a ReadRecordsPage or ReadKeysPage")
+    raise PeopleError("LastDB returned an unsupported read result")
 
 
 def record_row(record):
-    """A contract `Record`: key, revision, record, file, inline_file, optional created_by/updated_by."""
-    if not isinstance(record, dict) or not {"key", "revision", "record", "file", "inline_file"} <= set(record):
-        raise PeopleError("LastDB returned an invalid record")
-    fields, revision = record["record"], record["revision"]
-    if not isinstance(fields, dict) or not isinstance(revision, str) or not revision:
-        raise PeopleError("LastDB returned an invalid record")
-    row = {"fields": fields, "revision": revision, "key": record["key"], "file": record["file"]}
-    # The node sets these. A missing member stays omitted. Null is not a value.
+    """Map a contract `Record` to People's internal field names."""
+    row = {"fields": record["record"], "revision": record["revision"],
+           "key": record["key"], "file": record["file"]}
     for name in ("created_by", "updated_by"):
-        value = record.get(name)
-        if value is None:
-            continue
-        if not isinstance(value, str) or not value:
-            raise PeopleError("LastDB returned an invalid record")
-        row[name] = value
+        if name in record:
+            row[name] = record[name]
     return row
 
 
@@ -213,6 +170,7 @@ class LastDB:
         self._socket = Path(configured) if configured else None
         self.executable = Path(executable).resolve()
         self.app_id = os.environ.get("LASTDB_APP")
+        self._client = None
 
     @property
     def socket(self):
@@ -224,31 +182,36 @@ class LastDB:
     @socket.setter
     def socket(self, path):
         self._socket = Path(path)
+        self._client = None
+
+    @property
+    def client(self):
+        if self._client is None:
+            self._client = connect(socket_path=str(self.socket), app_id=self.app_id or "people", timeout=95)
+        return self._client
+
+    def _call(self, operation_id, request=None, *, headers=None):
+        try:
+            return self.client.call(operation_id, request, headers=headers)
+        except ApiError as error:
+            retry_after = error.retry_after
+            if retry_after is None:
+                retry_after = retry_after_seconds(None, error.envelope)
+            raise LastDBError(error.method, error.path, error.status, error.envelope,
+                              retry_after=retry_after) from error
+        except (ContractError, TransportError) as error:
+            raise PeopleError(f"LastDB {operation_id} failed ({error})") from error
 
     def check_compatibility(self):
-        """Read only the contract AppVersionReply on the selected socket. The version must match exactly."""
-        with closing(LocalConnection(self.socket, timeout=5)) as connection:
-            # The shared app socket names its caller by X-LastDB-App; a bound socket ignores it.
-            headers = {"X-LastDB-Client": "people", **({"X-LastDB-App": self.app_id} if self.app_id else {})}
-            connection.request("GET", "/v1/version", headers=headers)
-            response = connection.getresponse()
-            raw = response.read(16385)
-            status = response.status
-        if status != 200 or len(raw) > 16384:
-            raise PeopleError(f"could not read the LastDB app API version; People requires a LastDB node "
-                              f"with app API {APP_API_VERSION}. Upgrade LastDB and People to matching releases")
         try:
-            version = json.loads(raw)
-        except ValueError:
-            raise PeopleError("LastDB returned an invalid AppVersionReply") from None
-        app_api = version.get("app_api_version") if isinstance(version, dict) else None
-        extensions = version.get("extensions") if isinstance(version, dict) else None
-        if type(app_api) is not int or not isinstance(extensions, list):
-            raise PeopleError("LastDB returned an invalid AppVersionReply")
-        if app_api != APP_API_VERSION:
-            raise PeopleError(f"People requires LastDB app API {APP_API_VERSION}; "
-                              f"this node speaks app API {app_api}. "
-                              "Upgrade LastDB and People to matching releases")
+            version = self.client.check_version()
+        except ApiError as error:
+            raise LastDBError(error.method, error.path, error.status, error.envelope,
+                              retry_after=error.retry_after) from error
+        except (ContractError, TransportError) as error:
+            raise PeopleError(f"People requires a LastDB node that speaks app API {APP_API_VERSION} ({error})") from error
+        app_api = version["app_api_version"]
+        extensions = version["extensions"]
         if "mailbox" not in extensions:
             raise PeopleError("People requires the LastDB mailbox app extension")
         return {"ready": True, "appApiVersion": app_api}
@@ -258,69 +221,34 @@ class LastDB:
         configured = os.environ.get("LASTDB_APP_DATA")
         return Path(configured) if configured else self.home
 
-    def call(self, method, path, body=None, *, request_id=None, expect_ok=True, statuses=(200,)):
-        """One contract exchange. A reply outside `statuses` is an ErrorEnvelope and raises LastDBError.
-
-        `expect_ok` requires the `ok: true` member that owner, databases and mailbox replies carry;
-        ReadReply and WriteResult have no `ok`.
-        """
-        payload = None if body is None else json.dumps(body, separators=(",", ":")).encode()
-        headers = {"X-LastDB-Client": "people", "Content-Type": "application/json"}
+    def call(self, operation_id, body=None, *, request_id=None):
+        """Call one generated app operation by id; application code supplies no route path."""
+        headers = {"X-LastDB-Client": "people"}
         if request_id is not None:
             headers["Idempotency-Key"] = request_id
-        if self.app_id and path.startswith("/v1/"):
-            headers["X-LastDB-App"] = self.app_id
-        with closing(LocalConnection(self.socket)) as connection:
-            connection.request(method, path, payload, headers)
-            with connection.getresponse() as response:
-                raw = response.read(8 * 1024 * 1024 + 1)
-                status = response.status
-                retry_after = response.getheader("Retry-After")
-        if len(raw) > 8 * 1024 * 1024:
-            raise PeopleError("LastDB reply exceeds the People response limit")
-        try:
-            result = json.loads(raw)
-        except (ValueError, UnicodeError):
-            result = raw.decode(errors="replace").strip()
-        if status not in statuses:
-            raise LastDBError(method, path, status, result,
-                              retry_after=retry_after_seconds(retry_after, result))
-        if not isinstance(result, dict) or (expect_ok and result.get("ok") is not True):
-            raise PeopleError(f"LastDB returned an invalid reply to {method} {path}")
-        return result
+        return self._call(operation_id, body, headers=headers)
 
     def databases(self, action, **fields):
-        """One `POST /v1/x/databases` action: a `DatabasesRequest` in, a `DatabasesReply` out.
+        """One `databases` action: a `DatabasesRequest` in, a `DatabasesReply` out.
 
         A refusal becomes LastDBError. `request_id` is the Idempotency-Key header.
         """
         request_id = fields.pop("request_id", None)
         body = {"action": action}
         body.update({key: value for key, value in fields.items() if value is not None})
-        return self.call("POST", "/v1/x/databases", body, request_id=request_id)
+        return self.call("databases", body, request_id=request_id)
 
     def read(self, reads):
-        if not 1 <= len(reads) <= 64:
-            raise PeopleError("a read holds 1 to 64 items")
-        body = self.call("POST", "/v1/read", {"reads": reads}, expect_ok=False)
-        results = body.get("results")
-        if not isinstance(results, list) or len(results) != len(reads):
-            raise PeopleError("LastDB returned an incomplete read")
-        return [read_result(item) for item in results]
+        return [read_result(item) for item in self.call("read", {"reads": reads})["results"]]
 
     def write(self, mutations):
         if not mutations:
             raise PeopleError("a write holds at least one mutation")
-        # 200 WriteResult only: People writes where its key may write directly. A 202
-        # WritePending (a proposal) is not a write People made.
-        body = self.call("POST", "/v1/write", {"mutations": mutations}, expect_ok=False)
-        revisions = body.get("revisions")
-        if (body.get("status") != "applied" or body.get("written") != len(mutations)
-                or not isinstance(revisions, list)
-                or len(revisions) != len(mutations)
-                or any(not isinstance(item, str) or not item for item in revisions)):
-            raise PeopleError("LastDB returned an incomplete write")
-        return {"written": len(mutations), "revisions": revisions}
+        # People requires an applied write; a pending proposal does not create its record.
+        body = self.call("write", {"mutations": mutations})
+        if body.get("status") != "applied":
+            raise PeopleError("LastDB queued this write; People requires an applied write")
+        return {"written": body["written"], "revisions": body["revisions"]}
 
     def get_record(self, schema, key):
         records = self.read([{"schema": schema, "key": {"hash": key}}])[0]["records"]

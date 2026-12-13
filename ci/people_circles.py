@@ -1,7 +1,5 @@
 """Exercise a People circle's whole-database reads and a member's proposals in DEV."""
 
-from contextlib import closing
-import json
 import os
 import uuid
 
@@ -13,11 +11,11 @@ from circle_report import (
     attach, cell, check, fail, mark, saw, wait, wait_field,
 )
 from direct_nodes import clip_public
-from node import Connection
 from people_app import (
     expect_setup_offline, install, observe_access, own_contact, owned_item, read_records, sdk, people, write_owned,
 )
 from share_node import connect, ensure_relay, hex32_id
+from lib.app_api import exchange as generated_exchange
 from people_declarations import configure_bindings, external_changes, independent_update
 from support import OperationError, decode_json, run_operation, summary
 
@@ -40,8 +38,8 @@ REFUSALS = (
     ("share_update_pending", "circle_update_pending"),
     ("mismatched sharing acknowledgement", "circle_ack_mismatch"),
     ("changed while you edited", "circle_revision_changed"),
-    ("POST /v1/write", "circle_private_write_refused"),
-    ("POST /v1/read", "circle_private_read_refused"),
+    ("POST /app/write", "circle_private_write_refused"),
+    ("POST /app/read", "circle_private_read_refused"),
 )
 
 
@@ -77,16 +75,13 @@ NO_PERMISSION = "this node holds no permission to write in this database"
 
 
 def _write(node, database, update, mutation_id):
-    """One change through `POST /v1/write` on the member's node. Status, Retry-After, raw body, detail."""
-    path = "/v1/write"
+    """One generated `write` operation on the member's node."""
     body = {"mutations": [owned_item(database, update)]}
-    with closing(Connection(node.socket)) as connection:
-        connection.request("POST", path, json.dumps(body), {
-            "Content-Type": "application/json", "X-LastDB-Client": "people-ci", "Idempotency-Key": mutation_id,
-        })
-        with connection.getresponse() as reply:
-            raw = reply.read(65537)
-            return reply.status, reply.getheader("Retry-After"), raw, _refused(path, reply, raw, update)
+    status, retry_after, raw = generated_exchange(
+        node, "write", body, headers={"Idempotency-Key": mutation_id})
+    detail = "POST /app/write status=%s retry_after=%s %s body=%s" % (
+        status, _mark(str(retry_after or "-")), _proposal(update), _body(raw))
+    return status, retry_after, raw, detail
 
 
 def submit(node, database, update, *, mutation_id=None):
@@ -117,12 +112,6 @@ def refuse_submission(node, database, update):
         fail("circle_submission_http_%s_expected_403" % status, detail)
     error = decode_json(raw).get("error") or {}
     check(error.get("message") == NO_PERMISSION and not retry_after, "circle_reader_submission_refused", detail)
-
-
-def _refused(path, reply, raw, update):
-    retry_after = reply.getheader("Retry-After") or "-"
-    return "POST %s status=%s retry_after=%s %s body=%s" % (
-        path, reply.status, _mark(str(retry_after)), _proposal(update), _body(raw))
 
 
 def _proposal(update):

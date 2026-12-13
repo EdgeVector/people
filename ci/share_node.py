@@ -1,7 +1,7 @@
 """Owner-socket steps the People command does not provide.
 
 People grants and mints consent codes on the signed chain. These
-helpers cover proposals, their decisions, and the refused /v1/write on the owner socket. They
+helpers cover proposals, their decisions, and the refused /app/write on the owner socket. They
 never print a key or a credential. LastDB Cloud share_link / share-config paths are
 gone; open hand-off is a People consent code.
 """
@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from harness import while_restarting
+from lib.app_api import exchange as generated_exchange
 from node import Connection, OwnedNode
 from people_app import own_contact, owned_item, record_key
 from support import CREDENTIALS_FILE, OperationError, decode_json, require, summary, timeout_detail
@@ -108,12 +109,12 @@ def until(stage, read, done):
 
 
 def owner_databases(node, action, **fields):
-    """One owner-socket POST /v1/x/databases action (signed-history grant surface).
+    """One owner-socket POST /app/x/databases action (signed-history grant surface).
 
     The body is exactly one `DatabasesRequest` form; every `DatabasesReply` is 200 with `ok: true`.
     """
     body = {"action": action, **{key: value for key, value in fields.items() if value is not None}}
-    status, raw = exchange(node, "POST", "/v1/x/databases", body)
+    status, _retry_after, raw = generated_exchange(node, "databases", body)
     return decoded(status, raw, f"databases_{action}")
 
 
@@ -197,7 +198,7 @@ def shaped(record):
 def keyed(node, database, keys):
     """One aligned page per key. An empty page is an absent record."""
     reads = [{"database": database, "schema": SCHEMA, "key": record_key(key)} for key in keys]
-    status, raw = exchange(node, "POST", "/v1/read", {"reads": reads})
+    status, _retry_after, raw = generated_exchange(node, "read", {"reads": reads})
     if status != 200:
         pinned("record_read", status, raw)
     pages = decoded(status, raw, "record_read", ok=False).get("results")
@@ -211,15 +212,15 @@ def keyed(node, database, keys):
 
 
 def write_member(node, database, update, mutation_id=None):
-    """POST /v1/write to a database this node received. The node asks what its key may do there.
+    """POST /app/write to a database this node received. The node asks what its key may do there.
 
     "applied" (200): the member holds `write` and publishes directly on its own stream.
     "pending" (202): the member holds `submit` and the write is a proposal the publisher decides.
     "refused" (403): the member may neither write nor propose. Anything else fails.
     """
     headers = {"Idempotency-Key": mutation_id} if mutation_id else None
-    status, raw = exchange(node, "POST", "/v1/write", {"mutations": [owned_item(database, update)]},
-                           headers=headers)
+    status, _retry_after, raw = generated_exchange(
+        node, "write", {"mutations": [owned_item(database, update)]}, headers=headers)
     if status == 200:
         value = decode_json(raw)
         require(value.get("status") == "applied", "member_write_applied")

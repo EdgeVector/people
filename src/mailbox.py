@@ -41,7 +41,7 @@ class Mailbox:
         self.last_action = action
         if self.environment and action in ("fetch", "upload", "register_voucher"):
             fields["environment"] = self.environment
-        return self.node.call("POST", "/v1/x/mailbox", {"action": action, **fields})
+        return self.node.call("mailbox", {"action": action, **fields})
 
     def diagnostic(self, error, phase):
         # Closed labels only. Never retain native/provider text, endpoints,
@@ -70,7 +70,7 @@ class Mailbox:
             reason = "first_snapshot_pending"
         elif no_cloud_account(error):
             reason = "no_cloud_account"
-        action = self.last_action if error.path == "/v1/x/mailbox" else "databases"
+        action = self.last_action if error.path == "/app/x/mailbox" else "databases"
         report = {"phase": phase, "action": action, "httpStatus": error.status, "reason": reason}
         # Closed contract codes only. A first snapshot that is still pending is code busy.
         if getattr(error, "code", None) in ("busy", "no_cloud_account"):

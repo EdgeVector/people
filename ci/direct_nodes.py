@@ -127,7 +127,7 @@ def wanted(row):
         return False
     call = row["call"]
     refused = row.get("refused") if isinstance(row.get("refused"), dict) else {}
-    if "x/databases" in call or "/v1/write" in call:
+    if "x/databases" in call or "/app/write" in call:
         return True
     if not refused:
         return False

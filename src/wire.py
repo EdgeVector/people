@@ -1,6 +1,6 @@
 """Where a LastDB reply becomes People's own output.
 
-The LastDB app socket names every field in snake_case (app API 3). People's
+The LastDB app socket names every field in snake_case (app API 5). People's
 commands, its client, its journals and the invitation acceptance that one
 People sends another keep the spelling they have always had, because other
 apps and other People versions read them. This module is the one place that

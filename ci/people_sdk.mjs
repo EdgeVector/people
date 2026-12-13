@@ -20,8 +20,8 @@ function resolveSocketPath(home) {
   return socket;
 }
 
-// Content calls use @lastdb/app-sdk 3.0.0 (the generated LastDbClient). lastdb_api
-// 3.0.0 and lastdb_app_client 3.0.0 are that same contract (app API 3). CI builds the
+// Content calls use the generated LastDbClient from the LastDB SDK 5.x line. The
+// app API compatibility check is exactly API 5. CI builds the
 // package from the LastDB release under test. Requests and replies are the contract types.
 async function connect(options) {
   const sdk = await import(pathToFileURL(join(process.env.LASTDB_APP_SDK, 'dist', 'index.js')).href);

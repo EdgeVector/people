@@ -1,7 +1,7 @@
 # People client for JavaScript apps
 
-This client ships with People 3.0.0. Install a LastDB release that speaks
-app API version 3 and advertises the `mailbox` extension.
+This client ships with People 4.0.0. Install a LastDB release that speaks
+app API version 5 and advertises the `mailbox` extension.
 The People install probe checks those requirements without a cloud account.
 Sharing additionally needs the matching relay and encrypted mailbox backend.
 
@@ -20,7 +20,7 @@ is needed. Both package manifests and the app carry the same version.
 
 People manages verified contacts, reusable circles, consent-code invites, and
 encrypted single-use invitation conversations. For
-schemas, records, and files, use `connect` from `@lastdb/app-sdk` 3.0.0.
+schemas, records, and files, use `connect` from `@lastdb/app-sdk` 5.x.
 Point both at the same LastDB home. The publisher needs a connected LastDB Cloud
 account.
 
@@ -45,7 +45,7 @@ New invitation methods explicitly enter the installed People capability with
 `lastdb app run people people`; they do not reuse a content app's identity.
 Use the launcher's exact `LASTDB_HOME` as `dataDir`, never derive it from a
 temporary capability socket or silently select the personal default node.
-Declare People `^3.0.0` as a native app dependency and `app_bind` for the
+Declare People `^4.0.0` as a native app dependency and `app_bind` for the
 managed child session. The caller must retain a UUID before create/join:
 `operationId` equals that UUID, so status recovers a lost reply without the
 invitation token. A duplicate join on this recipient reuses its first claim.
@@ -77,7 +77,7 @@ row People prints, which is LastDB's own database row; `id` is a Hex32
 
 Create an empty named whole-database share when your app owns the schemas.
 Save the stable database ID. Place each schema with the `declare_schema`
-action of `POST /v1/x/databases`. The schema name is `{app id}/{Name}`.
+action of `POST /app/x/databases`. The schema name is `{app id}/{Name}`.
 The app declares the `databases` extension. Name the same database id in the
 `database` field of each LastDB read and write.
 LastDB limits the app by the schemas it declared, not by database. For
@@ -131,7 +131,7 @@ const trip = 'records' in page ? page.records[0] : undefined;
 ```
 
 A change to that received database goes through the one write call, as every
-write does: `@lastdb/app-sdk`'s `write({ mutations: [item] })` posts `POST /v1/write`. The
+write does: `@lastdb/app-sdk`'s `write({ mutations: [item] })` posts `POST /app/write`. The
 node asks what its key may do there. A `write` member gets
 `status: "applied"` and publishes Direct entries on its own stream. A
 `submit` member gets `status: "pending"` with `mutation_id`: the write is a

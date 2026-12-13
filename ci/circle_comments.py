@@ -73,9 +73,10 @@ def refuse_created_by(node, database, definition):
     inside, named = owned_item(database, update), owned_item(database, update)
     inside["record"] = {**inside["record"], "created_by": "forged"}
     named["created_by"] = "forged"
+    from share_node import exchange
     for item in (inside, named):
         try:
-            node.call("/v1/write", {"mutations": [item]})
+            exchange(node, "POST", "/app/write", {"mutations": [item]})
         except OperationError as error:
             status = (error.socket_refusal or {}).get("status")
             check(status == 400, "created_by_write_refused", saw("write", status=status))

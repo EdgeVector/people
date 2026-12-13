@@ -157,7 +157,7 @@ def follow(everyone, database, definition, author):
 
 
 def member_write(node, name, database, key, stage, expect="pending"):
-    """A /v1/write by a member to a database its node received. The node asks what its key may do.
+    """A /app/write by a member to a database its node received. The node asks what its key may do.
 
     A `write` grant gets `applied` and the record lands locally. A `submit` grant gets
     `pending`: the write is a proposal, and the local copy stays until the publisher decides.
@@ -177,7 +177,7 @@ def member_write(node, name, database, key, stage, expect="pending"):
 
 
 def refuse_write(node, name, database, key, stage):
-    """A /v1/write by a member that may not write or propose is a 403, and no record lands locally."""
+    """A /app/write by a member that may not write or propose is a 403, and no record lands locally."""
     return member_write(node, name, database, key, stage, expect="refused")
 
 

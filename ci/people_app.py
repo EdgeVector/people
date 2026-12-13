@@ -1,19 +1,21 @@
 """Run People's owner commands and selected-database reads in DEV."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 from harness import while_restarting
-from node import Connection
 from support import CREDENTIALS_FILE, OperationError, decode_json, environment_profile, require, retry, summary
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+from lastdb_app_python import ApiError
+from lib.app_api import call as app_call
 SETUP = ROOT / "setups/shared-albums-v1"
 GROUPS = ("person", "circle", "db", "grant", "request", "invitation")
 APP = "people"
@@ -231,16 +233,13 @@ def pick(node, intent, database):
     return people(node, "pick-database", "--intent", intent, "--database", database)
 
 
-def content(node, app, method, path, body=None, status=200):
-    """One owner-socket call. The caller names a database in the body when the route takes one."""
-    headers = {"X-LastDB-Client": app, "Content-Type": "application/json"}
-    def call():
-        with closing(Connection(node.socket)) as connection:
-            connection.request(method, path, None if body is None else json.dumps(body).encode(), headers)
-            with connection.getresponse() as reply:
-                require(reply.status == status, f"people_content_{app}_http_{reply.status}")
-                return decode_json(reply.read(65537)) if status == 200 else None
-    return while_restarting(call)
+def content(node, app, operation_id, body=None, status=200):
+    """Call a generated app operation by ID."""
+    require(operation_id in ("read", "write"), f"people_content_{app}_operation")
+    try:
+        return while_restarting(lambda: app_call(node, app, operation_id, body, expected_status=status))
+    except ApiError as error:
+        require(False, f"people_content_{app}_http_{error.status}")
 
 
 def read_named(node, app, schema, key, database=None):
@@ -248,7 +247,7 @@ def read_named(node, app, schema, key, database=None):
     item = {"schema": schema, "key": {"hash": key}}
     if database is not None:
         item["database"] = database
-    reply = content(node, app, "POST", "/v1/read", {"reads": [item]})
+    reply = content(node, app, "read", {"reads": [item]})
     require(isinstance(reply.get("results"), list) and len(reply["results"]) == 1,
             f"people_content_{app}_read")
     return reply["results"][0]
@@ -265,9 +264,9 @@ def record_key(key):
 
 
 def read_records(node, database, schema, keys):
-    """Keyed reads of one schema. POST /v1/read names the database on each item."""
+    """Keyed reads of one schema through the generated `read` operation."""
     reads = [{"database": database, "schema": schema, "key": record_key(key)} for key in keys]
-    pages = node.call("/v1/read", {"reads": reads}).get("results")
+    pages = app_call(node, "people", "read", {"reads": reads})["results"]
     require(isinstance(pages, list) and len(pages) == len(keys), "record_read_pages")
     rows = []
     for page in pages:
@@ -293,13 +292,13 @@ def read_records(node, database, schema, keys):
 def write_owned(node, database, *updates):
     """Write records in a database this node owns.
 
-    POST /v1/write takes op, key, record, and revision. Optional `file` and
+    The generated `write` operation takes op, key, record, and revision. Optional `file` and
     `inline_file` path objects ride on the mutation. The same call
     from a member's node is a proposal (`share_node.write_member`). This helper
     is the write of a node that may write directly.
     """
     mutations = [owned_item(database, update) for update in updates]
-    reply = node.call("/v1/write", {"mutations": mutations})
+    reply = app_call(node, "people", "write", {"mutations": mutations})
     revisions = reply.get("revisions")
     require(reply.get("status") == "applied" and reply.get("written") == len(mutations)
             and isinstance(revisions, list)
@@ -335,7 +334,7 @@ def open_content_apps(recipient, database):
         personal = read_named(recipient, app, "social/Album", "album-0")
         require("records" not in personal or personal["records"] == [], f"people_content_{app}_personal")
         # Grant roster is owner/chain derived. A received database is read-only on write.
-        content(recipient, app, "POST", "/v1/write", {"mutations": [refused]}, status=403)
+        content(recipient, app, "write", {"mutations": [refused]}, status=403)
     return selections
 
 

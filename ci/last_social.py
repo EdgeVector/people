@@ -10,6 +10,7 @@ import time
 
 from people_app import HEX32, ROOT, own_contact, owned_item, people, record_key
 from share_node import exchange, owner_databases
+from lib.app_api import exchange as generated_exchange
 from support import OperationError, decode_json, require, summary
 
 
@@ -107,11 +108,11 @@ def photo_record():
 def round_trip(node, database, samples):
     """One write of every sample, then one keyed read, then a local compare."""
     prepared = [prepare(database, schema, key, record) for schema, key, record in samples]
-    written = content_json(node, "POST", "/v1/write", {
+    written = content_json(node, "write", {
         "mutations": [item["mutation"] for item in prepared],
     })
     require(written.get("status") == "applied" and written.get("written") == len(prepared), "last_social_write")
-    page = content_json(node, "POST", "/v1/read", {"reads": [item["read"] for item in prepared]})
+    page = content_json(node, "read", {"reads": [item["read"] for item in prepared]})
     results = page.get("results")
     require(isinstance(results, list) and len(results) == len(prepared), "last_social_read_pages")
     for item, result in zip(prepared, results):
@@ -166,8 +167,9 @@ def schema_row(node, database, name):
     return rows[0]
 
 
-def content_json(node, method, path, body):
-    status, raw = exchange(node, method, path, body, headers={"X-LastDB-Client": CLIENT})
+def content_json(node, operation_id, body):
+    status, _retry_after, raw = generated_exchange(
+        node, operation_id, body, headers={"X-LastDB-Client": CLIENT})
     if status != 200:
         require(False, "last_social_content_http_%s" % status, detail=error_text(raw)[:400])
     return decode_json(raw)

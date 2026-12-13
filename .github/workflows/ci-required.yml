@@ -38,6 +38,19 @@ jobs:
           node --check ci/people_sdk.mjs
           node --check client/index.mjs
           node --check client/invitations.mjs
+      - name: Generated LastDB Python client
+        env:
+          LASTDB_REVISION: 5d340a5a208cb8c83e1289c31f6526d90bc4676e
+        run: |
+          set -euo pipefail
+          source_dir="$RUNNER_TEMP/lastdb-source"
+          git init "$source_dir"
+          git -C "$source_dir" remote add origin https://github.com/EdgeVector/lastdb.git
+          git -C "$source_dir" fetch --depth 1 origin "$LASTDB_REVISION"
+          test "$(git -C "$source_dir" rev-parse FETCH_HEAD)" = "$LASTDB_REVISION"
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          python3 "$source_dir/scripts/ci/python_sdk_gen.py" --check \
+            --output "$GITHUB_WORKSPACE/src/lastdb_app_python.py"
       - name: Manifest and setup definitions
         run: |
           set -euo pipefail
@@ -53,10 +66,10 @@ jobs:
           # Versioned app dependencies are the accepted declaration contract.
           jq -e '.dependencies == {}' lastdb-app.json > /dev/null
           # LastDB computes alternate keys from marked fields. People names no key and marks no field.
-          # lastdb_api 3.0.0 SchemaRecordKeys holds only primary. alternates and
+          # App API 5 SchemaRecordKeys holds only primary. alternates and
           # field_data_classifications are refused.
-          jq -e '.app_api_version == 3' lastdb-app.json > /dev/null
-          # App API 3: a declared schema names no computed member. The registry refuses them.
+          jq -e '.app_api_version == 5' lastdb-app.json > /dev/null
+          # App API 5: a declared schema names no computed member. The registry refuses them.
           jq -e '[.schemas[] | has("owner_app_id") or has("identity_hash") or has("identity_hash_algo_version")] | any | not' lastdb-app.json > /dev/null
           jq -e '[.schemas[].record_keys | has("alternates")] | any | not' lastdb-app.json > /dev/null
           jq -e '[.schemas[] | has("field_data_classifications")] | any | not' lastdb-app.json > /dev/null
@@ -73,6 +86,12 @@ jobs:
           python3 -B src/people --help > /dev/null
           python3 -B src/people db app-binding --help > /dev/null
           for noun in person circle db grant request invitation; do python3 -B src/people "$noun" --help > /dev/null; done
+      - name: Python 3.9 runtime compatibility
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.9"
+      - name: Import generated client on Python 3.9
+        run: python -B -c 'import sys; sys.path.insert(0, "src"); import lastdb_app_python; assert lastdb_app_python.APP_API_VERSION == 5'
 
   diff_file_size:
     name: Changed-file size lint

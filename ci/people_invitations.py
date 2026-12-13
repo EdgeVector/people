@@ -20,7 +20,8 @@ from people_app import command, install, launcher_env, people, sdk, write_owned
 from people_app_environment import app_environment, connect_publisher, run_app_operation
 from people_paid_publisher import provisioned_publisher
 from people_paid_target import prove_paid_target_boundary
-from share_node import declare, exchange, no_cloud_account, note, until
+from share_node import declare, no_cloud_account, note, until
+from lib.app_api import exchange as generated_exchange
 from support import require, running, summary
 
 
@@ -69,7 +70,7 @@ def prove_content(publisher, recipient, database):
     await_text(recipient, database, "member-note", "Member updated")
     original = record(recipient, database, "publisher-note")
     forbidden = {**update, "key": {"hash": "publisher-note"}, "revision": original["revision"]}
-    code, raw = exchange(recipient, "POST", "/v1/write", {"mutations": [forbidden]})
+    code, _retry_after, raw = generated_exchange(recipient, "write", {"mutations": [forbidden]})
     require(code == 403 and b"not_record_creator" in raw, "people_invitation_creator_protection")
 
 

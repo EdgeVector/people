@@ -14,8 +14,7 @@ from support import CREDENTIALS_FILE, OperationError, decode_json, environment_p
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from lastdb_app_python import ApiError
-from lib.app_api import call as app_call, owner_call
+from lib.app_api import owner_call
 SETUP = ROOT / "setups/shared-albums-v1"
 GROUPS = ("person", "circle", "db", "grant", "request", "invitation")
 APP = "people"
@@ -234,12 +233,10 @@ def pick(node, intent, database):
 
 
 def content(node, app, operation_id, body=None, status=200):
-    """Call a generated app operation by ID."""
+    """Call a generated owner-socket operation by ID with the app caller label."""
     require(operation_id in ("read", "write"), f"people_content_{app}_operation")
-    try:
-        return while_restarting(lambda: app_call(node, app, operation_id, body, expected_status=status))
-    except ApiError as error:
-        require(False, f"people_content_{app}_http_{error.status}")
+    return while_restarting(lambda: owner_call(
+        node, operation_id, body, expected_status=status, client_name=app))
 
 
 def read_named(node, app, schema, key, database=None):

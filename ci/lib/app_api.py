@@ -19,13 +19,18 @@ def call(node, app_id, operation_id, request=None, *, expected_status=200):
         raise
 
 
-def owner_call(node, operation_id, request=None):
+def owner_call(node, operation_id, request=None, *, expected_status=200, client_name="people-ci"):
     """Call an app-surface operation with the explicit owner socket identity."""
     client = connect(socket_path=str(node.socket), app_id="", timeout=30)
-    status, reply = client.call_with_status(
-        operation_id, request, headers={"X-LastDB-Client": "people-ci"})
-    if status != 200:
-        raise ValueError(f"owner {operation_id}: HTTP {status}, expected 200")
+    try:
+        status, reply = client.call_with_status(
+            operation_id, request, headers={"X-LastDB-Client": client_name})
+    except ApiError as error:
+        if error.status == expected_status:
+            return None
+        raise
+    if status != expected_status:
+        raise ValueError(f"owner {operation_id}: HTTP {status}, expected {expected_status}")
     return reply
 
 

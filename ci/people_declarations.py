@@ -100,9 +100,9 @@ def roster(node, database):
     reply = chain_grants(node, database)
     members = []
     for row in reply.get("members") or []:
-        members.append({"nodeKey": row["nodeKey"], "role": row["role"], "state": "active"})
+        members.append({"nodeKey": row["node_key"], "role": row["role"], "state": "active"})
     return {"databaseId": database, "members": members,
-            "entryHash": reply.get("entryHash"), "writerSeq": reply.get("writerSeq")}
+            "entryHash": reply.get("entry_hash"), "writerSeq": reply.get("writer_seq")}
 
 
 def external_changes(publisher, circle, database, reader):

@@ -92,7 +92,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
-- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice. The newest nightly is the gate (`sharing-required` needs it) while stable is still 0.23.x, which rejects app API 2. The stable lanes keep running and do not fail `sharing-required`. Stable lane advisory until a stable LastDB with app API 2 ships; re-require it after that release. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not add a build of LastDB here.
+- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice. The newest nightly is the gate (`sharing-required` needs it) while stable is still 0.23.x, which rejects app API 3. The stable lanes keep running and do not fail `sharing-required`. Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not add a build of LastDB here.
 
 - Pull-request, main-push and daily sharing recipes use `reference_relay` on loopback with fresh synthetic identities. The jobs run on macOS, which has no network namespace: keep each mode's relay on 127.0.0.1, the cleaned environment of `ci/reference_sharing.sh`, and no secret in the job. The scale recipe is excluded from LastDB Cloud DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
 
@@ -141,16 +141,21 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   LastDB release rejects that object, the job on that release fails until a
   compatible release is published. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
-- People 1.3's install probe, `people check`, requires exactly LastDB API 65
-  and app API 2 in `GET /api/version` and the `mailbox` extension. That contract
-  is `@lastdb/app-sdk` 2.0.3, `lastdb_app_client` 2.0.3 and `lastdb_api` 2.0.3.
+- People 3.0's install probe, `people check`, requires exactly app API 3 in
+  `GET /v1/version` and the `mailbox` extension. That contract is
+  `@lastdb/app-sdk` 3.0.0, `lastdb_app_client` 3.0.0 and `lastdb_api` 3.0.0.
+  Every field of the app socket is snake_case. People's own commands, client,
+  journals and the sealed invitation acceptance keep their spelling
+  (`databaseId`, `entryHash`, `writerSeq`, `nodeKey`, `deviceId`,
+  `lastAttempt`); `src/wire.py` and `src/sharing.py` map a node reply that
+  People passes on. Do not rename People's own output to match the node.
   This repo does not vendor them: `ci/people_sdk.mjs` builds `@lastdb/app-sdk`
   from the LastDB release source under test. There is no
   supported range and no compatibility for older nodes or older reply shapes:
   every request and reply is a strict contract type (`contracts/snapshots/` in
   the LastDB repository). Do not add fallbacks for old field names, old error
   shapes or the retired `folddb.sock`.
-  It reads `GET /api/version` on its selected capability socket. Keep the
+  It reads `GET /v1/version` on its selected capability socket. Keep the
   five-second timeout, strict metadata validation, and every record/database/
   mailbox operation on the app socket. The check needs no account or relay.
   Older 1.0.x releases remain available for alpha nodes without mailbox.

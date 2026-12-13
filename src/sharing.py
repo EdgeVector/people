@@ -28,6 +28,7 @@ import uuid
 
 from consent import OPEN_PREFIX, decode_consent, encode_consent, open_link_identity
 from lastdb import LastDBError, PeopleError, no_cloud_account, raise_chain_refusal
+from wire import database_row, head_row
 
 
 TRANSPORT_ERRORS = (OSError, http.client.HTTPException)
@@ -78,20 +79,20 @@ def member_row(node_key, role):
 
 def grant_ends(reply):
     """Each member's grant end (`until_ms`) from the folded chain grants."""
-    return {row["nodeKey"]: row["until_ms"] for row in reply["members"]
-            if isinstance(row.get("nodeKey"), str) and type(row.get("until_ms")) is int}
+    return {row["node_key"]: row["until_ms"] for row in reply["members"]
+            if isinstance(row.get("node_key"), str) and type(row.get("until_ms")) is int}
 
 
 def renewing(reply):
     """Each member's renew-until (`renew_until_ms`) from the folded chain grants."""
-    return {row["nodeKey"]: row["renew_until_ms"] for row in reply["members"]
-            if isinstance(row.get("nodeKey"), str) and type(row.get("renew_until_ms")) is int}
+    return {row["node_key"]: row["renew_until_ms"] for row in reply["members"]
+            if isinstance(row.get("node_key"), str) and type(row.get("renew_until_ms")) is int}
 
 
 def members_from_grants(reply):
     members = []
     for row in reply["members"]:
-        key, role = row.get("nodeKey"), row.get("role")
+        key, role = row.get("node_key"), row.get("role")
         if not isinstance(key, str) or role not in ROLES:
             raise PeopleError("LastDB returned an invalid grant member")
         members.append(member_row(key, role))
@@ -109,10 +110,10 @@ class Sharing:
     def create(self, name, *, request_id=None):
         """Create a whole-database share. `request_id` is a retry key: the same key
         returns the same database. The id is in the reply, not the key."""
-        return self.node.databases("create", name=name, request_id=request_id)["database"]
+        return database_row(self.node.databases("create", name=name, request_id=request_id)["database"])
 
     def databases(self):
-        return self.node.databases("list")["databases"]
+        return [database_row(row) for row in self.node.databases("list")["databases"]]
 
     def owned(self, selector):
         matches = [row for row in self.databases()
@@ -124,34 +125,34 @@ class Sharing:
     def grants(self, database_id):
         """Folded GrantState from the signed chain. People does not invent this."""
         reply = self.chain_call(lambda: self.node.databases("grants", database=database_id))
-        if reply.get("databaseId") != database_id:
+        if reply.get("database_id") != database_id:
             raise PeopleError("LastDB returned grants for a different database")
         return reply
 
     def heads(self, database_id):
         """Publisher-signed heads for comparison only. Never grant authority."""
         reply = self.chain_call(lambda: self.node.databases("heads", database=database_id))
-        if reply.get("databaseId") != database_id:
+        if reply.get("database_id") != database_id:
             raise PeopleError("LastDB returned heads for a different database")
         return reply
 
     def relays(self, database_id):
         reply = self.chain_call(lambda: self.node.databases("relays", database=database_id))
-        if reply.get("databaseId") != database_id:
+        if reply.get("database_id") != database_id:
             raise PeopleError("LastDB returned relays for a different database")
         return reply
 
     def bootstrap_relay(self, database_id):
         """First relay URL from the publisher-signed relays entry."""
         reply = self.chain_call(lambda: self.node.databases("bootstrap_relay", database=database_id))
-        if reply.get("databaseId") != database_id or not isinstance(reply.get("url"), str) or not reply["url"]:
+        if reply.get("database_id") != database_id or not isinstance(reply.get("url"), str) or not reply["url"]:
             raise PeopleError("LastDB did not bootstrap a relay URL from the signed relays entry")
         return reply
 
     def configuration(self, database_id):
         """Owner view: chain members, heads for comparison, and relay list."""
         grants = self.grants(database_id)
-        heads = self.heads(database_id)["heads"]
+        heads = [head_row(row) for row in self.heads(database_id)["heads"]]
         kept = {
             "databaseId": database_id,
             "members": members_from_grants(grants),
@@ -162,10 +163,10 @@ class Sharing:
         }
         if "any" in grants:
             kept["any"] = grants["any"]
-        tip = grants.get("writerSeq")
+        tip = grants.get("writer_seq")
         if tip is not None:
             kept["writerSeq"] = tip
-        entry = grants.get("entryHash")
+        entry = grants.get("entry_hash")
         if entry is not None:
             kept["entryHash"] = entry
         elif heads:
@@ -210,12 +211,12 @@ class Sharing:
         """Removing a member: LastDB sets renew-until to now. Access ends at the current grant end."""
         ack = self.chain_call(lambda: self.node.databases(
             "remove_member", database=database_id, grantee=grantee))
-        if (ack.get("databaseId") != database_id or type(ack.get("until_ms")) is not int
+        if (ack.get("database_id") != database_id or type(ack.get("until_ms")) is not int
                 or type(ack.get("renew_until_ms")) is not int
-                or not isinstance(ack.get("entryHash"), str) or not ack["entryHash"]
-                or type(ack.get("writerSeq")) is not int):
+                or not isinstance(ack.get("entry_hash"), str) or not ack["entry_hash"]
+                or type(ack.get("writer_seq")) is not int):
             raise PeopleError("LastDB returned a mismatched remove_member acknowledgement")
-        return {"databaseId": database_id, "entryHash": ack["entryHash"], "writerSeq": ack["writerSeq"],
+        return {"databaseId": database_id, "entryHash": ack["entry_hash"], "writerSeq": ack["writer_seq"],
                 "untilMs": ack["until_ms"], "renewUntilMs": ack["renew_until_ms"]}
 
     def apply_ops(self, database_id, ops, policy):
@@ -304,7 +305,7 @@ class Sharing:
         """Mint a People consent code. LastDB only supplies the open-link material."""
         response = self.chain_call(lambda: self.node.databases("share_link", database=database_id))
         link = response.get("link")
-        if (response.get("databaseId") != database_id or not isinstance(link, str)
+        if (response.get("database_id") != database_id or not isinstance(link, str)
                 or not link.startswith(OPEN_PREFIX)):
             raise PeopleError("LastDB returned a mismatched open link")
         # The open-link payload already names this node's publisher key. Read
@@ -339,8 +340,8 @@ class Sharing:
             raise PeopleError("open link publisher differs from the trusted publisher")
         if link_database != payload["databaseId"]:
             raise PeopleError("open link database differs from the consent code")
-        database = self.chain_call(lambda: self.node.databases(
-            "accept", link=payload["open"], name=name))["database"]
+        database = database_row(self.chain_call(lambda: self.node.databases(
+            "accept", link=payload["open"], name=name))["database"])
         if database.get("id") != payload["databaseId"]:
             raise PeopleError("LastDB accepted a different database")
         if database.get("publisher") != publisher:
@@ -381,12 +382,12 @@ def checked_ack(ack, database_id, role, period_ms, renew_until_ms):
     """The node answers a grant in the names of the request and of the signed grant:
     `until_ms`, `period_ms`, `renew_until_ms`."""
     until_ms = ack.get("until_ms")
-    if (ack.get("databaseId") != database_id or ack.get("role") != role
+    if (ack.get("database_id") != database_id or ack.get("role") != role
             or ack.get("period_ms") != period_ms or ack.get("renew_until_ms") != renew_until_ms
             or type(until_ms) is not int
-            or not isinstance(ack.get("entryHash"), str) or not ack["entryHash"]
-            or type(ack.get("writerSeq")) is not int):
+            or not isinstance(ack.get("entry_hash"), str) or not ack["entry_hash"]
+            or type(ack.get("writer_seq")) is not int):
         raise PeopleError("LastDB returned a mismatched grant acknowledgement")
-    return {"databaseId": database_id, "entryHash": ack["entryHash"],
-            "writerSeq": ack["writerSeq"], "role": role, "untilMs": until_ms}
+    return {"databaseId": database_id, "entryHash": ack["entry_hash"],
+            "writerSeq": ack["writer_seq"], "role": role, "untilMs": until_ms}
 

@@ -1,6 +1,6 @@
 # People compatibility contract
 
-People is a stable app, at 2.x. Its release follows the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
+People is a stable app, at 3.x. Its release follows the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
 
 A `stable` registry channel is a distribution lane. It does not change the app's declared stability or compatibility promise.
 
@@ -39,6 +39,25 @@ through the launcher; on the owner socket they stop with an error. Saved
 envelope and the client interface are unchanged. A dependent that declares
 `people ^1.x` does not resolve People 2.0: widen its range (for example
 `^1.1.0 || ^2.0.0`) and release it before People 2.0 is published.
+
+People 3.0 speaks LastDB app API version 3 exactly. The manifest declares
+`"app_api_version": 3` and no computed schema member (`owner_app_id`). The
+install probe, `people check`, reads `GET /v1/version` and prints
+`{"ready": true, "appApiVersion": 3}`; the node no longer tells an app its own
+`api_version`, so `apiVersion` left that output. That is the one change to
+People's own output, and with the new required LastDB it makes this a major
+release. The LastDB app socket now names every field in snake_case
+(`database_id`, `entry_hash`, `writer_seq`, `node_key`, `device_id`,
+`last_attempt`). People maps those at its boundary: every command, JSON
+envelope, client interface, stored record, journal, consent code, invitation
+link and sealed invitation acceptance keeps the spelling of 2.0
+(`databaseId`, `entryHash`, `writerSeq`, `nodeKey`, `deviceId`,
+`lastAttempt`). A People 2.0 install and a People 3.0 install exchange
+contacts, consent codes and invitations unchanged. People 3.0 does not run on
+a LastDB node of app API 1 or 2; those nodes keep resolving People 2.0 and
+earlier from their own lists. A dependent that declares `people ^2.0.0` does
+not resolve People 3.0: it declares `^3.0.0` in the release it publishes for
+app API 3.
 
 The compatible 1.1 additions are `invitation create/inspect/join/status/cancel/process`
 and the matching client methods. Private invitation journals are versioned and

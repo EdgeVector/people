@@ -11,8 +11,8 @@ Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
 People remembers verified contacts in the local personal database and manages
 access to owned named LastDB databases set up for sharing. This app was called
 Social before 2026-11-18. It is a command-line tool. Use Python 3.9 or later
-and the LastDB client and daemon from the same build. People 1.3 and later require the
-strict LastDB API contract: API version 65 and app API version 2, exactly. The
+and the LastDB client and daemon from the same build. People 3.0 requires the
+strict LastDB API contract: app API version 3, exactly. The
 install probe, `people check`, refuses any other node before activation and
 says to upgrade LastDB and People together.
 
@@ -99,9 +99,9 @@ The LastDB launcher starts an installed People command. It sets
 `LASTDB_SOCKET_PATH` to its temporary per-app capability socket and
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
 
-The install probe reads only `GET /api/version` on that selected capability
-socket with a five-second timeout. It requires `api_version` 65 and
-`app_api_version` 2 in the `VersionReply`, and the advertised mailbox extension.
+The install probe reads only `GET /v1/version` on that selected capability
+socket with a five-second timeout. It requires `app_api_version` 3 in the
+`AppVersionReply`, and the advertised mailbox extension.
 It makes no cloud/relay request and grants no additional access. Record,
 database and mailbox operations stay on the restricted app socket.
 
@@ -491,8 +491,8 @@ Both `ci-required` and `sharing-required` must pass before a merge.
 
 `dev-sharing.yml` runs the sharing modes on a released LastDB, twice. The
 newest nightly is the gate (`sharing-required` needs it). Stable LastDB is
-still 0.23.x, which rejects app API 2. Stable lane advisory until a stable
-LastDB with app API 2 ships; re-require it after that release. The stable
+still 0.23.x, which rejects app API 3. Stable lane advisory until a stable
+LastDB with app API 3 ships; re-require it after that release. The stable
 lanes keep running and do not fail `sharing-required`. People does not build
 LastDB. The released bundle is Apple silicon only, so the sharing jobs run on
 macOS. Only `reference_relay`, which the bundle does not ship, is compiled,
@@ -567,7 +567,7 @@ the app socket, with `people` registered:
 
 | Mode | What it proves |
 | --- | --- |
-| `dev-org` | The LastDB developer Org preset with this checkout (`lastdb dev up --preset org --people-source`), driven by LastDB's own `scripts/operations/dev_org_session.py` at the release's source: the writer publishes while the owner is offline, the reader receives it, the owner catches up and the session resumes. Then `scripts/operations/example_apps_proof.py` runs LastDB's example apps, with the shared list as owner, writer and reader on the preset. Its own job, `dev org preset on LastDB nightly` (gate) and `... stable` (advisory until a stable LastDB with app API 2 ships; re-require it after that release); it starts only `lastdb dev-relay` on loopback |
+| `dev-org` | The LastDB developer Org preset with this checkout (`lastdb dev up --preset org --people-source`), driven by LastDB's own `scripts/operations/dev_org_session.py` at the release's source: the writer publishes while the owner is offline, the reader receives it, the owner catches up and the session resumes. Then `scripts/operations/example_apps_proof.py` runs LastDB's example apps, with the shared list as owner, writer and reader on the preset. Its own job, `dev org preset on LastDB nightly` (gate) and `... stable` (advisory until a stable LastDB with app API 3 ships; re-require it after that release); it starts only `lastdb dev-relay` on loopback |
 | `people-share` | Save a contact, set up `shared-albums`, grant, invite, accept and read on a whole-database share, with two scoped content clients; after accept, a `social/Photo` with a full `file` and an `inline_file` thumbnail reaches the recipient byte-identical (needs LastDB shared file sync / API v48+). On the fresh publisher it also proves `last-social-v1`: the seven schemas, one record of each, an added optional field, and a refused field-type change |
 | `people-circles` | Circles grant submit from the chain role, Comment proposals, app sharing requests, grants changed outside People, direct grant, and circle edits that keep the stronger grant |
 | `people-prepare` | The manifest and schemas produce a valid unsigned registry declaration for this commit on a fresh node |

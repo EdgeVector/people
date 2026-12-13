@@ -5,6 +5,7 @@ import http.client
 from lastdb import LastDBError, PeopleError, first_snapshot_pending, grant_busy
 from mailbox import checked_hex, digest
 from invitation_wire import ACCEPT, REQUEST, check_request, now_ms, retryable_preparation
+from wire import people_ack
 
 
 SNAPSHOT_RETRY = "The database has not published its first snapshot; this invitation will retry."
@@ -171,8 +172,9 @@ def fulfill(service, state):
     if "grantAck" not in state:
         # The native marker and grant entry commit together; replay returns the
         # exact prior acknowledgement or conflicts on a changed recipient/body.
-        ack = service.node.databases("grant", request_id="people-invite:" + invite["inviteId"],
-                                    **state["grantParameters"])
+        # The journal and the sealed acceptance keep People's own spelling of the node's reply.
+        ack = people_ack(service.node.databases("grant", request_id="people-invite:" + invite["inviteId"],
+                                               **state["grantParameters"]))
         checked_hex(ack.get("entryHash"), "grant entry")
         if (ack.get("databaseId") != invite["databaseId"] or ack.get("role") != invite["role"]
                 or ack.get("until_ms") != invite["expiresAt"]
@@ -191,9 +193,9 @@ def fulfill(service, state):
         ack = state["grantAck"]
         publication = service.node.databases("publication_status", database=invite["databaseId"],
                                             entry_hash=ack["entryHash"], writer_seq=ack["writerSeq"])
-        if (publication.get("databaseId") != invite["databaseId"]
-                or publication.get("entryHash") != ack["entryHash"]
-                or publication.get("writerSeq") != ack["writerSeq"]
+        if (publication.get("database_id") != invite["databaseId"]
+                or publication.get("entry_hash") != ack["entryHash"]
+                or publication.get("writer_seq") != ack["writerSeq"]
                 or publication.get("status") not in ("pending", "published")):
             raise PeopleError("native publication status differs from the exact invitation grant")
         if publication["status"] == "pending":

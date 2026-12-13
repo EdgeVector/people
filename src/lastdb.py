@@ -1,7 +1,7 @@
 """People's connection to a local LastDB.
 
 Every request and reply is a type of the strict LastDB API contract (app API
-version 2). Record reads and writes use `POST /v1/read` and `POST /v1/write`.
+version 3). `GET /v1/version` names the node's app API version. Record reads and writes use `POST /v1/read` and `POST /v1/write`.
 Named databases and sharing use `POST /v1/x/databases`. The installer places
 the schemas in `lastdb-app.json`. People does not declare those while it runs.
 
@@ -23,9 +23,8 @@ from pathlib import Path
 import socket
 import subprocess
 
-# The node speaks exactly one version of each; there is no supported range.
-API_VERSION = 65
-APP_API_VERSION = 2
+# The node speaks exactly one app API version; there is no supported range.
+APP_API_VERSION = 3
 
 
 class PeopleError(Exception):
@@ -227,31 +226,32 @@ class LastDB:
         self._socket = Path(path)
 
     def check_compatibility(self):
-        """Read only the contract VersionReply on the selected socket. The version must match exactly."""
+        """Read only the contract AppVersionReply on the selected socket. The version must match exactly."""
         with closing(LocalConnection(self.socket, timeout=5)) as connection:
-            connection.request("GET", "/api/version", headers={"X-LastDB-Client": "people"})
+            # The shared app socket names its caller by X-LastDB-App; a bound socket ignores it.
+            headers = {"X-LastDB-Client": "people", **({"X-LastDB-App": self.app_id} if self.app_id else {})}
+            connection.request("GET", "/v1/version", headers=headers)
             response = connection.getresponse()
             raw = response.read(16385)
             status = response.status
         if status != 200 or len(raw) > 16384:
-            raise PeopleError("could not verify the LastDB API version; start a compatible LastDB node and retry")
+            raise PeopleError(f"could not read the LastDB app API version; People requires a LastDB node "
+                              f"with app API {APP_API_VERSION}. Upgrade LastDB and People to matching releases")
         try:
             version = json.loads(raw)
         except ValueError:
-            raise PeopleError("LastDB returned an invalid VersionReply") from None
-        if not isinstance(version, dict) or version.get("ok") is not True:
-            raise PeopleError("LastDB returned an invalid VersionReply")
-        current, app_api = version.get("api_version"), version.get("app_api_version")
-        if type(current) is not int or type(app_api) is not int:
-            raise PeopleError("LastDB returned an invalid VersionReply")
-        if (current, app_api) != (API_VERSION, APP_API_VERSION):
-            raise PeopleError(f"People requires LastDB API {API_VERSION} and app API {APP_API_VERSION}; "
-                              f"this node speaks API {current} and app API {app_api}. "
+            raise PeopleError("LastDB returned an invalid AppVersionReply") from None
+        app_api = version.get("app_api_version") if isinstance(version, dict) else None
+        extensions = version.get("extensions") if isinstance(version, dict) else None
+        if type(app_api) is not int or not isinstance(extensions, list):
+            raise PeopleError("LastDB returned an invalid AppVersionReply")
+        if app_api != APP_API_VERSION:
+            raise PeopleError(f"People requires LastDB app API {APP_API_VERSION}; "
+                              f"this node speaks app API {app_api}. "
                               "Upgrade LastDB and People to matching releases")
-        extensions = version.get("extensions")
-        if not isinstance(extensions, list) or "mailbox" not in extensions:
+        if "mailbox" not in extensions:
             raise PeopleError("People requires the LastDB mailbox app extension")
-        return {"ready": True, "apiVersion": current, "appApiVersion": app_api}
+        return {"ready": True, "appApiVersion": app_api}
 
     def state_dir(self):
         """People's own files. The launcher names this directory in LASTDB_APP_DATA."""

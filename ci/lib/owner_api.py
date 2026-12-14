@@ -17,6 +17,7 @@ from support import CHUNK, OperationError
 def contract():
     """Load the strict contract generated from the workflow's exact LastDB source pin."""
     source = Path(os.environ.get("LASTDB_SOURCE", ""))
+    require_app_api_compatible(source)
     module_path = source / "scripts" / "lib" / "lastdb_contract.py"
     if not module_path.is_file():
         raise OperationError("lastdb_owner_contract_missing")
@@ -25,6 +26,21 @@ def contract():
         sys.path.insert(0, module_dir)
     importlib.invalidate_caches()
     return importlib.import_module("lastdb_contract")
+
+
+def require_app_api_compatible(source=None):
+    """Reject a release without the app contract People declares before socket I/O."""
+    source = source or Path(os.environ.get("LASTDB_SOURCE", ""))
+    root = Path(__file__).resolve().parents[2]
+    manifest = json.loads((root / "lastdb-app.json").read_text(encoding="utf-8"))
+    snapshot_path = source / "contracts" / "snapshots" / "lastdb-app-api.openapi.json"
+    if not snapshot_path.is_file():
+        raise OperationError("lastdb_app_api_snapshot_missing")
+    snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    expected = manifest.get("app_api_version")
+    actual = snapshot.get("x-lastdb-app-api-version")
+    if type(expected) is not int or type(actual) is not int or actual != expected:
+        raise OperationError("lastdb_app_api_version_unsupported")
 
 
 def _send(socket_path, method, path, body, headers, timeout):

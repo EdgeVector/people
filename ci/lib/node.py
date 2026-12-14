@@ -24,7 +24,7 @@ from harness import (
     stop_process,
     verify_shutdown_receipt,
 )
-from owner_api import call_path
+from owner_api import call_path, require_app_api_compatible
 from support import CHUNK, CREDENTIALS_FILE, OperationError, decode_json, read_json, require, stable
 
 
@@ -202,6 +202,7 @@ class OwnedNode:
         require(isinstance(account, str) and len(account) == 32 and all(c in "0123456789abcdef" for c in account),
                 "owned_account")
         self.account = account
+        require_app_api_compatible()
         self.socket, self.app_socket = programs.sockets(home)
         self.process, self.start_ts, self.instance_id = None, None, None
         self.daemon_log = None

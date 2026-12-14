@@ -1,7 +1,7 @@
 """Observe the real invitation operation without retaining private join material."""
-import http.client
 import json
 
+from direct_nodes import owner_status
 from invitation_preparation import safe_progress
 from people_app import sdk
 from share_node import until
@@ -29,7 +29,7 @@ def progress(node, operation):
 def publisher_admission(node, database):
     """Only closed billing/admission flags; never retain the status or database row."""
     try:
-        cloud = node.call("/api/status")["status"]["cloud_sync"]
+        cloud = owner_status(node)["status"]["cloud_sync"]
         row = next((row for row in sdk(node, "list-databases") if row.get("id") == database), {})
         may = row.get("may") or {}
         flags = {"paymentHold": cloud.get("payment_hold"), "mayGrant": may.get("grant"),
@@ -41,7 +41,7 @@ def publisher_admission(node, database):
         closed["otherDatabasesWithPaymentErrors"] = sum(
             any(payment_flags(value).values()) for key, value in databases.items() if key != database)
         return closed
-    except (OperationError, OSError, http.client.HTTPException, KeyError, TypeError):
+    except (OperationError, OSError, KeyError, TypeError):
         return {"status": "unavailable"}
 
 

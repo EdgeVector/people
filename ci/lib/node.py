@@ -20,12 +20,11 @@ import subprocess
 import time
 
 from harness import (
-    UnixConnection as Connection,
-    classify_socket_refusal,
     poll_until,
     stop_process,
     verify_shutdown_receipt,
 )
+from owner_api import call_path, require_app_api_compatible
 from support import CHUNK, CREDENTIALS_FILE, OperationError, decode_json, read_json, require, stable
 
 
@@ -193,13 +192,6 @@ def sdk_processes():
 SDK_PROCESSES = sdk_processes()
 
 
-def socket_refusal(path, response):
-    """Keep the status and closed labels; never include a response body or path."""
-    return classify_socket_refusal(
-        path, response, decode_json_fn=decode_json, ignored_decode_errors=(OperationError,)
-    )
-
-
 class OwnedNode:
     def __init__(self, home, programs, account, *, isolated_copy=False,
                  keep_saved_credentials=False, local_relay_publisher=False):
@@ -210,6 +202,7 @@ class OwnedNode:
         require(isinstance(account, str) and len(account) == 32 and all(c in "0123456789abcdef" for c in account),
                 "owned_account")
         self.account = account
+        require_app_api_compatible()
         self.socket, self.app_socket = programs.sockets(home)
         self.process, self.start_ts, self.instance_id = None, None, None
         self.daemon_log = None
@@ -219,19 +212,10 @@ class OwnedNode:
                 "socket_path_size")
 
     def call(self, path, body=None):
-        connection = Connection(self.socket, timeout=30)
-        headers = {"X-LastDB-Client": "cloud-backup-ci", "Content-Type": "application/json"}
-        content = None if body is None else json.dumps(body, separators=(",", ":")).encode()
-        try:
-            connection.request("GET" if body is None else "POST", path, content, headers)
-            response = connection.getresponse()
-            if response.status != 200:
-                raise OperationError("socket_http_status", socket_refusal=socket_refusal(path, response))
-            raw = response.read(4 * CHUNK + 1)
-            require(len(raw) <= 4 * CHUNK, "socket_json_size")
-            return decode_json(raw)
-        finally:
-            connection.close()
+        return call_path(
+            self.socket, "GET" if body is None else "POST", path, body,
+            headers={"X-LastDB-Client": "cloud-backup-ci"}, timeout=30,
+        )
 
     def offline(self):
         if not self.keep_saved_credentials:

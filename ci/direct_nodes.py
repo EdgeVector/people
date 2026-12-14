@@ -5,16 +5,13 @@ contributes the log-sync files on disk. failure_evidence adds the daemon
 log lines and the small log-sync files. The compact node line is unchanged.
 """
 
-import http.client
 import json
 import os
 from pathlib import Path
 import re
 import stat
-from contextlib import closing
 
-from node import Connection
-from support import OperationError, decode_json, redact_secrets
+from support import OperationError, redact_secrets
 
 
 # Signed-history database ids are Hex32 (64 lowercase hex), not UUIDs.
@@ -86,14 +83,8 @@ def cloud_sync(body):
 
 def owner_status(node):
     try:
-        with closing(Connection(node.socket, timeout=5)) as connection:
-            connection.request("GET", "/api/status", headers={"X-LastDB-Client": "cloud-backup-ci"})
-            reply = connection.getresponse()
-            raw = reply.read(65536)
-            if reply.status != 200:
-                return None
-            return decode_json(raw)
-    except (OSError, http.client.HTTPException, OperationError):
+        return node.call("/api/status")
+    except (OSError, OperationError):
         return None
 
 

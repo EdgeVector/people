@@ -3,22 +3,11 @@
 from __future__ import annotations
 
 import http.client
-import json
 import os
 import signal
 import socket
 import subprocess
 import time
-
-SOCKET_OPERATIONS = {
-    "/health": "health", "/api/status": "status", "/api/system/boot-identity": "boot_identity",
-    "/api/db/native-status": "native_status",
-}
-# Contract `ErrorCode` values a socket refusal may name as its reason.
-SOCKET_REFUSALS = frozenset({
-    "busy", "cas_conflict", "compaction_behind", "field_value_too_large", "read_resource_limit",
-    "storage_full", "uds_worker_queue_full", "write_resource_limit",
-})
 
 
 class UnixConnection(http.client.HTTPConnection):
@@ -52,26 +41,6 @@ def while_restarting(call):
             if time.monotonic() >= deadline:
                 raise
             time.sleep(1)
-
-
-def classify_socket_refusal(path, response, *, decode_json_fn=json.loads, ignored_decode_errors=(ValueError,)):
-    refusal = {"operation": SOCKET_OPERATIONS.get(path, "other"), "status": response.status, "reason": "unrecognized"}
-    try:
-        raw = response.read(4097)
-    except (OSError, http.client.HTTPException):
-        return refusal
-    if len(raw) > 4096:
-        return refusal
-    try:
-        body = decode_json_fn(raw)
-    except ignored_decode_errors:
-        return refusal
-    # Every refusal is the contract ErrorEnvelope: {"error": {"code", "message", ...}}.
-    error = body.get("error") if isinstance(body, dict) else None
-    code = error.get("code") if isinstance(error, dict) else None
-    if isinstance(code, str) and code in SOCKET_REFUSALS:
-        refusal["reason"] = code
-    return refusal
 
 
 def verify_shutdown_receipt(receipt, pid, start_ts=None):

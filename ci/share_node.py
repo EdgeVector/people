@@ -7,17 +7,16 @@ gone; open hand-off is a People consent code.
 """
 
 import http.client
-import json
 import re
 import time
 import uuid
-from contextlib import closing
 from pathlib import Path
 from urllib.parse import quote
 
 from harness import while_restarting
 from lib.app_api import exchange as generated_exchange
-from node import Connection, OwnedNode
+from node import OwnedNode
+from owner_api import exchange_path
 from people_app import own_contact, owned_item, record_key
 from support import CREDENTIALS_FILE, OperationError, decode_json, require, summary, timeout_detail
 
@@ -58,19 +57,15 @@ def exchange(node, method, path, body=None, *, empty=False, headers=None):
         request_headers["Content-Type"] = "application/json"
     if headers:
         request_headers.update(headers)
-    if empty:
-        payload = b""
-    elif body is None:
-        payload = None
-    else:
-        payload = json.dumps(body, separators=(",", ":")).encode()
+    payload = b"" if empty else body
+
     def call():
-        with closing(Connection(node.socket)) as connection:
-            connection.request(method, path, payload, request_headers)
-            with connection.getresponse() as reply:
-                raw = reply.read(65537)
-                require(len(raw) <= 65536, "share_socket_size")
-                return reply.status, raw
+        _operation, status, _reply, raw, _reply_headers = exchange_path(
+            node.socket, method, path, payload, headers=request_headers, check=False,
+        )
+        require(len(raw) <= 65536, "share_socket_size")
+        return status, raw
+
     return while_restarting(call)
 
 
@@ -345,11 +340,7 @@ def proposal_statuses(node, database, ids):
     """
     found = []
     for mutation_id in ids:
-        status, raw = exchange(node, "POST", f"/api/databases/{database}/write/status",
-                               {"mutation_id": mutation_id})
-        if status != 200:
-            pinned("proposal_status", status, raw)
-        reply = decode_json(raw)
+        reply = node.call(f"/api/databases/{database}/write/status", {"mutation_id": mutation_id})
         require(reply.get("ok") is True and reply.get("mutation_id") == mutation_id, "proposal_status_reply")
         found.append(reply["status"])
     return found

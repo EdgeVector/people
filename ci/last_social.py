@@ -151,8 +151,7 @@ def add_place(node, database):
 def refuse_type_change(node, database):
     schema = json.loads((ROOT / "setups/last-social-v1/Post.json").read_text())
     schema["schema"]["field_types"]["kind"] = "Integer"
-    status, raw = exchange(
-        node, "POST", "/api/databases/%s/apps/declare-schema" % database, schema)
+    status, raw = exchange(node, "POST", "/api/databases/%s/apps/declare-schema" % database, schema)
     text = error_text(raw)
     require(status == 409 and BREAKING in text and "changed type" in text,
             "last_social_type_change", detail="HTTP %s %s" % (status, text[:400]))

@@ -2,8 +2,10 @@ name: ci-required
 
 # Gate of record for EdgeVector/people. CI runs no tests (Tom, 2026-10-09).
 # `check` covers syntax, the manifest and the command grammar. Org owns its
-# launcher operation. DEV sharing has its own workflow.
-# The final job `ci-required` is the protected status name. Keep it verbatim.
+# launcher operation. LastDB product gates (nightly required, stable waiting)
+# run here so a red development gate fails `ci-required`. Schedule/live sharing
+# remains in DEV sharing. The final job `ci-required` is the protected status
+# name. Keep it verbatim.
 
 on:
   pull_request:
@@ -25,9 +27,9 @@ jobs:
         with:
           persist-credentials: false
       - name: App CI rules (warnings until the findings are fixed)
-        uses: EdgeVector/.github/app-ci-rules@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
+        uses: EdgeVector/.github/app-ci-rules@d449647f04e8ff727484074a7ec23053bc2d6d7e
       - name: Check that CI points down the layers
-        uses: EdgeVector/.github/repo-layer-check@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
+        uses: EdgeVector/.github/repo-layer-check@d449647f04e8ff727484074a7ec23053bc2d6d7e
         with:
           fail-on-findings: "true"
       - name: Build the installed Rust CLI
@@ -115,7 +117,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Enforce source diff size and allow policy
-        uses: EdgeVector/.github/source-diff-policy@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
+        uses: EdgeVector/.github/source-diff-policy@d449647f04e8ff727484074a7ec23053bc2d6d7e
         with:
           base: ${{ github.event.pull_request.base.sha || '' }}
           head: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -130,19 +132,31 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan tracked text files for secrets
-        uses: EdgeVector/.github/secret-scan@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
+        uses: EdgeVector/.github/secret-scan@d449647f04e8ff727484074a7ec23053bc2d6d7e
+
+  product-gates:
+    name: LastDB product gates
+    permissions:
+      contents: read
+    uses: ./.github/workflows/product-gates.yml
 
   ci-required:
     name: ci-required
     if: ${{ always() }}
-    needs: [check, diff_file_size, secret_scan]
+    needs: [check, diff_file_size, secret_scan, product-gates]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every needed job to succeed
         env:
-          RESULTS: ${{ needs.check.result }},${{ needs.diff_file_size.result }},${{ needs.secret_scan.result }}
+          CHECK: ${{ needs.check.result }}
+          DIFF: ${{ needs.diff_file_size.result }}
+          SECRETS: ${{ needs.secret_scan.result }}
+          GATES: ${{ needs.product-gates.result }}
         run: |
           set -euo pipefail
-          echo "Required job results: $RESULTS"
-          test "$RESULTS" = "success,success,success"
+          echo "check=$CHECK diff=$DIFF secrets=$SECRETS gates=$GATES"
+          test "$CHECK" = success
+          test "$DIFF" = success
+          test "$SECRETS" = success
+          test "$GATES" = success

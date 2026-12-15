@@ -1,8 +1,11 @@
-"""Compact sync, ops, and log-sync state for one people-direct node.
+"""Compact sync, ops, and database sync state for one people-direct node.
 
-Secrets are removed with redact_secrets before any clip. A down node still
-contributes the log-sync files on disk. failure_evidence adds the daemon
-log lines and the small log-sync files. The compact node line is unchanged.
+Secrets are removed with redact_secrets before any clip. Every LastDB fact here
+comes from a supported interface: the owner API (`GET /api/status`) and
+`lastdb ops --json`. Nothing reads LastDB's own files in the node home, so a
+LastDB format change cannot break this report. failure_evidence adds the daemon
+log lines (the stderr file this CI opens itself) and the per-database sync
+errors from the owner status.
 """
 
 import json
@@ -23,7 +26,6 @@ LOG_HINT = re.compile(
     r"severity=|log-sync|append|received|retry|unauthorized|error|(?<![0-9])[45][0-9]{2}(?![0-9])",
     re.IGNORECASE,
 )
-FILE_NAME = re.compile(r"[A-Za-z0-9._-]{1,40}")
 
 
 def node_dump(roster, database):
@@ -43,8 +45,8 @@ def compact_node(name, node, database):
 
 def node_entry(node, database):
     if not live(node):
-        return "%s sync=down ops=down" % files_text(node, database)
-    return "%s %s %s" % (files_text(node, database), ops_text(node), sync_text(node, database))
+        return "%s sync=down ops=down" % database_text(node, database)
+    return "%s %s %s" % (database_text(node, database), ops_text(node), sync_text(node, database))
 
 
 def live(node):
@@ -140,49 +142,31 @@ def one_call(row):
     return text + "".join(parts)
 
 
-def files_text(node, database):
+def database_item(node, database):
+    """`status.cloud_sync.databases.<id>` from the owner API, None when absent, "down" when unread."""
+    cloud = cloud_sync(owner_status(node))
+    if cloud is None:
+        return "down"
+    databases = cloud.get("databases")
+    item = databases.get(database) if isinstance(databases, dict) else None
+    return item if isinstance(item, dict) else None
+
+
+def database_text(node, database):
+    """db=<listed>/<turn error> for the database, from the owner status of a live node."""
     if not isinstance(database, str) or not DATABASE_ID.fullmatch(database):
-        return "files=-"
-    root = Path(node.home) / "log-sync" / database
-    birth = "birth" if (root / "birth.json").is_file() else "-"
-    return "files=%s/%s" % (birth, error_bits(root))
-
-
-def error_bits(directory):
-    if directory.is_symlink() or not directory.is_dir():
-        return "-"
-    try:
-        entries = sorted(directory.iterdir(), key=lambda item: item.name)
-    except OSError:
-        return "-"
-    for path in entries:
-        if "error" not in path.name or path.is_symlink() or not path.is_file():
-            continue
-        if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", path.name):
-            continue
-        raw = read_limited(path, 256)
-        if raw is None:
-            continue
-        text = raw.decode("utf-8", "replace").replace("\n", " ").strip()
-        return clip_public(text, 12)
-    return "-"
-
-
-def read_limited(path, limit):
-    try:
-        info = path.lstat()
-    except OSError:
-        return None
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or info.st_size > limit:
-        return None
-    try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    except OSError:
-        return None
-    try:
-        return os.read(descriptor, limit)
-    finally:
-        os.close(descriptor)
+        return "db=-"
+    if not live(node):
+        return "db=down"
+    item = database_item(node, database)
+    if item == "down":
+        return "db=unread"
+    if item is None:
+        return "db=-/-"
+    marks = clip_public(item.get("last_turn_error"), 12)
+    if isinstance(item.get("needs_upgrade"), dict):
+        marks = "needs_upgrade"
+    return "db=listed/%s" % marks
 
 
 def clip_public(value, limit):
@@ -221,9 +205,9 @@ def num(value):
 
 
 def failure_evidence(roster, database):
-    """Per node: matching daemon lines, then session, prefix, and error files.
+    """Per node: matching daemon lines, then the database's sync errors from the owner status.
 
-    The daemon lines stay when the log-sync file read fails.
+    The daemon lines stay when the status read fails.
     """
     parts = [node_evidence(name, node, database) for name, node in roster]
     try:
@@ -252,10 +236,10 @@ def node_evidence(name, node, database):
     except Exception:
         log = "log=failed"
     try:
-        files = sync_files(node, database)
+        errors = sync_errors(node, database)
     except Exception:
-        files = "files=failed"
-    return "%s %s %s" % (name, log, files)
+        errors = "db=failed"
+    return "%s %s %s" % (name, log, errors)
 
 
 def log_text(node):
@@ -299,55 +283,34 @@ def tail_bytes(path, limit):
         os.close(descriptor)
 
 
-def sync_files(node, database):
+def sync_errors(node, database):
+    """The database's sync errors and waits, from the owner status (never from home files)."""
     if not isinstance(database, str) or not DATABASE_ID.fullmatch(database):
-        return "birth=- error=-"
-    root = Path(node.home) / "log-sync" / database
-    birth = "birth=yes" if (root / "birth.json").is_file() else "birth=-"
-    parts = [birth]
-    parts.extend(error_files(root))
+        return "db=-"
+    if not live(node):
+        return "db=down"
+    item = database_item(node, database)
+    if item == "down":
+        return "db=unread"
+    if item is None:
+        return "db=absent"
+    parts = ["db=listed"]
+    for name, value in (
+        ("turn_error", item.get("last_turn_error")),
+        ("upload_error", (item.get("upload") or {}).get("last_error")),
+        ("download_error", (item.get("download") or {}).get("last_error")),
+    ):
+        if isinstance(value, str) and value:
+            parts.append("%s=%s" % (name, clip_public(value, 1200)))
+    for name in ("needs_upgrade", "catch_up"):
+        value = item.get(name)
+        if isinstance(value, dict):
+            try:
+                text = json.dumps(value, separators=(",", ":"), sort_keys=True)
+            except (TypeError, ValueError):
+                text = "?"
+            parts.append("%s=%s" % (name, clip_public(text, 600)))
     return " ".join(parts)
-
-
-def small_text(path, limit):
-    state = file_state(path, limit)
-    if state != "ok":
-        return state
-    raw = read_limited(path, limit)
-    if raw is None:
-        return "-"
-    return clip_public(raw.decode("utf-8", "replace"), 1200)
-
-
-def file_state(path, limit):
-    try:
-        info = path.lstat()
-    except OSError:
-        return "-"
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
-        return "-"
-    if info.st_size > limit:
-        return "too-large"
-    return "ok"
-
-
-def error_files(directory):
-    if directory.is_symlink() or not directory.is_dir():
-        return ["error=-"]
-    try:
-        entries = sorted(directory.iterdir(), key=lambda item: item.name)
-    except OSError:
-        return ["error=-"]
-    found = []
-    for path in entries:
-        if "error" not in path.name or not FILE_NAME.fullmatch(path.name):
-            continue
-        if path.is_symlink() or not path.is_file():
-            continue
-        found.append("%s=%s" % (path.name, small_text(path, 1024)))
-        if len(found) == 4:
-            break
-    return found or ["error=-"]
 
 
 def ana_cloud(roster):

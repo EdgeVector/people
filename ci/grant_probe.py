@@ -4,7 +4,7 @@ from direct_nodes import (
     DATABASE_ID,
     clip_public,
     cloud_sync,
-    files_text,
+    database_text,
     owner_status,
     sync_text,
 )
@@ -12,12 +12,12 @@ from support import redact_secrets
 
 
 def grant_state(publisher, reader, database):
-    """Sync state and log-sync files beside a relay 403; full grant JSON below."""
+    """Sync state and the database status beside a relay 403; full grant JSON below."""
     parts = [
-        "grant-state pub=%s rdr=%s disk=%s" % (
+        "grant-state pub=%s rdr=%s %s" % (
             clip_public(sync_text(publisher, database), 200),
             clip_public(sync_text(reader, database), 200),
-            files_text(publisher, database),
+            database_text(publisher, database),
         )
     ]
     upload = upload_error_line(publisher)

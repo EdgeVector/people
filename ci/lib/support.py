@@ -69,7 +69,7 @@ def failure(error):
     if output is not None:
         stderr, stdout = output
         raw = stderr if stderr else stdout
-        # people-direct appends daemon lines and log-sync files after this marker.
+        # people-direct appends daemon lines and database sync errors after this marker.
         # Other recipes stay on the short tail.
         # Direct evidence keeps the full dump. Other recipes keep enough for a
         # relay status+body and a raw sharing-status JSON (previously 600).

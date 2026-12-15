@@ -6,12 +6,10 @@ name: DEV sharing
 # recipient. The two org modes also grant dozens of key-only member identities,
 # which run no node. The recipes are in ci/ and their node helpers in ci/lib/.
 #
-# Which LastDB (Tom, 2026-12-07/08): LastDB keeps the app contract and proves it
-# on every build. People proves itself on a released LastDB, here. The job
-# `sharing` runs twice. The newest nightly is the gate: `sharing-required` needs
-# it, and main's branch protection requires `sharing-required`. Stable LastDB is
-# The API 5 nightly is the gate. Stable stays advisory until a stable LastDB
-# with app API 5 ships; re-require it after that release.
+# Which LastDB (Tom, 2026-12-15): People calls the shared EdgeVector/.github
+# app-lastdb-gates workflow. Development gate: newest signed DEV nightly
+# (required by sharing-required). Release gate: Homebrew stable, which reports
+# "waiting for stable: needs X, stable has Y" when behind app_api_version.
 # People does not build LastDB. Only reference_relay, a harness the release bundle does not ship, is
 # compiled from the LastDB source at the commit the release names. That same
 # checkout supplies lastdb_node/environments.json (prod endpoints), the process
@@ -137,249 +135,37 @@ jobs:
   # The modes run one after another in one job for each LastDB release. Each mode
   # is its own step with its own relay and its own node homes, so a red mode does
   # not hide the modes after it.
+
+  # Shared LastDB gates: nightly required, stable waits when Homebrew is behind.
   sharing:
-    name: sharing on LastDB ${{ matrix.lastdb }}
+    name: Sharing product gates
     needs: recipe-syntax
     if: ${{ inputs.live_check != true }}
-    runs-on: macos-15
-    timeout-minutes: 60
-    # Nightly is the gate. Stable stays advisory until a stable LastDB with app API 5 ships.
-    continue-on-error: ${{ matrix.lastdb == 'stable' }}
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        lastdb: [stable, nightly]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-      - name: Fetch and verify the newest LastDB ${{ matrix.lastdb }}
-        id: lastdb
-        uses: EdgeVector/.github/lastdb-node@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
-        with:
-          channel: ${{ matrix.lastdb }}
-          # The recipes start their own nodes.
-          start: "false"
-      - name: Record the selected LastDB
-        env:
-          CHANNEL: ${{ steps.lastdb.outputs.channel }}
-          TAG: ${{ steps.lastdb.outputs.tag }}
-          BIN: ${{ steps.lastdb.outputs.bin }}
-          VERSION: ${{ steps.lastdb.outputs.version }}
-          SOURCE: ${{ steps.lastdb.outputs.revision }}
-          WANT_CHANNEL: ${{ matrix.lastdb }}
-        run: |
-          set -euo pipefail
-          # The shared action verified the tarball and both programs against the
-          # release manifest. Check here what the later steps rely on: the
-          # channel, the source commit that reference_relay is built from, and
-          # the version the programs report.
-          test "$CHANNEL" = "$WANT_CHANNEL"
-          [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
-          test -n "$VERSION"
-          for name in lastdb lastdbd; do
-            test -x "$BIN/$name"
-            test "$("$BIN/$name" --version)" = "$name $VERSION"
-          done
-          {
-            printf 'LASTDB_CHANNEL=%s\n' "$CHANNEL"
-            printf 'LASTDB_BIN=%s\n' "$BIN"
-            printf 'LASTDB_VERSION=%s\n' "$VERSION"
-            printf 'LASTDB_SOURCE_COMMIT=%s\n' "$SOURCE"
-          } >> "$GITHUB_ENV"
-          {
-            printf 'LastDB %s: `%s` (`%s`)\n\n' "$CHANNEL" "$TAG" "$VERSION"
-            printf 'LastDB source: `%s`\n\n' "$SOURCE"
-            printf 'People source: `%s`\n' "$GITHUB_SHA"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Check out the LastDB source of that release
-        env:
-          GIT_TERMINAL_PROMPT: "0"
-        run: |
-          set -euo pipefail
-          # LastDB is public. Clone it with no credentials. It supplies
-          # reference_relay, environments.json, the process launcher and the app
-          # SDK source of this release. lastdb and lastdbd are never rebuilt.
-          source="$RUNNER_TEMP/lastdb-source"
-          env -u GH_TOKEN -u GITHUB_TOKEN git clone --no-checkout --filter=blob:none \
-            https://github.com/EdgeVector/lastdb.git "$source"
-          git -C "$source" checkout --detach "$LASTDB_SOURCE_COMMIT"
-          test "$(git -C "$source" rev-parse HEAD)" = "$LASTDB_SOURCE_COMMIT"
-          test -f "$source/lastdb_node/environments.json"
-          test -f "$source/reference_relay/Cargo.toml"
-          printf 'LASTDB_SOURCE=%s\n' "$source" >> "$GITHUB_ENV"
-      - name: Install the Rust toolchain for reference_relay
-        working-directory: ${{ runner.temp }}/lastdb-source
-        run: |
-          set -euo pipefail
-          if [ -f rust-toolchain.toml ]; then
-            rustup toolchain install --profile minimal
-          fi
-          rustup show active-toolchain
-      - name: Cache the reference_relay dependency build
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: ${{ runner.temp }}/lastdb-source -> target
-          # Both jobs share this cache name. rust-cache adds the runner, the Rust
-          # toolchain and a hash of the lock files of the checked-out LastDB
-          # commit, so a job gets a full match only when its dependencies match.
-          shared-key: reference-relay-macos-release
-          # app-ci-rules-ok: cache policy, not a job gate; every branch runs this step and restores the cache, only main saves it
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Build the source-matched reference_relay
-        working-directory: ${{ runner.temp }}/lastdb-source
-        env:
-          CARGO_TERM_COLOR: always
-        run: |
-          set -euo pipefail
-          cargo build --locked --release -p reference_relay --bin reference_relay
-          cp -f target/release/reference_relay "$LASTDB_BIN/reference_relay"
-          chmod 755 "$LASTDB_BIN/reference_relay"
-          test -x "$LASTDB_BIN/reference_relay"
-      - name: Build the LastDB app SDK for content reads
-        run: |
-          set -euo pipefail
-          # ci/people_sdk.mjs uses this repo's People client. It needs the LastDB
-          # data client only to read shared records, so build that from the
-          # source of the release under test.
-          cd "$LASTDB_SOURCE/lastdb_app_sdk"
-          npm ci
-          npm run build
-          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
-          mkdir -m 700 "$RUNNER_TEMP/lastdb-app-sdk"
-          tar -xzf "$RUNNER_TEMP"/lastdb-app-sdk-*.tgz -C "$RUNNER_TEMP/lastdb-app-sdk"
-          test -f "$RUNNER_TEMP/lastdb-app-sdk/package/dist/index.js"
-          printf 'LASTDB_APP_SDK=%s/lastdb-app-sdk/package\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - name: Install the signed log read tool dependency
-        if: ${{ contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-circles') }}
-        run: python3 -m pip install --quiet cryptography==41.0.7
-      - name: Mark the job ready for the modes
-        run: printf 'SHARING_READY=true\n' >> "$GITHUB_ENV"
-      # A mode step runs when the setup above passed, whatever an earlier mode did.
-      - name: people-share
-        if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-share') }}
-        run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-share
-      - name: people-share-roles
-        if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-share-roles') }}
-        run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-share-roles
-      - name: people-circles
-        if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-circles') }}
-        run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-circles
-      - name: people-link
-        if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-link') }}
-        run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-link
-      - name: people-direct
-        if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-direct') }}
-        run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-direct
-      - name: people-org
-        if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-org') }}
-        run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-org
-      - name: people-org-lifecycle
-        if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-org-lifecycle') }}
-        run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-org-lifecycle
-      - name: people-org-restore
-        if: ${{ !cancelled() && env.SHARING_READY == 'true' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'people-org-restore') }}
-        run: bash ci/reference_sharing.sh "$GITHUB_WORKSPACE" "$LASTDB_SOURCE" people-org-restore
-      - name: Note that the stable lane is advisory
-        if: ${{ failure() && matrix.lastdb == 'stable' }}
-        shell: bash
-        run: |
-          echo "::warning title=LastDB stable::Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release."
+    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@f0ddf250379d22883ab14d910cb595bc19076ac6
+    with:
+      setup-command: bash ci/gates_prepare.sh
+      command: bash ci/gates_sharing.sh '${{ needs.recipe-syntax.outputs.modes }}'
+      python-version: "3.12"
+      timeout-minutes: 60
+      required-job-name: sharing-channel-required
 
-  # The LastDB developer Org preset with this People checkout, on each release:
-  # four local nodes on `lastdb dev-relay`, an offline writer publish, resume,
-  # and the shared-list example app as owner, writer and reader.
   dev-org:
-    name: dev org preset on LastDB ${{ matrix.lastdb }}
+    name: Dev org product gates
     needs: recipe-syntax
-    if: ${{ inputs.live_check != true && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'dev-org') }}
-    runs-on: macos-15
-    timeout-minutes: 30
-    # Nightly is the gate. Stable stays advisory until a stable LastDB with app API 5 ships.
-    continue-on-error: ${{ matrix.lastdb == 'stable' }}
+    if: ${{ inputs.live_check != true && contains(fromJSON(needs.recipe-syntax.outputs.modes), '"dev-org"') }}
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        lastdb: [stable, nightly]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: '1.3.10'
-      - name: Fetch and verify the newest LastDB ${{ matrix.lastdb }}
-        id: lastdb
-        uses: EdgeVector/.github/lastdb-node@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
-        with:
-          channel: ${{ matrix.lastdb }}
-          # `lastdb dev` starts its own nodes.
-          start: "false"
-      - name: Check out the LastDB source of that release
-        env:
-          CHANNEL: ${{ steps.lastdb.outputs.channel }}
-          TAG: ${{ steps.lastdb.outputs.tag }}
-          BIN: ${{ steps.lastdb.outputs.bin }}
-          VERSION: ${{ steps.lastdb.outputs.version }}
-          SOURCE: ${{ steps.lastdb.outputs.revision }}
-          WANT_CHANNEL: ${{ matrix.lastdb }}
-          GIT_TERMINAL_PROMPT: "0"
-        run: |
-          set -euo pipefail
-          test "$CHANNEL" = "$WANT_CHANNEL"
-          [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
-          test "$("$BIN/lastdb" --version)" = "lastdb $VERSION"
-          # LastDB is public. Clone it with no credentials. It supplies the
-          # scripts that drive the preset and the shared-list example; the
-          # programs are the released ones.
-          source="$RUNNER_TEMP/lastdb-source"
-          env -u GH_TOKEN -u GITHUB_TOKEN git clone --no-checkout --filter=blob:none \
-            https://github.com/EdgeVector/lastdb.git "$source"
-          git -C "$source" checkout --detach "$SOURCE"
-          test "$(git -C "$source" rev-parse HEAD)" = "$SOURCE"
-          {
-            printf 'LASTDB_BIN=%s\n' "$BIN"
-            printf 'LASTDB_SOURCE=%s\n' "$source"
-          } >> "$GITHUB_ENV"
-          {
-            printf 'LastDB %s: `%s` (`%s`)\n\n' "$CHANNEL" "$TAG" "$VERSION"
-            printf 'LastDB source: `%s`\n\n' "$SOURCE"
-            printf 'People source: `%s`\n\n' "$GITHUB_SHA"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Org preset, offline writer publish and resume
-        env:
-          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
-        run: python3 "$LASTDB_SOURCE/scripts/operations/dev_org_session.py" "$LASTDB_BIN/lastdb" "$GITHUB_WORKSPACE"
-      - name: Example apps, with the shared list on the Org preset
-        env:
-          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
-        run: |
-          set -euo pipefail
-          {
-            echo "## Example apps on the Org preset"
-            python3 "$LASTDB_SOURCE/scripts/operations/example_apps_proof.py" \
-              --cli "$LASTDB_BIN/lastdb" --people-source "$GITHUB_WORKSPACE"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Note that the stable Org preset lane is advisory
-        if: ${{ failure() && matrix.lastdb == 'stable' }}
-        shell: bash
-        run: |
-          echo "::warning title=LastDB stable::Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release."
+    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@f0ddf250379d22883ab14d910cb595bc19076ac6
+    with:
+      command: bash ci/gates_dev_org.sh
+      python-version: "3.12"
+      bun-version: "1.3.10"
+      timeout-minutes: 30
+      required-job-name: dev-org-channel-required
 
-  # The protected status name for sharing. Keep it verbatim: main's branch
-  # protection requires it. A skipped `sharing` job must not read as a pass.
+  # Protected status name. Keep verbatim: main's branch protection requires it.
   sharing-required:
     name: sharing-required
     needs: [recipe-syntax, sharing, dev-org]
@@ -387,24 +173,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require the modes on the nightly LastDB release
+      - name: Require the shared development gates
         env:
-          RESULTS: ${{ needs.recipe-syntax.result }},${{ needs.sharing.result }}
+          RECIPE: ${{ needs.recipe-syntax.result }}
+          SHARING: ${{ needs.sharing.result }}
           DEV_ORG: ${{ needs.dev-org.result }}
           DEV_ORG_SELECTED: ${{ contains(needs.recipe-syntax.outputs.modes, '"dev-org"') }}
         run: |
           set -euo pipefail
-          echo "recipe-syntax,sharing: $RESULTS"
-          echo "dev-org: $DEV_ORG (selected: $DEV_ORG_SELECTED)"
-          test "$RESULTS" = "success,success"
+          echo "recipe-syntax=$RECIPE sharing=$SHARING dev-org=$DEV_ORG selected=$DEV_ORG_SELECTED"
+          test "$RECIPE" = success
+          test "$SHARING" = success
           if [ "$DEV_ORG_SELECTED" = true ]; then
             test "$DEV_ORG" = success
           else
             test "$DEV_ORG" = skipped
           fi
 
-  # Explicit live dispatches share the LastDB Cloud DEV relay. Keep their ordered
-  # log writer to one run at a time. Loopback runs have isolated data.
   turn:
     name: Wait for the DEV relay turn
     needs: recipe-syntax
@@ -448,11 +233,20 @@ jobs:
           python-version: '3.12'
       - name: Fetch and verify the newest stable LastDB
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
+        uses: EdgeVector/.github/lastdb-node@f0ddf250379d22883ab14d910cb595bc19076ac6
         with:
           channel: stable
           start: "false"
+      - name: Waiting for Homebrew stable
+        if: ${{ steps.lastdb.outputs.compatible != 'true' }}
+        env:
+          MESSAGE: ${{ steps.lastdb.outputs.waiting-message }}
+        run: |
+          set -euo pipefail
+          echo "$MESSAGE"
+          echo "::notice title=LastDB stable::$MESSAGE"
       - name: Record the selected LastDB
+        if: ${{ steps.lastdb.outputs.compatible == 'true' }}
         env:
           TAG: ${{ steps.lastdb.outputs.tag }}
           BIN: ${{ steps.lastdb.outputs.bin }}
@@ -477,6 +271,7 @@ jobs:
             printf 'People source: `%s`\n' "$GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Check out the LastDB source of that release
+        if: ${{ steps.lastdb.outputs.compatible == 'true' }}
         env:
           GIT_TERMINAL_PROMPT: "0"
         run: |
@@ -489,6 +284,7 @@ jobs:
           test -f "$source/lastdb_node/environments.json"
           printf 'LASTDB_SOURCE=%s\n' "$source" >> "$GITHUB_ENV"
       - name: Resolve RELAY_URL
+        if: ${{ steps.lastdb.outputs.compatible == 'true' }}
         env:
           INPUT_RELAY_URL: ${{ inputs.relay_url }}
           LASTDB_DEV_ENVIRONMENTS_JSON: ${{ secrets.LASTDB_DEV_ENVIRONMENTS_JSON }}
@@ -522,7 +318,7 @@ jobs:
           } >> "$GITHUB_ENV"
           printf 'LastDB Cloud DEV relay origin resolved from `%s` (`/relay/v1`)\n' "$source_label" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the LastDB app SDK for content reads
-        if: inputs.mode == 'people-share'
+        if: ${{ steps.lastdb.outputs.compatible == 'true' && inputs.mode == 'people-share' }}
         run: |
           set -euo pipefail
           cd "$LASTDB_SOURCE/lastdb_app_sdk"
@@ -534,6 +330,7 @@ jobs:
           test -f "$RUNNER_TEMP/lastdb-app-sdk/package/dist/index.js"
           printf 'LASTDB_APP_SDK=%s/lastdb-app-sdk/package\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Run the bounded DEV cloud check
+        if: ${{ steps.lastdb.outputs.compatible == 'true' }}
         env:
           OPERATION: ${{ inputs.mode }}
           # Keep bytecode out of both checkouts. Publishing reads a clean checkout.

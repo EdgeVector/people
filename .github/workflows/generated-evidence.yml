@@ -15,7 +15,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: EdgeVector/.github/generated-evidence@f0ddf250379d22883ab14d910cb595bc19076ac6
+      - uses: EdgeVector/.github/generated-evidence@0ee9df6567f32eee6f008ee7e2c892c7517f7122
         with:
           base: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || format('origin/{0}', github.event.repository.default_branch) }}
           head: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}

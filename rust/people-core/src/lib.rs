@@ -10,6 +10,8 @@ mod circles;
 mod contacts;
 mod invitations;
 mod node;
+#[cfg(feature = "portable")]
+pub mod portable;
 mod requests;
 mod setup;
 mod sharing;

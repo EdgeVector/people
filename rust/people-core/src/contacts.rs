@@ -1,14 +1,14 @@
 use crate::*;
 use std::{collections::BTreeSet, fs::File, io::Read};
-const PREFIX: &str = "people-contact-v1.";
-const PURPOSE: &str = "people.contact.v1";
+pub(crate) const PREFIX: &str = "people-contact-v1.";
+pub(crate) const PURPOSE: &str = "people.contact.v1";
 const BAD:&str="this is not a People contact; ask the person for a new contact made with `people contact --out PATH`";
 fn key(v: &Value, k: &str) -> Result<()> {
     let s = string(v, k)?;
     ensure!(is_hex(s) && s.bytes().any(|b| b != b'0'), "invalid {k}");
     Ok(())
 }
-fn public(p: &Value) -> Value {
+pub(crate) fn public(p: &Value) -> Value {
     json!({"nodeKey":p["node_key"],"name":p["display_name"]})
 }
 impl Node {
@@ -48,21 +48,7 @@ impl Node {
             .context(BAD)?;
         let v=self.mailbox("verify",json!({"statement":statement,"purpose":PURPOSE})).map_err(|err|match status(&err){
  Some(400|403)=>anyhow!("the contact's signature did not verify ({}); ask the person for a new contact made with `people contact --out PATH`",api_error(&err).unwrap().error.message),_=>err})?;
-        let p = &v["payload"];
-        ensure!(
-            p.as_object().is_some_and(|m| m.len() == 3) && p["v"].as_u64() == Some(1),
-            "the contact is not version 1 of the People contact"
-        );
-        key(p, "node_key")?;
-        key(p, "encryption_key")?;
-        ensure!(
-            p["node_key"] == v["signer"],
-            "the contact names a different node key than its signature"
-        );
-        ensure!(
-            v["signer"] == k,
-            "the contact does not match the trusted node key"
-        );
+        validate_contact(&v, k)?;
         self.save_contact(k, name, Some(text))
     }
     fn contact_pair(&self, id: &str, entry: &Value) -> Result<(Option<Value>, Option<Value>)> {
@@ -84,15 +70,7 @@ impl Node {
                 person.is_some() || code.is_some(),
                 "this person is not in the address book"
             );
-            let mut p=person.as_ref().map(|r|r["fields"].clone()).unwrap_or_else(||json!({"person_id":id,"node_key":k,"avatar":"none","added_at":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs,false)}));
-            ensure!(
-                p["node_key"] == k,
-                "stored contact has a different node key"
-            );
-            p["display_name"] = json!(checked_name(name)?);
-            if let Some(c) = code {
-                p["contact_code"] = json!(c)
-            }
+            let p = person_fields(person.as_ref().map(|r| &r["fields"]), k, name, code)?;
             let mut ops = vec![];
             if person.as_ref().map(|r| &r["fields"]) != Some(&p) {
                 ops.push(mutation(
@@ -260,4 +238,46 @@ impl Node {
 pub fn fold(s: &str) -> String {
     use unicode_casefold::UnicodeCaseFold;
     s.case_fold().collect()
+}
+pub(crate) fn validate_contact(v: &Value, k: &str) -> Result<()> {
+    let p = &v["payload"];
+    ensure!(
+        p.as_object().is_some_and(|m| m.len() == 3) && p["v"].as_u64() == Some(1),
+        "the contact is not version 1 of the People contact"
+    );
+    key(p, "node_key")?;
+    key(p, "encryption_key")?;
+    ensure!(
+        p["node_key"] == v["signer"],
+        "the contact names a different node key than its signature"
+    );
+    ensure!(
+        v["signer"] == k,
+        "the contact does not match the trusted node key"
+    );
+    Ok(())
+}
+pub(crate) fn person_fields(
+    previous: Option<&Value>,
+    k: &str,
+    name: &str,
+    code: Option<&str>,
+) -> Result<Value> {
+    let id = sha(k);
+    let mut p = previous.cloned().unwrap_or_else(|| {
+        json!({
+            "person_id":id, "node_key":k, "avatar":"none",
+            "added_at":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs,false)
+        })
+    });
+    ensure!(
+        p["node_key"] == k,
+        "stored contact has a different node key"
+    );
+    p["display_name"] = json!(checked_name(name)?);
+    if let Some(c) = code {
+        p["contact_code"] = json!(c)
+    }
+
+    Ok(p)
 }

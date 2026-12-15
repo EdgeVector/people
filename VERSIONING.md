@@ -6,6 +6,10 @@ A `stable` registry channel is a distribution lane. It does not change the app's
 
 ## Supported public contract
 
+People 4.0.3 builds the default CLI with Cargo. It uses the same app API 5
+manifest, ten schema declarations, contact signatures, preview tokens and
+private invitation journal as the Python command. No record conversion is needed.
+
 - The command names, options, exit behavior and JSON output documented in `README.md`, including contact and circle management, database setup, grants, sharing requests and `db app-binding`.
 - The ESM exports and TypeScript interfaces of `@lastdb/people-client` in `client/`; this client ships with the app and carries the same release version.
 - Existing `people/*` schema identities, primary keys and records, saved database/app bindings, contact verification, and the preview/token/apply behavior for permission changes.

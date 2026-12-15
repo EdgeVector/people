@@ -15,6 +15,9 @@ git -C "$source" checkout --detach "$LASTDB_REVISION"
 test "$(git -C "$source" rev-parse HEAD)" = "$LASTDB_REVISION"
 export LASTDB_SOURCE="$source"
 
+# People installs as the Rust CLI at dist/people (main since 4.0.x).
+bash "$GITHUB_WORKSPACE/scripts/registry-prepare.sh"
+
 python3 "$LASTDB_SOURCE/scripts/operations/dev_org_session.py" "$LASTDB_BIN/lastdb" "$GITHUB_WORKSPACE"
 {
   echo "## Example apps on the Org preset"

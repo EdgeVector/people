@@ -38,3 +38,6 @@ tar -xzf "$RUNNER_TEMP"/lastdb-app-sdk-*.tgz -C "$RUNNER_TEMP/lastdb-app-sdk"
 test -f "$RUNNER_TEMP/lastdb-app-sdk/package/dist/index.js"
 printf 'LASTDB_APP_SDK=%s/lastdb-app-sdk/package\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
 printf 'LASTDB_SOURCE_COMMIT=%s\n' "$LASTDB_REVISION" >> "$GITHUB_ENV"
+
+# People installs as the Rust CLI at dist/people (main since 4.0.x).
+bash "$GITHUB_WORKSPACE/scripts/registry-prepare.sh"

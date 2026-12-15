@@ -7,8 +7,8 @@ section, and failure() then keeps 65536 characters. The compact node line
 is unchanged. direct-logs is still attached when an earlier read fails.
 The publish section is built in direct_publish.py.
 
-A node entry is files=birth/error from log-sync/<database id>/,
-then ops (a call containing x/databases or /app/write, or a refused sync,
+A node entry is db=listed/<last turn error> from the owner status
+(`status.cloud_sync.databases.<id>`), then ops (a call containing x/databases or /app/write, or a refused sync,
 backup, mutation, or share call), then sync=connected/captures_accepted/
 payment_hold, err (the cloud sync last_error), and n (how many databases
 that status lists).
@@ -130,7 +130,7 @@ def attach(error, roster, database, evidence=False):
     """Add one compact node entry. A second call leaves an existing dump.
 
     evidence adds the publish section, then each node's daemon lines and
-    log-sync files. Circles leave it off, so their detail stays inside the
+    database sync errors from the owner status. Circles leave it off, so their detail stays inside the
     600 character tail. A failed dump or publish read still leaves direct-logs.
     """
     existing = safe_detail(error)

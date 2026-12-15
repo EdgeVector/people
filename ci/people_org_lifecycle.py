@@ -181,11 +181,16 @@ def member_ended(publisher, ana, cam, dan, database, expected, keys, end):
 
 
 def known(node, database):
-    """The snapshot this node knows for the database (`log-sync/<id>/snapshot-known.json`), or None."""
-    try:
-        return json.loads((node.home / "log-sync" / database / "snapshot-known.json").read_text())
-    except (OSError, ValueError):
-        return None
+    """The newest snapshot this node knows for the database, or None.
+
+    Read from the owner API (`GET /api/status`, `status.cloud_sync.databases.<id>.snapshot`:
+    state, snapshot_seq, streams, files), never from files in the node home.
+    """
+    cloud = cloud_sync(owner_status(node)) or {}
+    databases = cloud.get("databases")
+    item = databases.get(database) if isinstance(databases, dict) else None
+    snapshot = item.get("snapshot") if isinstance(item, dict) else None
+    return snapshot if isinstance(snapshot, dict) else None
 
 
 def installed(node, name, database, seq):

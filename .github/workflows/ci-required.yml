@@ -27,9 +27,9 @@ jobs:
         with:
           persist-credentials: false
       - name: App CI rules (warnings until the findings are fixed)
-        uses: EdgeVector/.github/app-ci-rules@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
+        uses: EdgeVector/.github/app-ci-rules@8f54c28453e3ae2297e7ede874a168ef0c3d68cc
       - name: Check that CI points down the layers
-        uses: EdgeVector/.github/repo-layer-check@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
+        uses: EdgeVector/.github/repo-layer-check@8f54c28453e3ae2297e7ede874a168ef0c3d68cc
         with:
           fail-on-findings: "true"
       - name: Build the installed Rust CLI
@@ -117,7 +117,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Enforce source diff size and allow policy
-        uses: EdgeVector/.github/source-diff-policy@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
+        uses: EdgeVector/.github/source-diff-policy@8f54c28453e3ae2297e7ede874a168ef0c3d68cc
         with:
           base: ${{ github.event.pull_request.base.sha || '' }}
           head: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -132,7 +132,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan tracked text files for secrets
-        uses: EdgeVector/.github/secret-scan@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
+        uses: EdgeVector/.github/secret-scan@8f54c28453e3ae2297e7ede874a168ef0c3d68cc
 
   product-gates:
     name: LastDB product gates

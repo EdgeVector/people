@@ -14,7 +14,7 @@ This recipe follows one org database through that life:
 3. `people grant remove` stops renewal for Dan. After his grant end the relay refuses
    him, he receives nothing new, and every other member stays active.
 4. The owner takes the snapshot of the org database and sweeps the relay
-   (`lastdb cloud snapshot|reclaim --database`, the personal commands). Cam is
+   (`lastdb cloud snapshot|sweep --database`, the personal commands). Cam is
    stopped before it.
 5. Cam restarts behind what the relay kept, restores from the snapshot and converges.
    A new member (Eve) is granted `write` after the cleanup, restores from the snapshot
@@ -184,7 +184,7 @@ def known(node, database):
     """The newest snapshot this node knows for the database, or None.
 
     Read from the owner API (`GET /api/status`, `status.cloud_sync.databases.<id>.snapshot`:
-    state, snapshot_seq, streams, files), never from files in the node home.
+    state, seq, streams, files), never from files in the node home.
     """
     cloud = cloud_sync(owner_status(node)) or {}
     databases = cloud.get("databases")
@@ -196,9 +196,9 @@ def known(node, database):
 def installed(node, name, database, seq):
     """Wait until this node installed the owner's snapshot `seq`, or a newer one."""
     found = retry("lifecycle_snapshot_installed_%s" % name.lower(), lambda: known(node, database) or {},
-                  lambda value: value.get("state") == "installed" and type(value.get("snapshot_seq")) is int
-                  and value["snapshot_seq"] >= seq)
-    return found["snapshot_seq"]
+                  lambda value: value.get("state") == "installed" and type(value.get("seq")) is int
+                  and value["seq"] >= seq)
+    return found["seq"]
 
 
 def snapshot_and_sweep(programs, publisher, database, floor=0):
@@ -206,17 +206,17 @@ def snapshot_and_sweep(programs, publisher, database, floor=0):
     started = time.monotonic()
     programs.command(publisher.home, ["cloud", "snapshot", "--database", database, "--wait"], timeout=300)
     taken = known(publisher, database) or {}
-    seq = taken.get("snapshot_seq")
+    seq = taken.get("seq")
     if taken.get("state") != "published" or type(seq) is not int or seq <= floor \
             or type(taken.get("streams")) is not int or taken["streams"] < 2:
         fail("lifecycle_snapshot_record", "state=%s seq=%s streams=%s floor=%s" % (
             taken.get("state"), seq, taken.get("streams"), floor))
-    swept = programs.command(publisher.home, ["cloud", "reclaim", "--database", database, "--wait"], timeout=300)
+    swept = programs.command(publisher.home, ["cloud", "sweep", "--database", database, "--wait"], timeout=300)
     swept = swept if isinstance(swept, dict) else {}
-    if swept.get("snapshot_seq") != seq or swept.get("missing_files") != 0 \
+    if swept.get("seq") != seq or swept.get("missing_files") != 0 \
             or type(swept.get("entries")) is not int:
-        fail("lifecycle_sweep_report", "snapshot_seq=%s expected=%s missing_files=%s entries=%s" % (
-            swept.get("snapshot_seq"), seq, swept.get("missing_files"), swept.get("entries")))
+        fail("lifecycle_sweep_report", "seq=%s expected=%s missing_files=%s entries=%s" % (
+            swept.get("seq"), seq, swept.get("missing_files"), swept.get("entries")))
     text = ("snapshot %d over %d streams (%s files); after the sweep the relay holds that snapshot, what "
             "follows it (entries read: %s) and %s stored files, with %s files dropped, in %.0fs"
             % (seq, taken["streams"], taken.get("files"), swept.get("entries"), swept.get("cloud_files"),

@@ -13,8 +13,8 @@ test -n "${LASTDB_BIN:-}"
 test -x "$LASTDB_BIN/reference_relay"
 
 if echo "$modes_json" | grep -q 'people-circles'; then
-  # setup-python on macOS may still mark the interpreter as externally managed (PEP 668).
-  python3 -m pip install --quiet --user cryptography==41.0.7
+  # Prefer the job's setup-python interpreter; fall back for a Homebrew python3.
+  python3 -m pip install --quiet --break-system-packages cryptography==41.0.7
 fi
 
 failed=0

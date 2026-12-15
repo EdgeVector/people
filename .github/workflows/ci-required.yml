@@ -25,9 +25,9 @@ jobs:
         with:
           persist-credentials: false
       - name: App CI rules (warnings until the findings are fixed)
-        uses: EdgeVector/.github/app-ci-rules@f5da167ab70b2da28a268d902eef28d52892c3cf
+        uses: EdgeVector/.github/app-ci-rules@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
       - name: Check that CI points down the layers
-        uses: EdgeVector/.github/repo-layer-check@f5da167ab70b2da28a268d902eef28d52892c3cf
+        uses: EdgeVector/.github/repo-layer-check@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
         with:
           fail-on-findings: "true"
       - name: Python syntax
@@ -108,7 +108,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Enforce source diff size and allow policy
-        uses: EdgeVector/.github/source-diff-policy@f5da167ab70b2da28a268d902eef28d52892c3cf
+        uses: EdgeVector/.github/source-diff-policy@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
         with:
           base: ${{ github.event.pull_request.base.sha || '' }}
           head: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -123,7 +123,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Scan tracked text files for secrets
-        uses: EdgeVector/.github/secret-scan@f5da167ab70b2da28a268d902eef28d52892c3cf
+        uses: EdgeVector/.github/secret-scan@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
 
   ci-required:
     name: ci-required

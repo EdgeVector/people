@@ -50,6 +50,9 @@ def prepare_launcher(node):
 
 
 def write_launcher_receipt(current):
+    # Private mailbox qualification can invoke the recipe directly from source.
+    if not (ROOT / "dist/people").is_file():
+        subprocess.run(["bash", "scripts/registry-prepare.sh"], cwd=ROOT, check=True, timeout=600)
     current.mkdir(parents=True, mode=0o700)
     source = current / "source"
     if not source.exists():
@@ -90,7 +93,7 @@ def register_people(node, apps):
 
 
 def command(node):
-    """The `people` command, which is the launcher. It is not src/people itself.
+    """Run the installed Rust command through the LastDB launcher.
 
     The launcher reads the node home from LASTDB_HOME before it sees --data-dir.
     A signed install keeps its own receipt. This still registers the app on the

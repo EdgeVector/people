@@ -20,3 +20,10 @@ The root manifest owns the ten schema declarations. The Python reference
 command remains available as `./src/people` on the same development socket.
 Both implementations use the same records, revision checks and journal files.
 Only one invitation worker should run per home.
+
+Enable the `portable` feature for `people_core::portable::AddressBook`.
+Pass the independently confirmed node key and signed card to `remember`.
+Store `private_bytes()` atomically in protected app storage and reload with
+`open`. The book verifies each signature again on load. Use `list` for the
+picker and `recipients` to resolve selected keys. Neither method grants access.
+The desktop CLI continues to verify through the node's mailbox extension.

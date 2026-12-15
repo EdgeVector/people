@@ -1,6 +1,6 @@
 [package]
 name = "people-core"
-version = "4.0.3"
+version = "4.0.4"
 edition = "2021"
 license = "Apache-2.0"
 description = "Rust People domain core with the existing LastDB schema contract."
@@ -15,12 +15,16 @@ sha2 = "0.10"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 base64 = "0.22"
+ed25519-dalek = { version = "2.2", optional = true }
 signal-hook = "0.3"
 libc = "0.2"
 unicode-casefold = "0.2"
 fs2 = "0.4"
 hex = "0.4"
 rand = "0.8"
+
+[features]
+portable = ["dep:ed25519-dalek"]
 
 [[bin]]
 name = "people"

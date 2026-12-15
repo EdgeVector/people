@@ -1,7 +1,7 @@
 {
   "app_id": "people",
   "app_api_version": 5,
-  "version": "4.0.2",
+  "version": "4.0.3",
   "skills": {
     "people-find-contacts-and-databases": {
       "path": "skills/people-find-contacts-and-databases/SKILL.md",
@@ -28,7 +28,7 @@
   ],
   "run": {
     "runtime": "command",
-    "entrypoint": "src/people"
+    "entrypoint": "dist/people"
   },
   "dependencies": {},
   "schemas": [
@@ -299,18 +299,19 @@
     "extensions": ["databases", "mailbox"]
   },
   "install": {
+    "prepare": [
+      {"argv": ["bash", "scripts/registry-prepare.sh"], "timeout_s": 600}
+    ],
     "links": [
       {
-        "source": "src/people",
+        "source": "dist/people",
         "command": "people"
       }
     ],
     "probe": [
       {
         "argv": [
-          "python3",
-          "-B",
-          "src/people",
+          "./dist/people",
           "check"
         ],
         "timeout_s": 15

@@ -6,7 +6,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 - People 1.1 adds `invitation create/join/status/cancel/process` and the matching
   client methods. Invitation policy, private per-home journals and foreground
   workers live in `src/invitation*.py` and `src/invitations.py`. Generic crypto
-  and mailbox I/O use `POST /v1/x/mailbox` through `src/mailbox.py`; grants and
+  and mailbox I/O use `POST /app/x/mailbox` through `src/mailbox.py`; grants and
   received database acceptance use the existing `databases` extension. Never
   replace a native grant receipt/idempotency marker with a People-only claim.
   The daemon does not run a People invitation worker. VectorPlace owns a
@@ -52,11 +52,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   running node (`own_contact` in `ci/people_app.py`). The key-only org members
   run their node once for that and never again.
 
-- `src/people` is the entrypoint, the file with no extension. `src/people.py`
-  is the contacts module. Python imports the `.py` file. `src/cli.py` holds
-  the command grammar, and `src/commands.py` maps each command to an
-  operation. Database and sharing calls use `POST /v1/x/databases`. Record
-  calls use `POST /v1/read` and `POST /v1/write`.
+- The registry builds `dist/people` from `rust/people-core`. Keep the Rust
+  command grammar in `src/cli.rs` and dispatch in `src/views.rs` inside that
+  crate. The root `src/people` remains the Python reference. Both use app API 5.
 - `ci/` holds the DEV sharing recipes run by `dev-sharing.yml`. Database and
   stream/device ids are Hex32 (64 lowercase hex), not UUID. DEV sharing takes
   a `RELAY_URL` (a loopback reference_relay, or the LastDB Cloud DEV origin for
@@ -92,7 +90,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
 
 ## Rules
 
-- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice. The newest nightly is the gate (`sharing-required` needs it) while stable is still 0.23.x, which rejects app API 3. The stable lanes keep running and do not fail `sharing-required`. Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not add a build of LastDB here.
+- People proves itself on a released LastDB. `dev-sharing.yml` runs the sharing modes twice. The newest nightly is the gate (`sharing-required` needs it) while stable is still 0.23.x, which rejects app API 5. The stable lanes keep running and do not fail `sharing-required`. Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release. People does not build `lastdb` or `lastdbd` and takes no LastDB source pin. A nightly that breaks People is a finding for EdgeVector/lastdb: the behavior People relied on joins the app contract. Do not add a build of LastDB here.
 
 - Pull-request, main-push and daily sharing recipes use `reference_relay` on loopback with fresh synthetic identities. The jobs run on macOS, which has no network namespace: keep each mode's relay on 127.0.0.1, the cleaned environment of `ci/reference_sharing.sh`, and no secret in the job. The scale recipe is excluded from LastDB Cloud DEV dispatches. `people-prepare` still checks the live DEV registry and runs only by explicit `live_check` dispatch; the single live publisher-to-receiver `people-share` dispatch remains available until the consolidated LastDB daily review owns that check.
 
@@ -141,9 +139,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   LastDB release rejects that object, the job on that release fails until a
   compatible release is published. Keep the approved declaration intact. Required CI
   checks the empty dependency map so an array cannot silently replace it.
-- People 3.0's install probe, `people check`, requires exactly app API 3 in
-  `GET /v1/version` and the `mailbox` extension. That contract is
-  `@lastdb/app-sdk` 3.0.0, `lastdb_app_client` 3.0.0 and `lastdb_api` 3.0.0.
+- People 4.0's install probe, `people check`, requires exactly app API 5 in
+  `GET /app/version` and the `mailbox` extension. The Rust CLI uses
+  `lastdb_app_client` 5.4.0 and its `lastdb_api` types.
   Every field of the app socket is snake_case. People's own commands, client,
   journals and the sealed invitation acceptance keep their spelling
   (`databaseId`, `entryHash`, `writerSeq`, `nodeKey`, `deviceId`,
@@ -155,7 +153,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   every request and reply is a strict contract type (`contracts/snapshots/` in
   the LastDB repository). Do not add fallbacks for old field names, old error
   shapes or the retired `folddb.sock`.
-  It reads `GET /v1/version` on its selected capability socket. Keep the
+  It reads `GET /app/version` on its selected capability socket. Keep the
   five-second timeout, strict metadata validation, and every record/database/
   mailbox operation on the app socket. The check needs no account or relay.
   Older 1.0.x releases remain available for alpha nodes without mailbox.

@@ -10,8 +10,10 @@ Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
 
 People remembers verified contacts in the local personal database and manages
 access to owned named LastDB databases set up for sharing. This app was called
-Social before 2026-11-18. It is a command-line tool. Use Python 3.9 or later
-and the LastDB client and daemon from the same build. People 4.0 requires
+Social before 2026-11-18. The installed command is written in Rust.
+Install stable Rust and Cargo for the source build. The registry runs
+`bash scripts/registry-prepare.sh` to build `dist/people` from the lockfile.
+Use the LastDB client and daemon from the same build. People 4.0 requires
 LastDB app API version 5 exactly. The
 install probe, `people check`, refuses any other node before activation and
 says to upgrade LastDB and People together.

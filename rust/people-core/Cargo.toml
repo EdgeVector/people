@@ -1,0 +1,30 @@
+[package]
+name = "people-core"
+version = "4.0.3"
+edition = "2021"
+license = "Apache-2.0"
+description = "Rust People domain core with the existing LastDB schema contract."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+lastdb_app_client = "=5.4.0"
+anyhow = "1"
+clap = { version = "4", features = ["env"] }
+sha2 = "0.10"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "v5", "serde"] }
+base64 = "0.22"
+signal-hook = "0.3"
+libc = "0.2"
+unicode-casefold = "0.2"
+fs2 = "0.4"
+hex = "0.4"
+rand = "0.8"
+
+[[bin]]
+name = "people"
+path = "src/main.rs"
+
+[lib]
+path = "src/lib.rs"

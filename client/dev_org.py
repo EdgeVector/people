@@ -33,7 +33,7 @@ class Member:
             [self.cli, "--data-dir", str(self.home), "app", "dev-install", str(SOURCE)],
             env=install_env,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, timeout=180,
+            text=True, timeout=660,
         )
         if install.returncode:
             detail = install.stderr.strip() or install.stdout.strip() or "LastDB dev install failed"
@@ -47,7 +47,7 @@ class Member:
                         LASTDB_SOCKET_PATH=str(node_sockets(self.cli, self.home)[1]))
 
     def people(self, *args, stdin=None):
-        command = [sys.executable, "-B", str(SOURCE / "src/people"), "--json", "--lastdb", self.cli, *args]
+        command = [str(SOURCE / "dist/people"), "--json", "--lastdb", self.cli, *args]
         result = subprocess.run(command, input=stdin or "", env=self.env, text=True,
                                 stdout=subprocess.PIPE, timeout=90, check=True)
         return json.loads(result.stdout)

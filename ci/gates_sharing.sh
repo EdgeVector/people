@@ -13,7 +13,8 @@ test -n "${LASTDB_BIN:-}"
 test -x "$LASTDB_BIN/reference_relay"
 
 if echo "$modes_json" | grep -q 'people-circles'; then
-  python3 -m pip install --quiet cryptography==41.0.7
+  # setup-python on macOS may still mark the interpreter as externally managed (PEP 668).
+  python3 -m pip install --quiet --user cryptography==41.0.7
 fi
 
 failed=0

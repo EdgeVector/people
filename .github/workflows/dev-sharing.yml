@@ -154,7 +154,7 @@ jobs:
   dev-org:
     name: Dev org product gates
     needs: recipe-syntax
-    if: ${{ inputs.live_check != true && contains(fromJSON(needs.recipe-syntax.outputs.modes), '"dev-org"') }}
+    if: ${{ inputs.live_check != true && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'dev-org') }}
     permissions:
       contents: read
     uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@f5da167ab70b2da28a268d902eef28d52892c3cf
@@ -178,7 +178,7 @@ jobs:
           RECIPE: ${{ needs.recipe-syntax.result }}
           SHARING: ${{ needs.sharing.result }}
           DEV_ORG: ${{ needs.dev-org.result }}
-          DEV_ORG_SELECTED: ${{ contains(needs.recipe-syntax.outputs.modes, '"dev-org"') }}
+          DEV_ORG_SELECTED: ${{ contains(fromJSON(needs.recipe-syntax.outputs.modes), 'dev-org') }}
         run: |
           set -euo pipefail
           echo "recipe-syntax=$RECIPE sharing=$SHARING dev-org=$DEV_ORG selected=$DEV_ORG_SELECTED"

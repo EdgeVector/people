@@ -147,7 +147,7 @@ jobs:
     if: ${{ inputs.live_check != true && github.event_name != 'pull_request' }}
     permissions:
       contents: read
-    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@d449647f04e8ff727484074a7ec23053bc2d6d7e
+    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@e3a73e828f3eeea79d84325e860e3db0327c3314
     with:
       setup-command: bash ci/gates_prepare.sh
       command: bash ci/gates_sharing.sh '${{ needs.recipe-syntax.outputs.modes }}'
@@ -161,7 +161,7 @@ jobs:
     if: ${{ inputs.live_check != true && github.event_name != 'pull_request' && contains(fromJSON(needs.recipe-syntax.outputs.modes), 'dev-org') }}
     permissions:
       contents: read
-    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@d449647f04e8ff727484074a7ec23053bc2d6d7e
+    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@e3a73e828f3eeea79d84325e860e3db0327c3314
     with:
       command: bash ci/gates_dev_org.sh
       python-version: "3.12"
@@ -240,7 +240,7 @@ jobs:
           python-version: '3.12'
       - name: Fetch and verify the newest stable LastDB
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@d449647f04e8ff727484074a7ec23053bc2d6d7e
+        uses: EdgeVector/.github/lastdb-node@e3a73e828f3eeea79d84325e860e3db0327c3314
         with:
           channel: stable
           start: "false"

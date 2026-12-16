@@ -12,13 +12,13 @@ fn pending_request(record: Option<&Value>) -> Result<Option<&str>> {
 
 fn receipt(id: &str, ack: &Value, action: &str) -> Result<Value> {
     ensure!(
-        ack["database_id"] == id
+        ack["database"] == id
             && ack["until_ms"].is_i64()
-            && ack["entry_hash"].as_str().is_some_and(|s| !s.is_empty())
-            && ack["writer_seq"].is_u64(),
+            && ack["entry_id"].as_str().is_some_and(|s| !s.is_empty())
+            && ack["seq"].is_u64(),
         "LastDB returned a mismatched {action} acknowledgement"
     );
-    Ok(json!({"databaseId":id,"entryHash":ack["entry_hash"],"writerSeq":ack["writer_seq"]}))
+    Ok(json!({"databaseId":id,"entryHash":ack["entry_id"],"writerSeq":ack["seq"]}))
 }
 
 impl Node {

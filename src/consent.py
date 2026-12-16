@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 
 from lastdb import PeopleError
 
 CONSENT_PREFIX = "people-consent-v1."
-OPEN_PREFIX = "lastdb-read-v1."
+OPEN_PREFIX = "lastdb-read-v2."
 MAX_CONSENT = 8192
 
 
@@ -50,23 +51,22 @@ def decode_consent(code):
 
 
 def open_link_identity(link):
-    """Publisher and database id from a lastdb-read-v1 open link (pre-accept bind)."""
+    """Publisher and database id from a lastdb-read-v2 open link (pre-accept bind)."""
     if not isinstance(link, str) or not link.startswith(OPEN_PREFIX):
         raise PeopleError("expected an open read link")
     body = link[len(OPEN_PREFIX):]
-    if not body or len(link) > MAX_CONSENT:
+    if len(link) > 2048 or not re.fullmatch(r"[A-Za-z0-9_-]+", body):
         raise PeopleError("expected an open read link")
     try:
         padded = body + "=" * (-len(body) % 4)
         payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
     except (ValueError, json.JSONDecodeError) as error:
         raise PeopleError("expected an open read link") from error
-    publisher, database = payload.get("publisher"), payload.get("database")
-    if (not isinstance(payload, dict) or payload.get("version") != 1
-            or not isinstance(publisher, str) or not publisher
-            or not isinstance(database, str) or not database):
+    if not isinstance(payload, dict) or not all(
+            isinstance(payload.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", payload[key])
+            for key in ("owner", "database")):
         raise PeopleError("expected an open read link")
-    return publisher, database
+    return payload["owner"], payload["database"]
 
 
 def read_consent(stream):

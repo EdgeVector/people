@@ -4,29 +4,28 @@
     "name": "social/Album",
     "descriptive_name": "Album",
     "purpose_statement": "A titled set of photos.",
-    "schema_type": "Hash",
     "record_keys": {
       "primary": {
         "kind": "hash"
       }
     },
-    "fields": [
-      "title",
-      "description",
-      "cover_photo_id",
-      "created_at"
-    ],
-    "field_types": {
-      "title": "String",
-      "description": "String",
-      "cover_photo_id": "String",
-      "created_at": "DateTime"
-    },
-    "field_descriptions": {
-      "title": "Album title.",
-      "description": "Album description.",
-      "cover_photo_id": "photo_id of the cover photo.",
-      "created_at": "When this album was created, RFC 3339."
+    "fields": {
+      "title": {
+        "type": "string",
+        "description": "Album title."
+      },
+      "description": {
+        "type": "string",
+        "description": "Album description."
+      },
+      "cover_photo_id": {
+        "type": "string",
+        "description": "photo_id of the cover photo."
+      },
+      "created_at": {
+        "type": "date_time",
+        "description": "When this album was created, RFC 3339."
+      }
     }
   }
 }

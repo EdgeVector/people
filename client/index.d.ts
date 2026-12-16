@@ -19,7 +19,7 @@ export class PeopleError extends Error {
  * the app by the schemas it declared, not by database.
  */
 export interface PeopleDatabase {
-  /** Hex32 database id (64 lowercase hex) for the `database` field of `POST /app/read` and `POST /app/write`. */
+  /** Hex32 database id (64 lowercase hex) for the `database` field of `POST /app/v6/read` and `POST /app/v6/write`. */
   id: string;
   name?: string | null;
   /** Whether a call that names no database reaches this one. */

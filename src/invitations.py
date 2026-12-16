@@ -73,12 +73,12 @@ class Invitations:
         signer, invite = self.mailbox.verify(INVITE, statement)
         invite = checked_invite(signer, invite)
         identity = self.identity()
-        if identity["node_key"] == invite["publisher"]:
+        if identity["signer"] == invite["publisher"]:
             raise PeopleError("the publisher cannot join its own invitation")
         if app_id is not None and checked_app(app_id) != invite.get("appId"):
             raise PeopleError("this invitation belongs to another app")
         operation = operation_id(request_id or str(uuid.uuid5(
-            JOIN_NAMESPACE, invite["inviteId"] + ":" + identity["node_key"])))
+            JOIN_NAMESPACE, invite["inviteId"] + ":" + identity["signer"])))
         with self.journal.join_locked(invite["inviteId"]), self.journal.locked(operation):
             state = self.journal.load(operation)
             if state is not None:
@@ -132,8 +132,8 @@ class Invitations:
         for operation in self.journal.operations():
             state = self.journal.load(operation)
             if (state["kind"] == "join" and state.get("statement") == statement
-                    and state.get("recipient") == identity["node_key"]
-                    and state.get("deviceId") == identity["device_id"]):
+                    and state.get("recipient") == identity["signer"]
+                    and state.get("deviceId") == identity["stream"]):
                 return state
         return None
 
@@ -173,7 +173,7 @@ class Invitations:
                     return
                 if invitation_owner.defer_snapshot(self, state, error):
                     return
-                if error.status in (400, 401, 403, 404, 409, 422):
+                if not error.retryable:
                     state["status"] = "failed"
                     state["error"] = ("Invitation request was refused; it may already be used."
                                       if state["kind"] == "join" else "Invitation processing was refused.")

@@ -1,6 +1,6 @@
 # People compatibility contract
 
-People is a stable app, at 4.x. Its release follows the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
+People is a stable app, at 5.x. Its release follows the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
 
 A `stable` registry channel is a distribution lane. It does not change the app's declared stability or compatibility promise.
 
@@ -79,7 +79,7 @@ Breaking a supported command, JSON envelope, client interface, key layout or sto
 
 ## Version sources and release evidence
 
-`lastdb-app.json` and `client/package.json` produce the app release version. `scripts/check-app-versioning.py` checks their equality in the existing required source gate. Setup version 1, consent formats, owner API numbers and independently versioned dependencies are separate contracts and are not app release versions.
+`lastdb-app.json`, `package.json`, `client/package.json` and `rust/people-core/Cargo.toml` carry the app release version. Keep the `people-core` entry in `Cargo.lock` aligned. `scripts/check-app-versioning.py` checks their equality in the existing required source gate. Setup version 1, consent formats, owner API numbers and independently versioned dependencies are separate contracts and are not app release versions.
 
 The required workflow checks syntax, manifest definitions and command grammar. `.github/workflows/dev-sharing.yml` runs the real sharing operations on accepted source; Org's required loopback job exercises the saved binding and launcher with People and Brain. Review the actual applicable CI results before publication. A source check alone does not establish live compatibility.
 
@@ -89,3 +89,13 @@ Python client from pinned LastDB source, with operation IDs instead of app
 route strings. The app socket uses `/app/version`, `/app/read`, `/app/write`,
 and `/app/x/changes`; `APP_API_VERSION` remains the single compatibility
 version. The release also moves People’s JavaScript client to 4.0.0.
+
+## 5.0.0
+
+People 5 and its JavaScript client require a node serving LastDB app API 6
+with the mailbox extension. The Rust CLI uses SDK 7.8.0. The Python client
+comes from the matching source revision in `lastdb-python-sdk.json`.
+The signed contact and invitation fields, saved binding keys and setup
+identities stay the same. The consent envelope now carries an open read
+link with the `lastdb-read-v2.` prefix. A v1 link cannot be redeemed by
+this version. Keep People 4 available on app API 5.

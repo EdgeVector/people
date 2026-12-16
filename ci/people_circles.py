@@ -38,8 +38,8 @@ REFUSALS = (
     ("share_update_pending", "circle_update_pending"),
     ("mismatched sharing acknowledgement", "circle_ack_mismatch"),
     ("changed while you edited", "circle_revision_changed"),
-    ("POST /app/write", "circle_private_write_refused"),
-    ("POST /app/read", "circle_private_read_refused"),
+    ("POST /app/v6/write", "circle_private_write_refused"),
+    ("POST /app/v6/read", "circle_private_read_refused"),
 )
 
 
@@ -48,11 +48,12 @@ def declare(node, database, schema, *, expanded=False):
     fields = {"text": "Sample text."}
     if expanded:
         fields["caption"] = "Optional caption on the same record."
-    return node.call(f"/api/databases/{database}/apps/declare-schema", {
+    return node.call("/api/v2/apps/declare-schema", {
+        "database": database,
         "app_id": app_id, "schema": {
             "name": name, "descriptive_name": name, "purpose_statement": f"Disposable DEV {name} record.",
-            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}},
-            "fields": list(fields), "field_types": dict.fromkeys(fields, "String"), "field_descriptions": fields,
+            "record_keys": {"primary": {"kind": "hash"}},
+            "fields": {k: {"type": "string", "description": v} for k, v in fields.items()},
         },
     })["definition_id"]
 
@@ -76,10 +77,10 @@ NO_PERMISSION = "this node holds no permission to write in this database"
 
 def _write(node, database, update, mutation_id):
     """One generated `write` operation on the member's node."""
-    body = {"mutations": [owned_item(database, update)]}
+    body = {"database": database, "mutations": [owned_item(update)]}
     status, retry_after, raw = generated_exchange(
         node, "write", body, headers={"Idempotency-Key": mutation_id})
-    detail = "POST /app/write status=%s retry_after=%s %s body=%s" % (
+    detail = "POST /app/v6/write status=%s retry_after=%s %s body=%s" % (
         status, _mark(str(retry_after or "-")), _proposal(update), _body(raw))
     return status, retry_after, raw, detail
 
@@ -96,7 +97,7 @@ def submit(node, database, update, *, mutation_id=None):
     if status != 202:
         fail("circle_submission_http_%s_expected_202" % status, detail)
     body = decode_json(raw)
-    sequence = body.get("submission_sequence")
+    sequence = body.get("submission_seq")
     check(body.get("mutation_id") == mutation_id
           and body.get("status") == "pending" and type(sequence) is int and sequence > 0,
           "circle_submission_receipt",

@@ -41,8 +41,8 @@ def new_payload(identity, database, role, app_id):
     issued = now_ms()
     secret, voucher = secrets.token_hex(32), secrets.token_hex(32)
     return {
-        "version": 1, "inviteId": secrets.token_hex(32), "publisher": identity["node_key"],
-        "encryptionKey": identity["encryption_key"], "deviceId": identity["device_id"],
+        "version": 1, "inviteId": secrets.token_hex(32), "publisher": identity["signer"],
+        "encryptionKey": identity["encryption_key"], "deviceId": identity["stream"],
         "environment": identity["environment"], "databaseId": database, "role": role,
         "appId": app_id, "issuedAt": issued, "expiresAt": issued + LIFETIME_MS,
         "secret": secret, "voucher": voucher,

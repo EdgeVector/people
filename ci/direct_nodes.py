@@ -1,7 +1,7 @@
 """Compact sync, ops, and database sync state for one people-direct node.
 
 Secrets are removed with redact_secrets before any clip. Every LastDB fact here
-comes from a supported interface: the owner API (`GET /api/status`) and
+comes from a supported interface: the owner API (`GET /api/v2/status`) and
 `lastdb ops --json`. Nothing reads LastDB's own files in the node home, so a
 LastDB format change cannot break this report. failure_evidence adds the daemon
 log lines (the stderr file this CI opens itself) and the per-database sync
@@ -85,7 +85,7 @@ def cloud_sync(body):
 
 def owner_status(node):
     try:
-        return node.call("/api/status")
+        return node.call("/api/v2/status")
     except (OSError, OperationError):
         return None
 
@@ -120,7 +120,7 @@ def wanted(row):
         return False
     call = row["call"]
     refused = row.get("refused") if isinstance(row.get("refused"), dict) else {}
-    if "x/databases" in call or "/app/write" in call:
+    if "x/databases" in call or "/app/v6/write" in call:
         return True
     if not refused:
         return False

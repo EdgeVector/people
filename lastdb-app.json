@@ -1,7 +1,7 @@
 {
   "app_id": "people",
-  "app_api_version": 5,
-  "version": "4.0.4",
+  "app_api_version": 6,
+  "version": "5.0.0",
   "skills": {
     "people-find-contacts-and-databases": {
       "path": "skills/people-find-contacts-and-databases/SKILL.md",
@@ -36,238 +36,221 @@
       "name": "Person",
       "descriptive_name": "Person",
       "purpose_statement": "One person the owner has added. The hash coordinate person_id is the hash of node_key.",
-      "schema_type": "Hash",
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "fields": [
-        "person_id",
-        "node_key",
-        "contact_code",
-        "display_name",
-        "avatar",
-        "added_at"
-      ],
-      "field_types": {
-        "person_id": "String",
-        "node_key": "String",
-        "contact_code": "String",
-        "display_name": "String",
-        "avatar": "String",
-        "added_at": "DateTime"
-      },
-      "field_descriptions": {
-        "person_id": "Stable id of this person: the hash of node_key.",
-        "node_key": "Node key of this person. person_id is its hash.",
-        "contact_code": "Code another person uses to add this contact.",
-        "display_name": "Name shown for this person.",
-        "avatar": "Inline thumbnail.",
-        "added_at": "When this person was added, RFC 3339."
+      "fields": {
+        "person_id": {
+          "type": "string",
+          "description": "Stable id of this person: the hash of node_key."
+        },
+        "node_key": {
+          "type": "string",
+          "description": "Node key of this person. person_id is its hash."
+        },
+        "contact_code": {
+          "type": "string",
+          "description": "Code another person uses to add this contact."
+        },
+        "display_name": {
+          "type": "string",
+          "description": "Name shown for this person."
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Inline thumbnail."
+        },
+        "added_at": {
+          "type": "date_time",
+          "description": "When this person was added, RFC 3339."
+        }
       }
     },
     {
       "name": "AddressBookEntry",
       "descriptive_name": "Address Book Entry",
       "purpose_statement": "A keyed reference to a verified contact.",
-      "schema_type": "HashRange",
       "record_keys": {
         "primary": {
           "kind": "hash_range",
-          "range_type": "String"
+          "range_type": "string"
         }
       },
-      "fields": [
-        "person_id"
-      ],
-      "field_types": {
-        "person_id": "String"
-      },
-      "field_descriptions": {
-        "person_id": "Primary key of the private Person record."
+      "fields": {
+        "person_id": {
+          "type": "string",
+          "description": "Primary key of the private Person record."
+        }
       }
     },
     {
       "name": "SharingUpdate",
       "descriptive_name": "Sharing Update",
       "purpose_statement": "The last pending People sharing update for one database.",
-      "schema_type": "Hash",
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "fields": [
-        "request"
-      ],
-      "field_types": {
-        "request": "String"
-      },
-      "field_descriptions": {
-        "request": "The exact pending revision and member configuration."
+      "fields": {
+        "request": {
+          "type": "string",
+          "description": "The exact pending revision and member configuration."
+        }
       }
     },
     {
       "name": "Circle",
       "descriptive_name": "Circle",
       "purpose_statement": "One private reusable circle. The range coordinate is circle_id.",
-      "schema_type": "HashRange",
       "record_keys": {
         "primary": {
           "kind": "hash_range",
-          "range_type": "String"
+          "range_type": "string"
         }
       },
-      "fields": [
-        "circle_id",
-        "name",
-        "members",
-        "links"
-      ],
-      "field_types": {
-        "circle_id": "String",
-        "name": "String",
-        "members": "String",
-        "links": "String"
-      },
-      "field_descriptions": {
-        "circle_id": "Stable identifier of this circle.",
-        "name": "Name the owner gave this circle.",
-        "members": "Node keys of the verified contacts in this circle.",
-        "links": "Write scope of this circle on each linked database."
+      "fields": {
+        "circle_id": {
+          "type": "string",
+          "description": "Stable identifier of this circle."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name the owner gave this circle."
+        },
+        "members": {
+          "type": "string",
+          "description": "Node keys of the verified contacts in this circle."
+        },
+        "links": {
+          "type": "string",
+          "description": "Write scope of this circle on each linked database."
+        }
       }
     },
     {
       "name": "DatabaseUpdate",
       "descriptive_name": "Database update",
       "purpose_statement": "Circle update progress for one owned database. The range coordinate is database_id.",
-      "schema_type": "HashRange",
       "record_keys": {
         "primary": {
           "kind": "hash_range",
-          "range_type": "String"
+          "range_type": "string"
         }
       },
-      "fields": [
-        "database_id",
-        "pending",
-        "operation"
-      ],
-      "field_types": {
-        "database_id": "String",
-        "pending": "Boolean",
-        "operation": "String"
-      },
-      "field_descriptions": {
-        "database_id": "Stable identifier of the database.",
-        "pending": "Whether a circle update for this database is unfinished.",
-        "operation": "The latest approved sharing operation on this database and its outcome."
+      "fields": {
+        "database_id": {
+          "type": "string",
+          "description": "Stable identifier of the database."
+        },
+        "pending": {
+          "type": "boolean",
+          "description": "Whether a circle update for this database is unfinished."
+        },
+        "operation": {
+          "type": "string",
+          "description": "The latest approved sharing operation on this database and its outcome."
+        }
       }
     },
     {
       "name": "CirclePolicy",
       "descriptive_name": "Circle policy",
       "purpose_statement": "People circles granting access to one named database.",
-      "schema_type": "Hash",
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "fields": [
-        "circles"
-      ],
-      "field_types": {
-        "circles": "String"
-      },
-      "field_descriptions": {
-        "circles": "The circle names, member identities and schema write scopes."
+      "fields": {
+        "circles": {
+          "type": "string",
+          "description": "The circle names, member identities and schema write scopes."
+        }
       }
     },
     {
       "name": "SharingRequest",
       "descriptive_name": "Sharing request",
       "purpose_statement": "One app proposal and its owner-approved sharing outcome.",
-      "schema_type": "Hash",
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "fields": [
-        "request"
-      ],
-      "field_types": {
-        "request": "String"
-      },
-      "field_descriptions": {
-        "request": "The exact app declaration and its sharing outcome."
+      "fields": {
+        "request": {
+          "type": "string",
+          "description": "The exact app declaration and its sharing outcome."
+        }
       }
     },
     {
       "name": "PendingSharingRequest",
       "descriptive_name": "Pending sharing request",
       "purpose_statement": "One app proposal awaiting the owner's sharing decision.",
-      "schema_type": "HashRange",
       "record_keys": {
         "primary": {
           "kind": "hash_range",
-          "range_type": "String"
+          "range_type": "string"
         }
       },
-      "fields": [
-        "request_id",
-        "app_id",
-        "database_id"
-      ],
-      "field_types": {
-        "request_id": "String",
-        "app_id": "String",
-        "database_id": "String"
-      },
-      "field_descriptions": {
-        "request_id": "Stable identifier of the saved sharing request.",
-        "app_id": "Label of the app that proposed the sharing request.",
-        "database_id": "Stable identifier of the database in the proposal."
+      "fields": {
+        "request_id": {
+          "type": "string",
+          "description": "Stable identifier of the saved sharing request."
+        },
+        "app_id": {
+          "type": "string",
+          "description": "Label of the app that proposed the sharing request."
+        },
+        "database_id": {
+          "type": "string",
+          "description": "Stable identifier of the database in the proposal."
+        }
       }
     },
     {
       "name": "DatabaseSetup",
       "descriptive_name": "Database setup",
       "purpose_statement": "Progress for a database provisioned from a named People setup.",
-      "schema_type": "Hash",
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "fields": [
-        "database_id",
-        "ready"
-      ],
-      "field_types": {
-        "database_id": "String",
-        "ready": "Boolean"
-      },
-      "field_descriptions": {
-        "database_id": "Stable ID of the database chosen for this setup.",
-        "ready": "Whether People confirmed the complete schema setup."
+      "fields": {
+        "database_id": {
+          "type": "string",
+          "description": "Stable ID of the database chosen for this setup."
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "Whether People confirmed the complete schema setup."
+        }
       }
     },
     {
       "name": "DatabaseApp",
       "descriptive_name": "Database App",
       "purpose_statement": "An installed app and command for one organization's LastDB database, keyed by organization name and app ID.",
-      "schema_type": "HashRange",
       "record_keys": {
-        "primary": {"kind": "hash_range", "range_type": "String"}
+        "primary": {
+          "kind": "hash_range",
+          "range_type": "string"
+        }
       },
-      "fields": ["database_id", "command"],
-      "field_types": {"database_id": "String", "command": "String"},
-      "field_descriptions": {
-        "database_id": "Stable ID of the selected owned database.",
-        "command": "Installed app command to run against that database."
+      "fields": {
+        "database_id": {
+          "type": "string",
+          "description": "Stable ID of the selected owned database."
+        },
+        "command": {
+          "type": "string",
+          "description": "Installed app command to run against that database."
+        }
       }
     }
   ],
@@ -296,11 +279,20 @@
       "people/DatabaseSetup",
       "people/DatabaseApp"
     ],
-    "extensions": ["databases", "mailbox"]
+    "extensions": [
+      "databases",
+      "mailbox"
+    ]
   },
   "install": {
     "prepare": [
-      {"argv": ["bash", "scripts/registry-prepare.sh"], "timeout_s": 600}
+      {
+        "argv": [
+          "bash",
+          "scripts/registry-prepare.sh"
+        ],
+        "timeout_ms": 600000
+      }
     ],
     "links": [
       {
@@ -314,7 +306,7 @@
           "./dist/people",
           "check"
         ],
-        "timeout_s": 15
+        "timeout_ms": 15000
       }
     ]
   }

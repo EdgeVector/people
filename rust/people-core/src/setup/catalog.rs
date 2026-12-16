@@ -32,24 +32,23 @@ fn matches_definition(row: &Value, request: &Value) -> bool {
     let Some(fields) = row["fields"].as_array() else {
         return false;
     };
-    row["state"] == "Available"
+    row["state"] == "available"
         && row["owner_app_id"] == request["app_id"]
         && row["definition_id"].as_str().is_some_and(is_hex)
         && row.get("file_required").unwrap_or(&Value::Bool(false))
             == expected.get("file_required").unwrap_or(&Value::Bool(false))
         && keys["primary"] == expected["record_keys"]["primary"]
         && keys.get("alternates").is_none()
-        && ["descriptive_name", "purpose_statement", "schema_type"]
+        && ["descriptive_name", "purpose_statement"]
             .iter()
             .all(|&field| row[field] == expected[field])
-        && expected["fields"].as_array().is_some_and(|required| {
-            required.iter().all(|field| {
-                fields.contains(field)
-                    && field.as_str().is_some_and(|name| {
-                        ["field_types", "field_descriptions"]
-                            .iter()
-                            .all(|&kind| row[kind][name] == expected[kind][name])
-                    })
+        && expected["fields"].as_object().is_some_and(|required| {
+            required.iter().all(|(name, field)| {
+                fields
+                    .iter()
+                    .any(|item| item.as_str() == Some(name.as_str()))
+                    && row["field_types"][name] == field["type"]
+                    && row["field_descriptions"][name] == field["description"]
             })
         })
 }

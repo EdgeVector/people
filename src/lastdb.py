@@ -27,8 +27,9 @@ class LastDBError(PeopleError):
         self.detail = message if isinstance(message, str) and message else "request failed"
         self.index = error.get("index")
         self.reason = error.get("reason")
+        self.retryable = error.get("retryable") is True
         self.error_detail = error.get("detail") if isinstance(error.get("detail"), dict) else None
-        # Seconds from Retry-After, or from the detail's retry_after_ms. None means no hint.
+        # Seconds from Retry-After, or from the error's retry_after_ms. None means no hint.
         self.retry_after = retry_after
         super().__init__(f"{method} {path} returned HTTP {status} ({self.detail})")
 
@@ -62,16 +63,15 @@ def first_snapshot_pending(error):
 def grant_busy(error):
     """HTTP 503 code busy from the databases grant operation. Retry it."""
     return (isinstance(error, LastDBError) and error.status == 503
-            and error.code == BUSY and error.path == "/app/x/databases")
+            and error.code == BUSY and error.path == "/app/v6/x/databases")
 
 
 def retry_after_seconds(header, body):
-    """Seconds to wait, from a Retry-After header or the error detail's retry_after_ms."""
+    """Seconds to wait, from a Retry-After header or the error's retry_after_ms."""
     if isinstance(header, str) and header.strip().isdigit():
         return int(header.strip())
     error = body.get("error") if isinstance(body, dict) else None
-    detail = error.get("detail") if isinstance(error, dict) else None
-    millis = detail.get("retry_after_ms") if isinstance(detail, dict) else None
+    millis = error.get("retry_after_ms") if isinstance(error, dict) else None
     if type(millis) is int and millis >= 0:
         return (millis + 999) // 1000
     return None
@@ -122,12 +122,12 @@ def record_mutation(schema, key, fields, previous):
 
 def read_result(item):
     """Translate a contract-validated ReadResult into People's record view."""
-    if set(item) == {"error"}:
-        raise LastDBError("POST", "/app/read", 200, item)
+    if item.get("kind") == "error":
+        raise LastDBError("POST", "/app/v6/read", 200, item)
     cursor = item.get("next_cursor")
-    if "records" in item:
+    if item.get("kind") == "records":
         return {"records": [record_row(row) for row in item["records"]], "next_cursor": cursor}
-    if "keys" in item:
+    if item.get("kind") == "keys":
         return {"keys": item["keys"], "next_cursor": cursor}
     raise PeopleError("LastDB returned an unsupported read result")
 
@@ -135,7 +135,7 @@ def read_result(item):
 def record_row(record):
     """Map a contract `Record` to People's internal field names."""
     row = {"fields": record["record"], "revision": record["revision"],
-           "key": record["key"], "file": record["file"]}
+           "key": record["key"], "file": record["file"], "inline_file": record["inline_file"]}
     for name in ("created_by", "updated_by"):
         if name in record:
             row[name] = record[name]
@@ -239,11 +239,20 @@ class LastDB:
         return self.call("databases", body, request_id=request_id)
 
     def read(self, reads):
-        return [read_result(item) for item in self.call("read", {"reads": reads})["results"]]
+        if not reads:
+            return []
+        items = [dict(row, kind="range", range=dict(row["range"], kind="all"))
+                 if "range" in row else dict(row, kind="key") for row in reads]
+        results = []
+        for start in range(0, len(items), 64):
+            results.extend(self.call("read", {"reads": items[start:start + 64]})["results"])
+        if len(results) != len(items):
+            raise PeopleError("LastDB returned incomplete read results")
+        return [read_result(item) for item in results]
 
     def write(self, mutations):
-        if not mutations:
-            raise PeopleError("a write holds at least one mutation")
+        if not mutations or len(mutations) > 1024:
+            raise PeopleError("a write holds between 1 and 1024 mutations")
         # People requires an applied write; a pending proposal does not create its record.
         body = self.call("write", {"mutations": mutations})
         if body.get("status") != "applied":

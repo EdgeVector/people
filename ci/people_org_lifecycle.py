@@ -183,7 +183,7 @@ def member_ended(publisher, ana, cam, dan, database, expected, keys, end):
 def known(node, database):
     """The newest snapshot this node knows for the database, or None.
 
-    Read from the owner API (`GET /api/status`, `status.cloud_sync.databases.<id>.snapshot`:
+    Read from the owner API (`GET /api/v2/status`, `status.cloud_sync.databases.<id>.snapshot`:
     state, seq, streams, files), never from files in the node home.
     """
     cloud = cloud_sync(owner_status(node)) or {}

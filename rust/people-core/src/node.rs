@@ -52,8 +52,8 @@ impl Node {
             .with_timeout(Duration::from_secs(5))
             .check_version()
             .map_err(|err| match err {
-                lastdb_app_client::Error::Api(_) => operation_error("GET /app/version", err),
-                _ => anyhow!("People requires a LastDB node that speaks app API 5 ({err})"),
+                lastdb_app_client::Error::Api(_) => operation_error("GET /app/v6/version", err),
+                _ => anyhow!("People requires a LastDB node that speaks app API 6 ({err})"),
             })?;
         let version = serde_json::to_value(v)?;
         ensure!(
@@ -76,7 +76,7 @@ impl Node {
         Ok(serde_json::to_value(
             self.client
                 .databases(&serde_json::from_value(body)?, &options)
-                .map_err(|e| operation_error("POST /app/x/databases", e))?,
+                .map_err(|e| operation_error("POST /app/v6/x/databases", e))?,
         )?)
     }
     pub fn mailbox(&self, action: &str, mut body: Value) -> Result<Value> {
@@ -88,34 +88,53 @@ impl Node {
         Ok(serde_json::to_value(
             self.client
                 .mailbox(&serde_json::from_value(body)?, &CallOptions::NONE)
-                .map_err(|e| operation_error("POST /app/x/mailbox", e))?,
+                .map_err(|e| operation_error("POST /app/v6/x/mailbox", e))?,
         )?)
     }
-    pub fn read(&self, reads: Vec<Value>) -> Result<Vec<Value>> {
+    pub fn read(&self, mut reads: Vec<Value>) -> Result<Vec<Value>> {
         if reads.is_empty() {
             return Ok(vec![]);
         }
-        let n = reads.len();
+        for item in &mut reads {
+            if let Some(range) = item.get_mut("range") {
+                range["kind"] = json!("all");
+                item["kind"] = json!("range");
+            } else {
+                item["kind"] = json!("key");
+            }
+        }
+        let mut results = Vec::with_capacity(reads.len());
+        for batch in reads.chunks(64) {
+            results.extend(self.read_batch(batch)?);
+        }
+        Ok(results)
+    }
+    fn read_batch(&self, reads: &[Value]) -> Result<Vec<Value>> {
         let reply = self
             .client
             .read(
                 &serde_json::from_value(json!({"reads":reads}))?,
                 &CallOptions::NONE,
             )
-            .map_err(|e| operation_error("POST /app/read", e))?;
+            .map_err(|e| operation_error("POST /app/v6/read", e))?;
         let mut result = serde_json::to_value(reply)?;
         let rows = result["results"]
             .as_array_mut()
             .context("missing read results")?;
-        ensure!(rows.len() == n, "incomplete read results");
+        ensure!(rows.len() == reads.len(), "incomplete read results");
         for row in rows.iter_mut() {
-            if let Some(error) = row.get("error") {
+            if row["kind"] == "error" {
+                let error = &row["error"];
                 bail!(
-                    "POST /app/read returned HTTP 200 ({})",
+                    "POST /app/v6/read returned HTTP 200 ({})",
                     string(error, "message")?
                 )
             }
-            if let Some(records) = row["records"].as_array_mut() {
+            ensure!(
+                matches!(row["kind"].as_str(), Some("records" | "keys")),
+                "unsupported read result"
+            );
+            if let Some(records) = row.get_mut("records").and_then(Value::as_array_mut) {
                 for record in records {
                     let fields = record["record"].take();
                     record["fields"] = fields;
@@ -166,7 +185,7 @@ impl Node {
                 &serde_json::from_value(json!({"mutations":mutations}))?,
                 &CallOptions::NONE,
             )
-            .map_err(|e| operation_error("POST /app/write", e))?;
+            .map_err(|e| operation_error("POST /app/v6/write", e))?;
         let value = serde_json::to_value(reply)?;
         ensure!(
             value["status"] == "applied",

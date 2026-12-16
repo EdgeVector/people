@@ -54,7 +54,7 @@ def prepare():
         declaration = root / "declaration.json"
         with running(node):
             probe_compatibility(node)
-            version = node.call("/api/version")
+            version = node.call("/api/v2/version")
             require(version["app_api_version"] == APP_API_VERSION, "people_prepare_api_version")
             lastdb = LastDB(home, programs.directory / "lastdb")
             app = PeopleApp(lastdb, parse_grant_length(DEFAULT_GRANT_LENGTH))

@@ -42,11 +42,15 @@ def read_json_dict(path, message):
 def load_installed_app(app, command):
     current = apps_root_dir() / app / "current"
     receipt = read_json_dict(current / "lastdb-app-install.json", f"app '{app}' is not installed")
-    if receipt.get("inactive") is True:
+    if type(receipt.get("version")) is not int or receipt["version"] != 1:
+        raise PeopleError(f"app '{app}' has an unsupported install receipt")
+    if receipt.get("inactive") is not False:
         raise PeopleError(f"app '{app}' is inactive and cannot prepare database schemas")
     source_dir = current / "source"
     manifest = read_json_dict(source_dir / "lastdb-app.json", f"app '{app}' has an invalid manifest")
-    if manifest.get("app_id") != app:
+    if (manifest.get("app_id") != app or receipt.get("app_id") != app
+            or not isinstance(manifest.get("version"), str)
+            or receipt.get("app_version") != manifest["version"]):
         raise PeopleError(f"app '{app}' has an invalid manifest")
     links = (manifest.get("install") or {}).get("links") or []
     matched = isinstance(links, list) and any(

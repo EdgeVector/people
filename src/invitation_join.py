@@ -23,11 +23,11 @@ def initialize(service, state, identity):
     request = {
         "version": 1, "inviteId": invite["inviteId"],
         "inviteHash": digest(state["statement"].encode()), "requestId": state["operationId"],
-        "secret": invite["secret"], "nodeKey": identity["node_key"],
+        "secret": invite["secret"], "nodeKey": identity["signer"],
         "encryptionKey": identity["encryption_key"],
     }
-    state["recipient"] = identity["node_key"]
-    state["deviceId"] = identity["device_id"]
+    state["recipient"] = identity["signer"]
+    state["deviceId"] = identity["stream"]
     state["requestObject"] = service.mailbox.seal(
         REQUEST, request, invite["encryptionKey"], invite["requestAddress"], now_ms())
     state["status"] = "waiting"
@@ -36,7 +36,7 @@ def initialize(service, state, identity):
 
 def process(service, state):
     identity = service.identity()
-    if identity["node_key"] != state["recipient"] or identity["device_id"] != state["deviceId"]:
+    if identity["signer"] != state["recipient"] or identity["stream"] != state["deviceId"]:
         raise PeopleError("this join belongs to another recipient device")
     invite = state["invite"]
     if now_ms() >= invite["expiresAt"]:
@@ -76,7 +76,7 @@ def request_and_receive(service, state):
             or grant.get("until_ms") != invite["expiresAt"]):
         raise PeopleError("acceptance names a different grant")
     link = response.get("link")
-    if not isinstance(link, str) or not link.startswith("lastdb-read-v1."):
+    if not isinstance(link, str) or not link.startswith("lastdb-read-v2."):
         raise PeopleError("acceptance contains invalid join material")
     state["acceptance"], state["status"] = response, "downloading"
     service.journal.save(state)
@@ -97,13 +97,13 @@ def materialize(service, state):
             state["name"] = None
             service.journal.save(state)
             database = accept(service, state)
-        if database.get("id") != invite["databaseId"] or database.get("publisher") != invite["publisher"]:
+        if database.get("id") != invite["databaseId"] or database.get("owner") != invite["publisher"]:
             raise PeopleError("LastDB accepted a different publisher or database")
         state["attached"] = True
         service.journal.save(state)
     rows = service.node.databases("list")["databases"]
     database = next((row for row in rows if row.get("id") == invite["databaseId"]), None)
-    if (not database or database.get("publisher") != invite["publisher"]
+    if (not database or database.get("owner") != invite["publisher"]
             or database.get("state") != "ready" or not permission_ready(database.get("may"), invite["role"])):
         return
     # Native materialization has verified the ordinary log/grant. A publisher

@@ -70,7 +70,8 @@ def prove_content(publisher, recipient, database):
     await_text(recipient, database, "member-note", "Member updated")
     original = record(recipient, database, "publisher-note")
     forbidden = {**update, "key": {"hash": "publisher-note"}, "revision": original["revision"]}
-    code, _retry_after, raw = generated_exchange(recipient, "write", {"mutations": [forbidden]})
+    forbidden.pop("database")
+    code, _retry_after, raw = generated_exchange(recipient, "write", {"database": database, "mutations": [forbidden]})
     require(code == 403 and b"not_record_creator" in raw, "people_invitation_creator_protection")
 
 

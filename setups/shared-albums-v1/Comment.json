@@ -4,36 +4,35 @@
     "name": "social/Comment",
     "descriptive_name": "Comment",
     "purpose_statement": "A comment on one record in any canonical database.",
-    "schema_type": "HashRange",
     "record_keys": {
       "primary": {
         "kind": "hash_range",
-        "range_type": "String"
+        "range_type": "string"
       }
     },
-    "fields": [
-      "target",
-      "author_id",
-      "social_comment_text",
-      "created_at"
-    ],
-    "field_types": {
+    "fields": {
       "target": {
-        "Object": {
-          "database": "String",
-          "schema": "String",
-          "key": "String"
-        }
+        "type": {
+          "object": {
+            "database": "string",
+            "schema": "string",
+            "key": "string"
+          }
+        },
+        "description": "The record this comment is about: database, schema, and key."
       },
-      "author_id": "String",
-      "social_comment_text": "String",
-      "created_at": "DateTime"
-    },
-    "field_descriptions": {
-      "target": "The record this comment is about: database, schema, and key.",
-      "author_id": "person_id of the author.",
-      "social_comment_text": "Comment text.",
-      "created_at": "When the comment was written, RFC 3339."
+      "author_id": {
+        "type": "string",
+        "description": "person_id of the author."
+      },
+      "social_comment_text": {
+        "type": "string",
+        "description": "Comment text."
+      },
+      "created_at": {
+        "type": "date_time",
+        "description": "When the comment was written, RFC 3339."
+      }
     }
   }
 }

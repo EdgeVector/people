@@ -20,8 +20,8 @@ function resolveSocketPath(home) {
   return socket;
 }
 
-// Content calls use the generated LastDbClient from the LastDB SDK 5.x line. The
-// app API compatibility check is exactly API 5. CI builds the
+// Content calls use the generated LastDbClient from the LastDB SDK 7.8 line. The
+// app API compatibility check is exactly API 6. CI builds the
 // package from the LastDB release under test. Requests and replies are the contract types.
 async function connect(options) {
   const sdk = await import(pathToFileURL(join(process.env.LASTDB_APP_SDK, 'dist', 'index.js')).href);
@@ -74,12 +74,12 @@ try {
     case 'read': {
       const root = await connect({ appId: input.appId ?? 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
       const { results: [page] } = await root.read({ reads: [{
-        database: input.database,
+        kind: 'key', database: input.database,
         schema: input.schema,
         key: { hash: input.key },
       }] });
       // A read item answers a ReadRecordsPage or its own ErrorEnvelope.
-      if (!page || 'error' in page || page.records.length !== 1) {
+      if (page?.kind !== 'records' || page.records.length !== 1) {
         throw new Error('read failed');
       }
       const row = page.records[0];
@@ -98,7 +98,8 @@ try {
       const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
       try {
         // WriteResult (200, applied) or WritePending (202, pending).
-        result = await root.write({ mutations: [input.item] });
+        const { database, ...mutation } = input.item;
+        result = await root.write({ database, mutations: [mutation] });
       } catch (error) {
         // An AppApiError carries the contract Error: HTTP 403, code permission_denied.
         if (!error || error.status !== 403 || error.code !== 'permission_denied') throw error;
@@ -108,7 +109,7 @@ try {
     }
     case 'write-status': {
       const root = await connect({ appId: 'people-dev-sdk', socketPath: resolveSocketPath(dataDir) });
-      // One DatabasesStatusReply ({ ok, mutation_id, status }) per id.
+      // One DatabasesStatusReply ({ mutation_id, status }) per id.
       result = await Promise.all(input.ids.map((id) => root.databasesWriteStatusAction({
         action: 'write_status', database: input.database, mutation_id: id,
       })));

@@ -5,7 +5,7 @@ const JOIN_NAMESPACE: Uuid = Uuid::from_u128(0x9342d6df_153e_48fb_a943_44a24c3c2
 impl Service<'_> {
     pub(super) fn join(&self, a: &Value, statement: &str, i: &Value) -> Result<Value> {
         let identity = self.identity()?;
-        let node = string(identity, "node_key")?;
+        let node = string(identity, "signer")?;
         ensure!(
             i["publisher"] != node,
             "the publisher cannot join its own invitation"
@@ -36,7 +36,7 @@ impl Service<'_> {
                 if s["kind"] == "join"
                     && s["statement"] == statement
                     && s["recipient"] == node
-                    && s["deviceId"] == identity["device_id"]
+                    && s["deviceId"] == identity["stream"]
                 {
                     self.journal
                         .save(&json!({"kind":"alias","operationId":id,"target":other}))?;
@@ -54,7 +54,7 @@ impl Service<'_> {
         let state = json!({
             "kind": "join", "operationId": id, "invite": i, "statement": statement,
             "status": "waiting", "name": name, "recipient": node,
-            "deviceId": identity["device_id"], "requestObject": object
+            "deviceId": identity["stream"], "requestObject": object
         });
         // The worker handles all network activity after this durable local request.
         self.journal.save(&state)?;
@@ -77,7 +77,7 @@ impl Service<'_> {
     pub(super) fn process_join(&self, s: &mut Value) -> Result<()> {
         let identity = self.identity()?;
         ensure!(
-            identity["node_key"] == s["recipient"] && identity["device_id"] == s["deviceId"],
+            identity["signer"] == s["recipient"] && identity["stream"] == s["deviceId"],
             "this join belongs to another recipient device"
         );
         if expired(&s["invite"])? {
@@ -128,7 +128,7 @@ impl Service<'_> {
         ensure!(
             r["link"]
                 .as_str()
-                .is_some_and(|l| l.starts_with("lastdb-read-v1.")),
+                .is_some_and(|l| l.starts_with("lastdb-read-v2.")),
             "acceptance contains invalid join material"
         );
         s["acceptance"] = r;
@@ -160,8 +160,7 @@ impl Service<'_> {
             };
             let db = &reply["database"];
             ensure!(
-                db["id"] == s["invite"]["databaseId"]
-                    && db["publisher"] == s["invite"]["publisher"],
+                db["id"] == s["invite"]["databaseId"] && db["owner"] == s["invite"]["publisher"],
                 "LastDB accepted a different publisher or database"
             );
             s["attached"] = json!(true);
@@ -175,7 +174,7 @@ impl Service<'_> {
         else {
             return Ok(());
         };
-        if db["publisher"] != i["publisher"]
+        if db["owner"] != i["publisher"]
             || db["state"] != "ready"
             || !permission(&db["may"], string(i, "role")?)
         {

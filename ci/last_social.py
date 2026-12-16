@@ -109,7 +109,7 @@ def round_trip(node, database, samples):
     """One write of every sample, then one keyed read, then a local compare."""
     prepared = [prepare(database, schema, key, record) for schema, key, record in samples]
     written = content_json(node, "write", {
-        "mutations": [item["mutation"] for item in prepared],
+        "database": database, "mutations": [item["mutation"] for item in prepared],
     })
     require(written.get("status") == "applied" and written.get("written") == len(prepared), "last_social_write")
     page = content_json(node, "read", {"reads": [item["read"] for item in prepared]})
@@ -127,22 +127,20 @@ def prepare(database, schema, key, record):
     key_value = key if isinstance(key, dict) else {"hash": key}
     update = {"schema": schema, "key_value": key_value, "mutation_type": "create", "record": record}
     return {
-        "schema": schema, "record": record, "mutation": owned_item(database, update),
-        "read": {"database": database, "schema": schema, "key": record_key(key_value)},
+        "schema": schema, "record": record, "mutation": owned_item(update),
+        "read": {"kind": "key", "database": database, "schema": schema, "key": record_key(key_value)},
     }
 
 
 def add_place(node, database):
     schema = json.loads((ROOT / "setups/last-social-v1/Post.json").read_text())
     body = schema["schema"]
-    body["fields"].append("place")
-    body["field_types"]["place"] = "String"
-    body["field_descriptions"]["place"] = "Optional place name."
-    reply = node.call("/api/databases/%s/apps/declare-schema" % database, schema)
+    body["fields"]["place"] = {"type": "string", "description": "Optional place name."}
+    reply = node.call("/api/v2/apps/declare-schema", dict(schema, database=database))
     upgraded = reply["definition_id"]
     row = schema_row(node, database, POST)
     fields = row.get("fields") or []
-    require(set(fields) >= set(body["fields"]) and row.get("field_types", {}).get("place") == "String"
+    require(set(fields) >= set(body["fields"]) and row.get("field_types", {}).get("place") == "string"
             and row.get("definition_id") == upgraded, "last_social_field_union",
             detail=str(sorted(fields)))
     return upgraded, sorted(fields)
@@ -150,8 +148,8 @@ def add_place(node, database):
 
 def refuse_type_change(node, database):
     schema = json.loads((ROOT / "setups/last-social-v1/Post.json").read_text())
-    schema["schema"]["field_types"]["kind"] = "Integer"
-    status, raw = exchange(node, "POST", "/api/databases/%s/apps/declare-schema" % database, schema)
+    schema["schema"]["fields"]["kind"]["type"] = "integer"
+    status, raw = exchange(node, "POST", "/api/v2/apps/declare-schema", dict(schema, database=database))
     text = error_text(raw)
     require(status == 409 and BREAKING in text and "changed type" in text,
             "last_social_type_change", detail="HTTP %s %s" % (status, text[:400]))

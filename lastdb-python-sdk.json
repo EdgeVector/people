@@ -1,7 +1,7 @@
 {
-  "app_api_version": 5,
+  "app_api_version": 6,
   "source": "https://github.com/EdgeVector/lastdb.git",
-  "revision": "830a6554a934c99672c97ceee6fc7ed6b564513b",
+  "revision": "eedac232a4b3f37ea0535dc4b937a3f0d06a02d9",
   "generator": "scripts/ci/python_sdk_gen.py",
   "output": "src/lastdb_app_python.py",
   "minimum_python": "3.9"

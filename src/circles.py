@@ -50,7 +50,7 @@ class Circles:
     def schemas(self, database):
         rows = self.node.databases("schemas", database=database, include_definition_ids=True)
         return {row["name"]: row["definition_id"] for row in rows["schemas"]
-                if row.get("definition_id") and row.get("state") == "Available"}
+                if row.get("definition_id") and row.get("state") == "available"}
 
     def load(self, database):
         previous = self.node.get_record(SCHEMA, database)

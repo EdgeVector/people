@@ -16,17 +16,18 @@ from pathlib import Path
 from typing import Any, Literal, Mapping, Optional, TypedDict, Union
 from urllib.parse import quote, urlencode
 
-ERROR_HTTP_STATUS = {'birth_pending': 503,
- 'busy': 503,
+ERROR_HTTP_STATUS = {'busy': 503,
  'cas_conflict': 409,
  'compaction_behind': 503,
  'conflict': 409,
+ 'creation_pending': 503,
  'expected_state_mismatch': 409,
  'field_value_too_large': 413,
  'internal': 500,
  'invalid_request': 400,
  'invalid_share_configuration': 400,
  'key_filling': 400,
+ 'needs_upgrade': 409,
  'no_cloud_account': 409,
  'not_found': 404,
  'not_record_creator': 403,
@@ -42,12 +43,13 @@ ERROR_HTTP_STATUS = {'birth_pending': 503,
  'upgrading': 503,
  'version_mismatch': 409,
  'write_resource_limit': 503}
-APP_API_VERSION = 5
+APP_API_VERSION = 6
 SOCKET_RULE = {'app_env': 'LASTDB_APP',
  'app_socket': 'apps.sock',
  'default_home': '.lastdb',
- 'description': 'The socket path is path_env when set and not empty. Else it is '
-                '<home>/owner_socket, where <home> is home_env when set and not empty, else '
+ 'description': 'An explicit client path takes precedence, followed by nonempty path_env. '
+                'AppClient in Rust and TypeScript defaults to <home>/app_socket. Owner and legacy '
+                'clients default to <home>/owner_socket. The home is nonempty home_env or '
                 "default_home under the user's home directory. A leading ~/ in either variable is "
                 "the user's home directory. The app id sent as X-LastDB-App is the caller's "
                 'choice, else app_env when set and not empty.',
@@ -69,7 +71,7 @@ ROUTES = {'appBind': {'action_replies': {},
                                                                     'type': 'string'}}},
              'headers': ['X-LastDB-App', 'X-LastDB-Client', 'X-LastDB-Consumer-Pid'],
              'method': 'POST',
-             'path': '/app/x/app_bind',
+             'path': '/app/v6/x/app_bind',
              'path_params': {},
              'query_params': {},
              'replies': {'200': 'AppBindExtensionReply',
@@ -94,7 +96,7 @@ ROUTES = {'appBind': {'action_replies': {},
                                                        'schema': {'type': 'string'}}},
                  'headers': ['X-LastDB-App', 'X-LastDB-Client'],
                  'method': 'GET',
-                 'path': '/app/features',
+                 'path': '/app/v6/features',
                  'path_params': {},
                  'query_params': {},
                  'replies': {'200': 'AppFeaturesReply',
@@ -119,7 +121,7 @@ ROUTES = {'appBind': {'action_replies': {},
                                                       'schema': {'type': 'string'}}},
                 'headers': ['X-LastDB-App', 'X-LastDB-Client'],
                 'method': 'GET',
-                'path': '/app/version',
+                'path': '/app/v6/version',
                 'path_params': {},
                 'query_params': {},
                 'replies': {'200': 'AppVersionReply',
@@ -144,7 +146,7 @@ ROUTES = {'appBind': {'action_replies': {},
                                                    'schema': {'type': 'string'}}},
              'headers': ['X-LastDB-App', 'X-LastDB-Client'],
              'method': 'POST',
-             'path': '/app/x/changes',
+             'path': '/app/v6/x/changes',
              'path_params': {},
              'query_params': {},
              'replies': {'200': 'ChangesReply',
@@ -188,7 +190,7 @@ ROUTES = {'appBind': {'action_replies': {},
                                                      'schema': {'type': 'string'}}},
                'headers': ['Idempotency-Key', 'X-LastDB-App', 'X-LastDB-Client'],
                'method': 'POST',
-               'path': '/app/x/databases',
+               'path': '/app/v6/x/databases',
                'path_params': {},
                'query_params': {},
                'replies': {'200': 'DatabasesReply',
@@ -220,7 +222,7 @@ ROUTES = {'appBind': {'action_replies': {},
                                                    'schema': {'type': 'string'}}},
              'headers': ['X-LastDB-App', 'X-LastDB-Client'],
              'method': 'POST',
-             'path': '/app/x/mailbox',
+             'path': '/app/v6/x/mailbox',
              'path_params': {},
              'query_params': {},
              'replies': {'200': 'MailboxReply',
@@ -239,6 +241,7 @@ ROUTES = {'appBind': {'action_replies': {},
                           'field': 'reads',
                           'limit': 64,
                           'reply_field': 'results',
+                          'split': True,
                           'sum_field': None},
           'header_params': {'x-lastdb-app': {'name': 'X-LastDB-App',
                                              'required': False,
@@ -249,7 +252,7 @@ ROUTES = {'appBind': {'action_replies': {},
                                                 'schema': {'type': 'string'}}},
           'headers': ['X-LastDB-App', 'X-LastDB-Client'],
           'method': 'POST',
-          'path': '/app/read',
+          'path': '/app/v6/read',
           'path_params': {},
           'query_params': {},
           'replies': {'200': 'ReadReply',
@@ -268,6 +271,7 @@ ROUTES = {'appBind': {'action_replies': {},
                            'field': 'mutations',
                            'limit': 1024,
                            'reply_field': 'revisions',
+                           'split': False,
                            'sum_field': 'written'},
            'header_params': {'idempotency-key': {'name': 'Idempotency-Key',
                                                  'required': False,
@@ -282,7 +286,7 @@ ROUTES = {'appBind': {'action_replies': {},
                                                  'schema': {'type': 'string'}}},
            'headers': ['Idempotency-Key', 'X-LastDB-App', 'X-LastDB-Client'],
            'method': 'POST',
-           'path': '/app/write',
+           'path': '/app/v6/write',
            'path_params': {},
            'query_params': {},
            'replies': {'200': 'WriteResult',
@@ -298,9 +302,10 @@ ROUTES = {'appBind': {'action_replies': {},
            'request': 'WriteRequest',
            'request_required': True}}
 SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
- 'AlternateKeyFill': {'enum': ['ready', 'filling'], 'type': 'string'},
+ 'AlternateKeyFill': {'oneOf': [{'enum': ['ready', 'filling'], 'type': 'string'}],
+                      'x-lastdb-open': True},
  'AppAudience': {'enum': ['public', 'private'], 'type': 'string'},
- 'AppBindExtensionReply': {'additionalProperties': False,
+ 'AppBindExtensionReply': {'additionalProperties': True,
                            'properties': {'data_dir': {'type': 'string'},
                                           'socket': {'type': 'string'}},
                            'required': ['socket', 'data_dir'],
@@ -313,7 +318,7 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                              'type': 'object'},
  'AppDeclareRetention': {'oneOf': [{'$ref': '#/components/schemas/AppDeclareRetentionApplied'},
                                    {'$ref': '#/components/schemas/AppDeclareRetentionStillRunning'}]},
- 'AppDeclareRetentionApplied': {'additionalProperties': False,
+ 'AppDeclareRetentionApplied': {'additionalProperties': True,
                                 'properties': {'age_rule': {'type': 'string'},
                                                'anchor': {'type': 'string'},
                                                'change': {'$ref': '#/components/schemas/RetentionChange'},
@@ -322,20 +327,23 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                'existing_records_may_expire': {'type': 'boolean'},
                                                'notes': {'items': {'type': 'string'},
                                                          'type': 'array'},
-                                               'previous_ttl_seconds': {'oneOf': [{'type': 'null'},
-                                                                                  {'minimum': 0,
-                                                                                   'type': 'integer'}]},
+                                               'previous_ttl_ms': {'oneOf': [{'type': 'null'},
+                                                                             {'maximum': 9007199254740991,
+                                                                              'minimum': 0,
+                                                                              'type': 'integer'}]},
                                                'shortened': {'type': 'boolean'},
                                                'source': {'const': 'manifest'},
                                                'status': {'$ref': '#/components/schemas/RetentionStatus'},
-                                               'ttl_seconds': {'minimum': 0, 'type': 'integer'},
+                                               'ttl_ms': {'maximum': 9007199254740991,
+                                                          'minimum': 0,
+                                                          'type': 'integer'},
                                                'warnings': {'items': {'type': 'string'},
                                                             'type': 'array'}},
-                                'required': ['ttl_seconds',
+                                'required': ['ttl_ms',
                                              'source',
                                              'anchor',
                                              'change',
-                                             'previous_ttl_seconds',
+                                             'previous_ttl_ms',
                                              'age_rule',
                                              'warnings',
                                              'existing_records_may_expire',
@@ -345,21 +353,22 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                              'effective',
                                              'notes'],
                                 'type': 'object'},
- 'AppDeclareRetentionStillRunning': {'additionalProperties': False,
+ 'AppDeclareRetentionStillRunning': {'additionalProperties': True,
                                      'properties': {'anchor': {'type': 'string'},
                                                     'declared': {'const': False, 'type': 'boolean'},
                                                     'status': {'const': 'manifest_policy_still_running'},
-                                                    'ttl_seconds': {'minimum': 0,
-                                                                    'type': 'integer'},
+                                                    'ttl_ms': {'maximum': 9007199254740991,
+                                                               'minimum': 0,
+                                                               'type': 'integer'},
                                                     'warnings': {'items': {'type': 'string'},
                                                                  'type': 'array'}},
                                      'required': ['declared',
                                                   'status',
-                                                  'ttl_seconds',
+                                                  'ttl_ms',
                                                   'anchor',
                                                   'warnings'],
                                      'type': 'object'},
- 'AppDeclareSchemaReply': {'additionalProperties': False,
+ 'AppDeclareSchemaReply': {'additionalProperties': True,
                            'properties': {'app_id': {'type': 'string'},
                                           'bind_eligible': {'type': 'boolean'},
                                           'canonical': {'type': 'string'},
@@ -367,16 +376,13 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                           'descriptive_name': {'type': ['string', 'null']},
                                           'identity_hash': {'type': ['string', 'null']},
                                           'namespace': {'type': 'string'},
-                                          'ok': {'type': 'boolean'},
                                           'resolution': {'enum': ['register', 'reuse'],
-                                                         'type': 'string'},
+                                                         'type': 'string',
+                                                         'x-lastdb-open': True},
                                           'retention': {'$ref': '#/components/schemas/AppDeclareRetention'},
                                           'schema': {'type': 'string'},
-                                          'schema_name': {'type': 'string'},
-                                          'user_hash': {'type': 'string'}},
-                           'required': ['ok',
-                                        'user_hash',
-                                        'app_id',
+                                          'schema_name': {'type': 'string'}},
+                           'required': ['app_id',
                                         'namespace',
                                         'schema',
                                         'schema_name',
@@ -387,11 +393,11 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                         'resolution',
                                         'bind_eligible'],
                            'type': 'object'},
- 'AppFeaturesReply': {'additionalProperties': False,
+ 'AppFeaturesReply': {'additionalProperties': True,
                       'properties': {'operations': {'items': {'type': 'string'}, 'type': 'array'}},
                       'required': ['operations'],
                       'type': 'object'},
- 'AppInstall': {'additionalProperties': False,
+ 'AppInstall': {'additionalProperties': True,
                 'properties': {'background': {'items': {'$ref': '#/components/schemas/BackgroundCommand'},
                                               'type': 'array'},
                                'links': {'items': {'$ref': '#/components/schemas/InstallLink'},
@@ -407,9 +413,11 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                              'type': 'array'}},
                 'required': ['probe', 'links'],
                 'type': 'object'},
- 'AppManifest': {'additionalProperties': False,
+ 'AppManifest': {'additionalProperties': True,
                  'properties': {'access': {'$ref': '#/components/schemas/ManifestAccess'},
-                                'app_api_version': {'minimum': 0, 'type': 'integer'},
+                                'app_api_version': {'maximum': 9007199254740991,
+                                                    'minimum': 0,
+                                                    'type': 'integer'},
                                 'app_id': {'type': 'string'},
                                 'audience': {'$ref': '#/components/schemas/AppAudience'},
                                 'contract_surfaces': {'items': {'type': 'string'}, 'type': 'array'},
@@ -434,72 +442,79 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                               'install',
                               'access'],
                  'type': 'object'},
- 'AppMetadata': {'additionalProperties': False,
+ 'AppMetadata': {'additionalProperties': True,
                  'properties': {'description': {'type': 'string'},
                                 'display_name': {'type': 'string'},
                                 'homepage_url': {'type': 'string'}},
                  'required': ['display_name', 'description'],
                  'type': 'object'},
- 'AppRun': {'additionalProperties': False,
+ 'AppRun': {'additionalProperties': True,
             'properties': {'entrypoint': {'type': 'string'}, 'runtime': {'type': 'string'}},
             'required': ['runtime', 'entrypoint'],
             'type': 'object'},
- 'AppSkill': {'additionalProperties': False,
+ 'AppSkill': {'additionalProperties': True,
               'properties': {'description': {'type': 'string'}, 'path': {'type': 'string'}},
               'required': ['path', 'description'],
               'type': 'object'},
- 'AppVersionReply': {'additionalProperties': False,
-                     'properties': {'app_api_version': {'minimum': 0, 'type': 'integer'},
+ 'AppVersionReply': {'additionalProperties': True,
+                     'properties': {'app_api_version': {'maximum': 9007199254740991,
+                                                        'minimum': 0,
+                                                        'type': 'integer'},
                                     'build': {'type': 'string'},
-                                    'capabilities': {'items': {'$ref': '#/components/schemas/Capability'},
-                                                     'type': 'array'},
                                     'extensions': {'items': {'$ref': '#/components/schemas/Extension'},
                                                    'type': 'array'},
-                                    'node_key': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'}},
-                     'required': ['app_api_version',
-                                  'node_key',
-                                  'build',
-                                  'capabilities',
-                                  'extensions'],
+                                    'signer': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'}},
+                     'required': ['app_api_version', 'signer', 'build', 'extensions'],
                      'type': 'object'},
- 'BackgroundCommand': {'additionalProperties': False,
+ 'BackgroundCommand': {'additionalProperties': True,
                        'properties': {'args': {'items': {'type': 'string'}, 'type': 'array'},
                                       'command': {'type': 'string'}},
                        'required': ['command'],
                        'type': 'object'},
- 'Capability': {'enum': ['atomic_owned_mutations_v1',
-                         'compound_alternate_keys_v1',
-                         'independent_hash_range_v1',
-                         'named_schema_write_grants_v1',
-                         'owned_app_schemas_v1',
-                         'whole_database_create_retry_v1'],
-                'type': 'string'},
- 'ChangeEntry': {'additionalProperties': False,
+ 'CasConflictDetail': {'additionalProperties': True,
+                       'properties': {'actual': {'type': 'string'},
+                                      'expected': {'type': 'string'},
+                                      'key': {'$ref': '#/components/schemas/Key'},
+                                      'schema': {'type': 'string'}},
+                       'required': ['schema', 'key', 'expected'],
+                       'type': 'object'},
+ 'ChangeEntry': {'additionalProperties': True,
                  'properties': {'deleted': {'type': 'boolean'},
                                 'key': {'$ref': '#/components/schemas/Key'},
                                 'schema': {'type': 'string'},
-                                'seq': {'minimum': 0, 'type': 'integer'}},
+                                'seq': {'maximum': 9007199254740991,
+                                        'minimum': 0,
+                                        'type': 'integer'}},
                  'required': ['seq', 'schema', 'key', 'deleted'],
                  'type': 'object'},
- 'ChangesReply': {'additionalProperties': False,
+ 'ChangesReply': {'additionalProperties': True,
                   'properties': {'changes': {'items': {'$ref': '#/components/schemas/ChangeEntry'},
                                              'type': 'array'},
                                  'gap': {'type': 'boolean'},
-                                 'head': {'minimum': 0, 'type': 'integer'},
+                                 'head': {'maximum': 9007199254740991,
+                                          'minimum': 0,
+                                          'type': 'integer'},
                                  'id': {'type': 'string'},
-                                 'through': {'minimum': 0, 'type': 'integer'}},
+                                 'through': {'maximum': 9007199254740991,
+                                             'minimum': 0,
+                                             'type': 'integer'}},
                   'required': ['id', 'head', 'through', 'gap', 'changes'],
                   'type': 'object'},
  'ChangesRequest': {'additionalProperties': False,
-                    'properties': {'after': {'minimum': 0, 'type': 'integer'},
+                    'properties': {'after': {'maximum': 9007199254740991,
+                                             'minimum': 0,
+                                             'type': 'integer'},
                                    'database': {'$ref': '#/components/schemas/DatabaseName'},
-                                   'limit': {'minimum': 0, 'type': 'integer'},
+                                   'limit': {'maximum': 9007199254740991,
+                                             'minimum': 0,
+                                             'type': 'integer'},
                                    'refresh': {'type': 'boolean'},
                                    'schemas': {'items': {'type': 'string'}, 'type': 'array'}},
                     'type': 'object'},
  'DatabaseName': {'maxLength': 64, 'minLength': 1, 'pattern': '^[A-Za-z0-9_-]+$', 'type': 'string'},
  'DatabaseRowState': {'oneOf': [{'const': 'ready', 'type': 'string'},
-                                {'const': 'restoring', 'type': 'string'}]},
+                                {'const': 'restoring', 'type': 'string'}],
+                      'x-lastdb-open': True},
  'DatabaseSelector': {'maxLength': 64,
                       'minLength': 1,
                       'pattern': '^[A-Za-z0-9_-]+$',
@@ -510,12 +525,10 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                'name': {'type': 'string'}},
                                 'required': ['action', 'link'],
                                 'type': 'object'},
- 'DatabasesBootstrapRelayReply': {'additionalProperties': False,
-                                  'properties': {'database_id': {'type': 'string'},
-                                                 'ok': {'type': 'boolean'},
-                                                 'url': {'type': 'string'},
-                                                 'user_hash': {'type': 'string'}},
-                                  'required': ['ok', 'user_hash', 'database_id', 'url'],
+ 'DatabasesBootstrapRelayReply': {'additionalProperties': True,
+                                  'properties': {'database': {'type': 'string'},
+                                                 'url': {'type': 'string'}},
+                                  'required': ['database', 'url'],
                                   'type': 'object'},
  'DatabasesBootstrapRelayRequest': {'additionalProperties': False,
                                     'properties': {'action': {'const': 'bootstrap_relay'},
@@ -524,15 +537,13 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                     'type': 'object'},
  'DatabasesCreateRequest': {'additionalProperties': False,
                             'properties': {'action': {'const': 'create'},
-                                           'database_id': {'type': 'string'},
+                                           'database': {'type': 'string'},
                                            'name': {'type': 'string'}},
                             'required': ['action', 'name'],
                             'type': 'object'},
- 'DatabasesDatabaseReply': {'additionalProperties': False,
-                            'properties': {'database': {'$ref': '#/components/schemas/DatabasesListItem'},
-                                           'ok': {'type': 'boolean'},
-                                           'user_hash': {'type': 'string'}},
-                            'required': ['ok', 'user_hash', 'database'],
+ 'DatabasesDatabaseReply': {'additionalProperties': True,
+                            'properties': {'database': {'$ref': '#/components/schemas/DatabasesListItem'}},
+                            'required': ['database'],
                             'type': 'object'},
  'DatabasesDeclareRequest': {'additionalProperties': False,
                              'properties': {'action': {'const': 'declare_schema'},
@@ -543,34 +554,44 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                             'schema': {'$ref': '#/components/schemas/DatabasesSchema'}},
                              'required': ['action', 'schema'],
                              'type': 'object'},
- 'DatabasesGrantMember': {'additionalProperties': False,
-                          'properties': {'node_key': {'pattern': '^[0-9a-f]{64}$',
-                                                      'type': 'string'},
-                                         'period_ms': {'minimum': 0, 'type': 'integer'},
-                                         'renew_until_ms': {'minimum': 1, 'type': 'integer'},
+ 'DatabasesGrantMember': {'additionalProperties': True,
+                          'properties': {'period_ms': {'maximum': 9007199254740991,
+                                                       'minimum': 0,
+                                                       'type': 'integer'},
+                                         'renew_until_ms': {'maximum': 9007199254740991,
+                                                            'minimum': 1,
+                                                            'type': 'integer'},
                                          'role': {'enum': ['read', 'submit', 'write'],
-                                                  'type': 'string'},
-                                         'until_ms': {'minimum': 1, 'type': 'integer'}},
-                          'required': ['node_key', 'role', 'until_ms'],
+                                                  'type': 'string',
+                                                  'x-lastdb-open': True},
+                                         'signer': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'},
+                                         'until_ms': {'maximum': 9007199254740991,
+                                                      'minimum': 1,
+                                                      'type': 'integer'}},
+                          'required': ['signer', 'role', 'until_ms'],
                           'type': 'object'},
- 'DatabasesGrantReply': {'additionalProperties': False,
-                         'properties': {'database_id': {'type': 'string'},
-                                        'entry_hash': {'pattern': '^[0-9a-f]{64}$',
-                                                       'type': 'string'},
-                                        'ok': {'type': 'boolean'},
-                                        'period_ms': {'minimum': 0, 'type': 'integer'},
-                                        'renew_until_ms': {'minimum': 1, 'type': 'integer'},
+ 'DatabasesGrantReply': {'additionalProperties': True,
+                         'properties': {'database': {'type': 'string'},
+                                        'entry_id': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'},
+                                        'period_ms': {'maximum': 9007199254740991,
+                                                      'minimum': 0,
+                                                      'type': 'integer'},
+                                        'renew_until_ms': {'maximum': 9007199254740991,
+                                                           'minimum': 1,
+                                                           'type': 'integer'},
                                         'role': {'enum': ['read', 'submit', 'write'],
-                                                 'type': 'string'},
+                                                 'type': 'string',
+                                                 'x-lastdb-open': True},
+                                        'seq': {'maximum': 9007199254740991,
+                                                'minimum': 1,
+                                                'type': 'integer'},
                                         'status': {'$ref': '#/components/schemas/GrantPublicationState'},
-                                        'until_ms': {'minimum': 1, 'type': 'integer'},
-                                        'user_hash': {'type': 'string'},
-                                        'writer_seq': {'minimum': 1, 'type': 'integer'}},
-                         'required': ['ok',
-                                      'user_hash',
-                                      'database_id',
-                                      'entry_hash',
-                                      'writer_seq',
+                                        'until_ms': {'maximum': 9007199254740991,
+                                                     'minimum': 1,
+                                                     'type': 'integer'}},
+                         'required': ['database',
+                                      'entry_id',
+                                      'seq',
                                       'role',
                                       'until_ms',
                                       'period_ms'],
@@ -582,74 +603,88 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                           'period_ms': {'maximum': 31622400000,
                                                         'minimum': 1000,
                                                         'type': 'integer'},
-                                          'renew_until_ms': {'minimum': 1, 'type': 'integer'},
+                                          'renew_until_ms': {'maximum': 9007199254740991,
+                                                             'minimum': 1,
+                                                             'type': 'integer'},
                                           'role': {'enum': ['read', 'submit', 'write'],
-                                                   'type': 'string'},
-                                          'until_ms': {'minimum': 1, 'type': 'integer'}},
+                                                   'type': 'string',
+                                                   'x-lastdb-open': True},
+                                          'until_ms': {'maximum': 9007199254740991,
+                                                       'minimum': 1,
+                                                       'type': 'integer'}},
                            'required': ['action', 'grantee', 'role'],
                            'type': 'object'},
- 'DatabasesGrantsReply': {'additionalProperties': False,
-                          'properties': {'any': {'enum': ['read'], 'type': 'string'},
-                                         'any_period_ms': {'minimum': 0, 'type': 'integer'},
-                                         'any_renew_until_ms': {'minimum': 1, 'type': 'integer'},
-                                         'any_until_ms': {'minimum': 1, 'type': 'integer'},
-                                         'database_id': {'type': 'string'},
-                                         'entry_hash': {'type': 'string'},
+ 'DatabasesGrantsReply': {'additionalProperties': True,
+                          'properties': {'any': {'enum': ['read'],
+                                                 'type': 'string',
+                                                 'x-lastdb-open': True},
+                                         'any_period_ms': {'maximum': 9007199254740991,
+                                                           'minimum': 0,
+                                                           'type': 'integer'},
+                                         'any_renew_until_ms': {'maximum': 9007199254740991,
+                                                                'minimum': 1,
+                                                                'type': 'integer'},
+                                         'any_until_ms': {'maximum': 9007199254740991,
+                                                          'minimum': 1,
+                                                          'type': 'integer'},
+                                         'database': {'type': 'string'},
+                                         'entry_id': {'type': 'string'},
                                          'members': {'items': {'$ref': '#/components/schemas/DatabasesGrantMember'},
                                                      'type': 'array'},
-                                         'ok': {'type': 'boolean'},
-                                         'user_hash': {'type': 'string'},
-                                         'writer_seq': {'minimum': 1, 'type': 'integer'}},
-                          'required': ['ok', 'user_hash', 'database_id', 'members'],
+                                         'next_cursor': {'type': ['string', 'null']},
+                                         'seq': {'maximum': 9007199254740991,
+                                                 'minimum': 1,
+                                                 'type': 'integer'}},
+                          'required': ['database', 'members', 'next_cursor'],
                           'type': 'object'},
  'DatabasesGrantsRequest': {'additionalProperties': False,
                             'properties': {'action': {'const': 'grants'},
                                            'database': {'$ref': '#/components/schemas/DatabaseSelector'}},
                             'required': ['action'],
                             'type': 'object'},
- 'DatabasesHead': {'additionalProperties': False,
-                   'properties': {'device_id': {'type': 'string'},
-                                  'entry_hash': {'type': 'string'},
-                                  'writer_seq': {'minimum': 1, 'type': 'integer'}},
-                   'required': ['device_id', 'writer_seq', 'entry_hash'],
+ 'DatabasesHead': {'additionalProperties': True,
+                   'properties': {'entry_id': {'type': 'string'},
+                                  'seq': {'maximum': 9007199254740991,
+                                          'minimum': 1,
+                                          'type': 'integer'},
+                                  'stream': {'type': 'string'}},
+                   'required': ['stream', 'seq', 'entry_id'],
                    'type': 'object'},
- 'DatabasesHeadsReply': {'additionalProperties': False,
-                         'properties': {'database_id': {'type': 'string'},
+ 'DatabasesHeadsReply': {'additionalProperties': True,
+                         'properties': {'database': {'type': 'string'},
                                         'heads': {'items': {'$ref': '#/components/schemas/DatabasesHead'},
-                                                  'type': 'array'},
-                                        'ok': {'type': 'boolean'},
-                                        'user_hash': {'type': 'string'}},
-                         'required': ['ok', 'user_hash', 'database_id', 'heads'],
+                                                  'type': 'array'}},
+                         'required': ['database', 'heads'],
                          'type': 'object'},
  'DatabasesHeadsRequest': {'additionalProperties': False,
                            'properties': {'action': {'const': 'heads'},
                                           'database': {'$ref': '#/components/schemas/DatabaseSelector'}},
                            'required': ['action'],
                            'type': 'object'},
- 'DatabasesListItem': {'additionalProperties': False,
+ 'DatabasesListItem': {'additionalProperties': True,
                        'properties': {'default': {'type': 'boolean'},
                                       'id': {'type': 'string'},
                                       'may': {'$ref': '#/components/schemas/DatabasesMay'},
                                       'name': {'type': ['string', 'null']},
+                                      'owner': {'type': 'string'},
                                       'publish': {'$ref': '#/components/schemas/DatabasesPublish'},
-                                      'publisher': {'type': 'string'},
                                       'role': {'enum': ['read', 'submit', 'write'],
-                                               'type': 'string'},
+                                               'type': 'string',
+                                               'x-lastdb-open': True},
                                       'state': {'$ref': '#/components/schemas/DatabaseRowState'}},
                        'required': ['id', 'name', 'state'],
                        'type': 'object'},
- 'DatabasesListReply': {'additionalProperties': False,
+ 'DatabasesListReply': {'additionalProperties': True,
                         'properties': {'databases': {'items': {'$ref': '#/components/schemas/DatabasesListItem'},
                                                      'type': 'array'},
-                                       'ok': {'type': 'boolean'},
-                                       'user_hash': {'type': 'string'}},
-                        'required': ['ok', 'user_hash', 'databases'],
+                                       'next_cursor': {'type': ['string', 'null']}},
+                        'required': ['databases', 'next_cursor'],
                         'type': 'object'},
  'DatabasesListRequest': {'additionalProperties': False,
                           'properties': {'action': {'const': 'list'}},
                           'required': ['action'],
                           'type': 'object'},
- 'DatabasesMay': {'additionalProperties': False,
+ 'DatabasesMay': {'additionalProperties': True,
                   'properties': {'attach_files': {'type': 'boolean'},
                                  'cleanup': {'type': 'boolean'},
                                  'grant': {'type': 'boolean'},
@@ -668,36 +703,52 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
  'DatabasesPublicationStatusRequest': {'additionalProperties': False,
                                        'properties': {'action': {'const': 'publication_status'},
                                                       'database': {'$ref': '#/components/schemas/DatabaseSelector'},
-                                                      'entry_hash': {'type': 'string'},
-                                                      'writer_seq': {'minimum': 0,
-                                                                     'type': 'integer'}},
-                                       'required': ['action', 'entry_hash', 'writer_seq'],
+                                                      'entry_id': {'type': 'string'},
+                                                      'seq': {'maximum': 9007199254740991,
+                                                              'minimum': 0,
+                                                              'type': 'integer'}},
+                                       'required': ['action', 'entry_id', 'seq'],
                                        'type': 'object'},
- 'DatabasesPublish': {'additionalProperties': False,
+ 'DatabasesPublish': {'additionalProperties': True,
                       'properties': {'last_attempt': {'oneOf': [{'type': 'null'},
                                                                 {'$ref': '#/components/schemas/DatabasesPublishAttempt'}]},
                                      'pending': {'oneOf': [{'type': 'null'},
-                                                           {'minimum': 0, 'type': 'integer'}]}},
+                                                           {'maximum': 9007199254740991,
+                                                            'minimum': 0,
+                                                            'type': 'integer'}]}},
                       'required': ['pending', 'last_attempt'],
                       'type': 'object'},
- 'DatabasesPublishAttempt': {'additionalProperties': False,
-                             'properties': {'at': {'type': 'string'},
+ 'DatabasesPublishAttempt': {'additionalProperties': True,
+                             'properties': {'at_ms': {'maximum': 9007199254740991,
+                                                      'minimum': 0,
+                                                      'type': 'integer'},
                                             'outcome': {'enum': ['confirmed',
                                                                  'refused',
                                                                  'unconfirmed'],
-                                                        'type': 'string'},
+                                                        'type': 'string',
+                                                        'x-lastdb-open': True},
                                             'status': {'oneOf': [{'type': 'null'},
-                                                                 {'type': 'integer'},
-                                                                 {'enum': ['no_credentials'],
-                                                                  'type': 'string'}]}},
-                             'required': ['at', 'outcome', 'status'],
+                                                                 {'additionalProperties': True,
+                                                                  'properties': {'kind': {'const': 'http'},
+                                                                                 'status': {'maximum': 65535,
+                                                                                            'minimum': 0,
+                                                                                            'type': 'integer'}},
+                                                                  'required': ['kind', 'status'],
+                                                                  'type': 'object'},
+                                                                 {'additionalProperties': True,
+                                                                  'properties': {'kind': {'const': 'failure'},
+                                                                                 'reason': {'enum': ['no_credentials'],
+                                                                                            'type': 'string',
+                                                                                            'x-lastdb-open': True}},
+                                                                  'required': ['kind', 'reason'],
+                                                                  'type': 'object'}]}},
+                             'required': ['at_ms', 'outcome', 'status'],
                              'type': 'object'},
- 'DatabasesRelaysReply': {'additionalProperties': False,
-                          'properties': {'database_id': {'type': 'string'},
-                                         'ok': {'type': 'boolean'},
-                                         'urls': {'items': {'type': 'string'}, 'type': 'array'},
-                                         'user_hash': {'type': 'string'}},
-                          'required': ['ok', 'user_hash', 'database_id', 'urls'],
+ 'DatabasesRelaysReply': {'additionalProperties': True,
+                          'properties': {'database': {'type': 'string'},
+                                         'next_cursor': {'type': ['string', 'null']},
+                                         'urls': {'items': {'type': 'string'}, 'type': 'array'}},
+                          'required': ['database', 'urls', 'next_cursor'],
                           'type': 'object'},
  'DatabasesRelaysRequest': {'additionalProperties': False,
                             'properties': {'action': {'const': 'relays'},
@@ -737,35 +788,19 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                 {'$ref': '#/components/schemas/DatabasesPublicationStatusRequest'}]},
  'DatabasesRetention': {'additionalProperties': False,
                         'properties': {'confirm_expire_existing': {'type': 'boolean'},
-                                       'ttl_days': {'minimum': 0, 'type': 'integer'},
-                                       'ttl_seconds': {'minimum': 0, 'type': 'integer'}},
+                                       'ttl_ms': {'maximum': 9007199254740991,
+                                                  'minimum': 0,
+                                                  'type': 'integer'}},
+                        'required': ['ttl_ms'],
                         'type': 'object'},
- 'DatabasesSchema': {'additionalProperties': False,
+ 'DatabasesSchema': {'additionalProperties': True,
                      'properties': {'descriptive_name': {'type': 'string'},
-                                    'field_classifications': {'additionalProperties': {'items': {'type': 'string'},
-                                                                                       'type': 'array'},
-                                                              'type': 'object'},
-                                    'field_declarations': {'additionalProperties': {'type': 'string'},
-                                                           'type': 'object'},
-                                    'field_descriptions': {'additionalProperties': {'type': 'string'},
-                                                           'type': 'object'},
-                                    'field_hashes': {'additionalProperties': {'type': 'string'},
-                                                     'type': 'object'},
-                                    'field_interest_categories': {'additionalProperties': {'type': 'string'},
-                                                                  'type': 'object'},
-                                    'field_keys': {'additionalProperties': {'$ref': '#/components/schemas/SchemaFieldKey'},
-                                                   'type': 'object'},
-                                    'field_types': {'additionalProperties': {'$ref': '#/components/schemas/SchemaFieldValueType'},
-                                                    'type': 'object'},
-                                    'field_versions': {'additionalProperties': {'minimum': 0,
-                                                                                'type': 'integer'},
-                                                       'type': 'object'},
-                                    'fields': {'items': {'type': 'string'}, 'type': 'array'},
+                                    'fields': {'additionalProperties': {'$ref': '#/components/schemas/DeclaredField'},
+                                               'type': 'object'},
                                     'file_required': {'type': 'boolean'},
                                     'name': {'minLength': 1, 'type': 'string'},
                                     'purpose_statement': {'type': 'string'},
-                                    'record_keys': {'$ref': '#/components/schemas/SchemaRecordKeys'},
-                                    'schema_type': {'$ref': '#/components/schemas/DeclaredSchemaType'}},
+                                    'record_keys': {'$ref': '#/components/schemas/SchemaRecordKeys'}},
                      'required': ['name', 'record_keys'],
                      'type': 'object'},
  'DatabasesSchemasRequest': {'additionalProperties': False,
@@ -775,23 +810,20 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                             'include_full': {'type': 'boolean'}},
                              'required': ['action'],
                              'type': 'object'},
- 'DatabasesShareLinkReply': {'additionalProperties': False,
-                             'properties': {'database_id': {'type': 'string'},
-                                            'link': {'type': 'string'},
-                                            'ok': {'type': 'boolean'},
-                                            'user_hash': {'type': 'string'}},
-                             'required': ['ok', 'user_hash', 'database_id', 'link'],
+ 'DatabasesShareLinkReply': {'additionalProperties': True,
+                             'properties': {'database': {'type': 'string'},
+                                            'link': {'type': 'string'}},
+                             'required': ['database', 'link'],
                              'type': 'object'},
  'DatabasesShareLinkRequest': {'additionalProperties': False,
                                'properties': {'action': {'const': 'share_link'},
                                               'database': {'$ref': '#/components/schemas/DatabaseSelector'}},
                                'required': ['action'],
                                'type': 'object'},
- 'DatabasesStatusReply': {'additionalProperties': False,
+ 'DatabasesStatusReply': {'additionalProperties': True,
                           'properties': {'mutation_id': {'type': 'string'},
-                                         'ok': {'const': True},
                                          'status': {'$ref': '#/components/schemas/PendingWriteState'}},
-                          'required': ['ok', 'mutation_id', 'status'],
+                          'required': ['mutation_id', 'status'],
                           'type': 'object'},
  'DatabasesWriteStatusRequest': {'additionalProperties': False,
                                  'properties': {'action': {'const': 'write_status'},
@@ -799,25 +831,44 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                 'mutation_id': {'type': 'string'}},
                                  'required': ['action', 'mutation_id'],
                                  'type': 'object'},
- 'DbRetentionPolicy': {'additionalProperties': False,
+ 'DbRetentionPolicy': {'additionalProperties': True,
                        'properties': {'hash_partitions': {'items': {'type': 'string'},
                                                           'type': 'array'},
-                                      'overridden_manifest_ttl_seconds': {'minimum': 0,
-                                                                          'type': 'integer'},
+                                      'overridden_manifest_ttl_ms': {'maximum': 9007199254740991,
+                                                                     'minimum': 0,
+                                                                     'type': 'integer'},
                                       'source': {'$ref': '#/components/schemas/DbRetentionSource'},
-                                      'ttl_seconds': {'minimum': 0, 'type': 'integer'}},
-                       'required': ['ttl_seconds', 'source'],
+                                      'ttl_ms': {'maximum': 9007199254740991,
+                                                 'minimum': 0,
+                                                 'type': 'integer'}},
+                       'required': ['ttl_ms', 'source'],
                        'type': 'object'},
- 'DbRetentionSource': {'enum': ['operator', 'manifest'], 'type': 'string'},
- 'DeclaredSchemaType': {'enum': ['Hash', 'HashRange'], 'type': 'string'},
+ 'DbRetentionSource': {'oneOf': [{'enum': ['operator', 'manifest'], 'type': 'string'}],
+                       'x-lastdb-open': True},
+ 'DeclaredField': {'additionalProperties': True,
+                   'properties': {'classifications': {'items': {'type': 'string'}, 'type': 'array'},
+                                  'description': {'type': 'string'},
+                                  'interest_category': {'type': 'string'},
+                                  'key': {'$ref': '#/components/schemas/SchemaFieldKey'},
+                                  'type': {'$ref': '#/components/schemas/SchemaFieldValueType'},
+                                  'version': {'maximum': 9007199254740991,
+                                              'minimum': 0,
+                                              'type': 'integer'}},
+                   'required': ['type'],
+                   'type': 'object'},
  'DefinitionMap': {'additionalProperties': {'type': 'string'}, 'type': 'object'},
- 'Error': {'additionalProperties': False,
+ 'Error': {'additionalProperties': True,
            'properties': {'code': {'$ref': '#/components/schemas/ErrorCode'},
                           'detail': {'$ref': '#/components/schemas/ErrorDetail'},
-                          'index': {'minimum': 0, 'type': 'integer'},
+                          'index': {'maximum': 9007199254740991, 'minimum': 0, 'type': 'integer'},
                           'message': {'type': 'string'},
-                          'reason': {'$ref': '#/components/schemas/ErrorReason'}},
-           'required': ['code', 'message'],
+                          'reason': {'$ref': '#/components/schemas/ErrorReason'},
+                          'request_id': {'type': 'string'},
+                          'retry_after_ms': {'maximum': 9007199254740991,
+                                             'minimum': 0,
+                                             'type': 'integer'},
+                          'retryable': {'type': 'boolean'}},
+           'required': ['code', 'message', 'retryable'],
            'type': 'object'},
  'ErrorCode': {'enum': ['invalid_request',
                         'permission_denied',
@@ -827,7 +878,7 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                         'too_large',
                         'busy',
                         'upgrading',
-                        'birth_pending',
+                        'creation_pending',
                         'key_filling',
                         'schema_absent',
                         'not_record_creator',
@@ -844,137 +895,68 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                         'storage_full',
                         'cas_conflict',
                         'field_value_too_large',
-                        'unknown_fields'],
-               'type': 'string'},
- 'ErrorDetail': {'oneOf': [{'$ref': '#/components/schemas/ErrorDetailUpgrading'},
-                           {'$ref': '#/components/schemas/ErrorDetailBirthPending'},
-                           {'$ref': '#/components/schemas/ErrorDetailSchemaBlocked'},
-                           {'$ref': '#/components/schemas/ErrorDetailReadResourceLimit'},
-                           {'$ref': '#/components/schemas/ErrorDetailWriteResourceLimit'},
-                           {'$ref': '#/components/schemas/ErrorDetailCasConflict'},
-                           {'$ref': '#/components/schemas/ErrorDetailFieldValueTooLarge'},
-                           {'$ref': '#/components/schemas/ErrorDetailStorageFull'},
-                           {'$ref': '#/components/schemas/ErrorDetailUnknownFields'},
-                           {'$ref': '#/components/schemas/ErrorDetailShareConfiguration'},
-                           {'$ref': '#/components/schemas/ErrorDetailRuleRefusal'}]},
- 'ErrorDetailBirthPending': {'additionalProperties': False,
-                             'properties': {'error': {'const': 'birth_pending'},
-                                            'message': {'type': 'string'},
-                                            'retry_after_ms': {'minimum': 0, 'type': 'integer'}},
-                             'required': ['error', 'message', 'retry_after_ms'],
-                             'type': 'object'},
- 'ErrorDetailCasConflict': {'additionalProperties': False,
-                            'properties': {'actual': {'type': ['string', 'null']},
-                                           'error': {'const': 'cas_conflict'},
-                                           'expected': {'type': 'string'},
-                                           'key': {'type': 'string'},
-                                           'message': {'type': 'string'},
-                                           'ok': {'const': False, 'type': 'boolean'},
-                                           'schema': {'type': 'string'}},
-                            'required': ['ok',
-                                         'error',
-                                         'schema',
-                                         'key',
-                                         'expected',
-                                         'actual',
-                                         'message'],
+                        'unknown_fields',
+                        'needs_upgrade'],
+               'type': 'string',
+               'x-lastdb-open': True},
+ 'ErrorDetail': {'oneOf': [{'additionalProperties': True,
+                            'allOf': [{'$ref': '#/components/schemas/CasConflictDetail'}],
+                            'properties': {'kind': {'const': 'cas_conflict', 'type': 'string'}},
+                            'required': ['kind'],
                             'type': 'object'},
- 'ErrorDetailFieldValueTooLarge': {'additionalProperties': False,
-                                   'properties': {'error': {'const': 'field_value_too_large'},
-                                                  'hint': {'type': 'string'},
-                                                  'limit': {'minimum': 0, 'type': 'integer'},
-                                                  'message': {'type': 'string'},
-                                                  'ok': {'const': False, 'type': 'boolean'},
-                                                  'scope': {'const': 'record'},
-                                                  'size': {'minimum': 0, 'type': 'integer'}},
-                                   'required': ['ok',
-                                                'error',
-                                                'scope',
-                                                'size',
-                                                'limit',
-                                                'hint',
-                                                'message'],
-                                   'type': 'object'},
- 'ErrorDetailReadResourceLimit': {'additionalProperties': False,
-                                  'properties': {'error': {'const': 'read_resource_limit'},
-                                                 'hint': {'const': 'request fewer records or '
-                                                                   'fields'},
-                                                 'message': {'type': 'string'},
-                                                 'retryable': {'const': False, 'type': 'boolean'}},
-                                  'required': ['error', 'retryable', 'message', 'hint'],
-                                  'type': 'object'},
- 'ErrorDetailRuleRefusal': {'additionalProperties': False,
-                            'properties': {'error': {'$ref': '#/components/schemas/RuleRefusalCode'},
-                                           'message': {'type': 'string'}},
-                            'required': ['error', 'message'],
+                           {'additionalProperties': True,
+                            'allOf': [{'$ref': '#/components/schemas/FieldValueTooLargeDetail'}],
+                            'properties': {'kind': {'const': 'field_value_too_large',
+                                                    'type': 'string'}},
+                            'required': ['kind'],
                             'type': 'object'},
- 'ErrorDetailSchemaBlocked': {'additionalProperties': False,
-                              'properties': {'error': {'const': 'schema_blocked'},
-                                             'message': {'type': 'string'},
-                                             'retry_after_secs': {'const': 1, 'type': 'integer'},
-                                             'retryable': {'const': True}},
-                              'required': ['error', 'retryable', 'retry_after_secs', 'message'],
-                              'type': 'object'},
- 'ErrorDetailShareConfiguration': {'additionalProperties': False,
-                                   'properties': {'error': {'$ref': '#/components/schemas/ShareConfigurationCode'},
-                                                  'message': {'type': 'string'},
-                                                  'ok': {'const': False, 'type': 'boolean'}},
-                                   'required': ['ok', 'error', 'message'],
-                                   'type': 'object'},
- 'ErrorDetailStorageFull': {'additionalProperties': False,
-                            'properties': {'detail': {'type': 'string'},
-                                           'error': {'const': 'storage_full'},
-                                           'hint': {'type': 'string'},
-                                           'message': {'type': 'string'},
-                                           'ok': {'const': False, 'type': 'boolean'},
-                                           'retryable': {'const': True}},
-                            'required': ['ok', 'error', 'detail', 'retryable', 'hint', 'message'],
+                           {'additionalProperties': True,
+                            'allOf': [{'$ref': '#/components/schemas/StorageFullDetail'}],
+                            'properties': {'kind': {'const': 'storage_full', 'type': 'string'}},
+                            'required': ['kind'],
                             'type': 'object'},
- 'ErrorDetailUnknownFields': {'additionalProperties': False,
-                              'properties': {'available_fields': {'items': {'type': 'string'},
-                                                                  'type': 'array'},
-                                             'error': {'const': 'unknown_fields'},
-                                             'message': {'type': 'string'},
-                                             'ok': {'const': False, 'type': 'boolean'},
-                                             'schema_name': {'type': 'string'},
-                                             'unknown_fields': {'items': {'type': 'string'},
-                                                                'type': 'array'}},
-                              'required': ['ok',
-                                           'error',
-                                           'message',
-                                           'schema_name',
-                                           'unknown_fields',
-                                           'available_fields'],
-                              'type': 'object'},
- 'ErrorDetailUpgrading': {'additionalProperties': False,
-                          'properties': {'error': {'const': 'upgrading'},
-                                         'retry_after_ms': {'minimum': 0, 'type': 'integer'}},
-                          'required': ['error', 'retry_after_ms'],
-                          'type': 'object'},
- 'ErrorDetailWriteResourceLimit': {'additionalProperties': False,
-                                   'properties': {'error': {'$ref': '#/components/schemas/WriteLimitCode'},
-                                                  'message': {'type': 'string'},
-                                                  'retry_after_secs': {'const': 2,
-                                                                       'type': 'integer'},
-                                                  'retryable': {'const': True}},
-                                   'required': ['error',
-                                                'retryable',
-                                                'retry_after_secs',
-                                                'message'],
-                                   'type': 'object'},
- 'ErrorEnvelope': {'additionalProperties': False,
-                   'properties': {'error': {'$ref': '#/components/schemas/Error'}},
-                   'required': ['error'],
+                           {'additionalProperties': True,
+                            'allOf': [{'$ref': '#/components/schemas/UnknownFieldsDetail'}],
+                            'properties': {'kind': {'const': 'unknown_fields', 'type': 'string'}},
+                            'required': ['kind'],
+                            'type': 'object'},
+                           {'additionalProperties': True,
+                            'properties': {'kind': {'not': {'enum': ['cas_conflict',
+                                                                     'field_value_too_large',
+                                                                     'storage_full',
+                                                                     'unknown_fields']},
+                                                    'type': 'string'}},
+                            'required': ['kind'],
+                            'type': 'object'}],
+                 'type': 'object',
+                 'x-lastdb-open': True},
+ 'ErrorEnvelope': {'additionalProperties': True,
+                   'properties': {'error': {'$ref': '#/components/schemas/Error'},
+                                  'kind': {'const': 'error'}},
+                   'required': ['kind', 'error'],
                    'type': 'object'},
- 'ErrorReason': {'enum': ['exists', 'absent', 'revision'], 'type': 'string'},
- 'Extension': {'enum': ['app_bind', 'changes', 'databases', 'mailbox'], 'type': 'string'},
+ 'ErrorReason': {'enum': ['exists', 'absent', 'revision'], 'type': 'string', 'x-lastdb-open': True},
+ 'Extension': {'oneOf': [{'enum': ['app_bind', 'changes', 'databases', 'mailbox'],
+                          'type': 'string'}],
+               'x-lastdb-open': True},
+ 'FieldValueTooLargeDetail': {'additionalProperties': True,
+                              'properties': {'limit': {'maximum': 9007199254740991,
+                                                       'minimum': 0,
+                                                       'type': 'integer'},
+                                             'size': {'maximum': 9007199254740991,
+                                                      'minimum': 0,
+                                                      'type': 'integer'}},
+                              'required': ['size', 'limit'],
+                              'type': 'object'},
  'FieldValues': {'additionalProperties': True, 'type': 'object'},
- 'FileInfo': {'additionalProperties': False,
+ 'FileInfo': {'additionalProperties': True,
               'properties': {'local': {'type': ['string', 'null']},
                              'media_type': {'type': ['string', 'null']},
                              'name': {'type': ['string', 'null']},
                              'path': {'type': ['string', 'null']},
-                             'size': {'minimum': 0, 'type': 'integer'}},
+                             'size': {'maximum': 9007199254740991,
+                                      'minimum': 0,
+                                      'type': 'integer'}},
               'required': ['name', 'media_type', 'size', 'local'],
               'type': 'object'},
  'FileLink': {'additionalProperties': False,
@@ -983,27 +965,32 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                              'path': {'type': 'string'}},
               'required': ['path'],
               'type': 'object'},
- 'GrantPublicationState': {'enum': ['pending', 'published'], 'type': 'string'},
+ 'GrantPublicationState': {'oneOf': [{'enum': ['pending', 'published'], 'type': 'string'}],
+                           'x-lastdb-open': True},
  'GranteeSelector': {'oneOf': [{'pattern': '^[0-9a-f]{64}$', 'type': 'string'}, {'const': 'any'}]},
- 'InlineFileInfo': {'additionalProperties': False,
-                    'properties': {'data': {'type': 'string'},
+ 'InlineFileInfo': {'additionalProperties': True,
+                    'properties': {'blob_id': {'type': 'string'},
+                                   'data': {'type': 'string'},
                                    'media_type': {'type': ['string', 'null']},
                                    'name': {'type': ['string', 'null']},
-                                   'sha256': {'type': 'string'},
                                    'size': {'maximum': 65536, 'minimum': 0, 'type': 'integer'}},
-                    'required': ['name', 'media_type', 'size', 'sha256', 'data'],
+                    'required': ['name', 'media_type', 'size', 'blob_id', 'data'],
                     'type': 'object'},
- 'InstallLink': {'additionalProperties': False,
+ 'InstallLink': {'additionalProperties': True,
                  'properties': {'command': {'type': 'string'}, 'source': {'type': 'string'}},
                  'required': ['source', 'command'],
                  'type': 'object'},
- 'InstallStep': {'additionalProperties': False,
-                 'properties': {'accept_exit': {'items': {'type': 'integer'}, 'type': 'array'},
+ 'InstallStep': {'additionalProperties': True,
+                 'properties': {'accept_exit': {'items': {'maximum': 9007199254740991,
+                                                          'type': 'integer'},
+                                                'type': 'array'},
                                 'argv': {'items': {'type': 'string'}, 'type': 'array'},
-                                'timeout_s': {'minimum': 0, 'type': 'integer'}},
+                                'timeout_ms': {'maximum': 9007199254740991,
+                                               'minimum': 0,
+                                               'type': 'integer'}},
                  'required': ['argv'],
                  'type': 'object'},
- 'Key': {'additionalProperties': False,
+ 'Key': {'additionalProperties': True,
          'properties': {'hash': {'type': ['string', 'null']},
                         'range': {'type': ['string', 'null']}},
          'required': ['hash', 'range'],
@@ -1013,7 +1000,7 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                              'range': {'type': 'string'}},
               'required': ['hash'],
               'type': 'object'},
- 'LaunchEnvironment': {'additionalProperties': False,
+ 'LaunchEnvironment': {'additionalProperties': True,
                        'properties': {'LASTDB_APP': {'type': 'string'},
                                       'LASTDB_APP_DATA': {'type': 'string'},
                                       'LASTDB_BOUND_APP_SOCKETS': {'type': 'string'},
@@ -1029,7 +1016,7 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                     'LASTDB_APP_DATA',
                                     'TMPDIR'],
                        'type': 'object'},
- 'ListingAccess': {'additionalProperties': False,
+ 'ListingAccess': {'additionalProperties': True,
                    'properties': {'extensions': {'items': {'type': 'string'},
                                                  'maxItems': 256,
                                                  'type': 'array'},
@@ -1039,12 +1026,12 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                    'type': 'object'},
  'ListingSchemaSide': {'oneOf': [{'$ref': '#/components/schemas/AllSchemas'},
                                  {'$ref': '#/components/schemas/DefinitionMap'}]},
- 'MailboxEnvironment': {'enum': ['dev', 'prod'], 'type': 'string'},
- 'MailboxFetchReply': {'additionalProperties': False,
+ 'MailboxEnvironment': {'oneOf': [{'enum': ['dev', 'prod'], 'type': 'string'}],
+                        'x-lastdb-open': True},
+ 'MailboxFetchReply': {'additionalProperties': True,
                        'properties': {'object': {'pattern': '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
-                                                 'type': ['string', 'null']},
-                                      'ok': {'const': True}},
-                       'required': ['ok', 'object'],
+                                                 'type': ['string', 'null']}},
+                       'required': ['object'],
                        'type': 'object'},
  'MailboxFetchRequest': {'additionalProperties': False,
                          'properties': {'action': {'const': 'fetch'},
@@ -1053,41 +1040,36 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                         'kind': {'$ref': '#/components/schemas/MailboxKind'}},
                          'required': ['action', 'kind', 'address'],
                          'type': 'object'},
- 'MailboxHeader': {'additionalProperties': False,
+ 'MailboxHeader': {'additionalProperties': True,
                    'properties': {'address': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'},
                                   'issued_at_ms': {'pattern': '^(0|[1-9][0-9]*)$',
                                                    'type': 'string'},
                                   'kind': {'$ref': '#/components/schemas/MailboxKind'},
-                                  'version': {'const': 1, 'type': 'integer'}},
+                                  'version': {'const': 1,
+                                              'maximum': 9007199254740991,
+                                              'type': 'integer'}},
                    'required': ['version', 'kind', 'address', 'issued_at_ms'],
                    'type': 'object'},
- 'MailboxIdentityReply': {'additionalProperties': False,
-                          'properties': {'device_id': {'pattern': '^[0-9a-f]{64}$',
-                                                       'type': 'string'},
-                                         'encryption_key': {'pattern': '^[0-9a-f]{64}$',
+ 'MailboxIdentityReply': {'additionalProperties': True,
+                          'properties': {'encryption_key': {'pattern': '^[0-9a-f]{64}$',
                                                             'type': 'string'},
                                          'environment': {'$ref': '#/components/schemas/MailboxEnvironment'},
-                                         'node_key': {'pattern': '^[0-9a-f]{64}$',
-                                                      'type': 'string'},
-                                         'ok': {'const': True}},
-                          'required': ['ok',
-                                       'node_key',
-                                       'encryption_key',
-                                       'device_id',
-                                       'environment'],
+                                         'signer': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'},
+                                         'stream': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'}},
+                          'required': ['signer', 'encryption_key', 'stream', 'environment'],
                           'type': 'object'},
  'MailboxIdentityRequest': {'additionalProperties': False,
                             'properties': {'action': {'const': 'identity'}},
                             'required': ['action'],
                             'type': 'object'},
  'MailboxKind': {'oneOf': [{'enum': ['mailbox'], 'type': 'string'},
-                           {'const': 'deliver', 'type': 'string'}]},
- 'MailboxOpenReply': {'additionalProperties': False,
+                           {'const': 'deliver', 'type': 'string'}],
+                 'x-lastdb-open': True},
+ 'MailboxOpenReply': {'additionalProperties': True,
                       'properties': {'header': {'$ref': '#/components/schemas/MailboxHeader'},
-                                     'ok': {'const': True},
                                      'plaintext': {'pattern': '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
                                                    'type': 'string'}},
-                      'required': ['ok', 'header', 'plaintext'],
+                      'required': ['header', 'plaintext'],
                       'type': 'object'},
  'MailboxOpenRequest': {'additionalProperties': False,
                         'properties': {'action': {'const': 'open'},
@@ -1097,14 +1079,13 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                   'type': 'string'}},
                         'required': ['action', 'object'],
                         'type': 'object'},
- 'MailboxRegisterVoucherReply': {'additionalProperties': False,
-                                 'properties': {'ok': {'const': True}},
-                                 'required': ['ok'],
-                                 'type': 'object'},
+ 'MailboxRegisterVoucherReply': {'type': 'object'},
  'MailboxRegisterVoucherRequest': {'additionalProperties': False,
                                    'properties': {'action': {'const': 'register_voucher'},
                                                   'address': {'minLength': 1, 'type': 'string'},
-                                                  'ends_at_ms': {'minimum': 0, 'type': 'integer'},
+                                                  'ends_at_ms': {'maximum': 9007199254740991,
+                                                                 'minimum': 0,
+                                                                 'type': 'integer'},
                                                   'environment': {'$ref': '#/components/schemas/MailboxEnvironment'},
                                                   'voucher_hash': {'minLength': 1,
                                                                    'type': 'string'}},
@@ -1126,13 +1107,12 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                               {'$ref': '#/components/schemas/MailboxRegisterVoucherRequest'},
                               {'$ref': '#/components/schemas/MailboxUploadRequest'},
                               {'$ref': '#/components/schemas/MailboxFetchRequest'}]},
- 'MailboxSealReply': {'additionalProperties': False,
+ 'MailboxSealReply': {'additionalProperties': True,
                       'properties': {'object': {'maxLength': 87384,
                                                 'minLength': 1,
                                                 'pattern': '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
-                                                'type': 'string'},
-                                     'ok': {'const': True}},
-                      'required': ['ok', 'object'],
+                                                'type': 'string'}},
+                      'required': ['object'],
                       'type': 'object'},
  'MailboxSealRequest': {'additionalProperties': False,
                         'properties': {'action': {'const': 'seal'},
@@ -1145,13 +1125,12 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                          'type': 'string'}},
                         'required': ['action', 'header', 'recipient_key', 'plaintext'],
                         'type': 'object'},
- 'MailboxSignReply': {'additionalProperties': False,
-                      'properties': {'ok': {'const': True},
-                                     'statement': {'maxLength': 2097152,
+ 'MailboxSignReply': {'additionalProperties': True,
+                      'properties': {'statement': {'maxLength': 2097152,
                                                    'minLength': 1,
                                                    'pattern': '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
                                                    'type': 'string'}},
-                      'required': ['ok', 'statement'],
+                      'required': ['statement'],
                       'type': 'object'},
  'MailboxSignRequest': {'additionalProperties': False,
                         'properties': {'action': {'const': 'sign'},
@@ -1162,12 +1141,13 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                    'type': 'string'}},
                         'required': ['action', 'purpose', 'payload'],
                         'type': 'object'},
- 'MailboxUploadReply': {'additionalProperties': False,
-                        'properties': {'key': {'pattern': '^[md]/', 'type': 'string'},
-                                       'ok': {'const': True},
-                                       'sha256': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'},
-                                       'size': {'minimum': 0, 'type': 'integer'}},
-                        'required': ['ok', 'key', 'sha256', 'size'],
+ 'MailboxUploadReply': {'additionalProperties': True,
+                        'properties': {'blob_id': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'},
+                                       'key': {'pattern': '^[md]/', 'type': 'string'},
+                                       'size': {'maximum': 9007199254740991,
+                                                'minimum': 0,
+                                                'type': 'integer'}},
+                        'required': ['key', 'blob_id', 'size'],
                         'type': 'object'},
  'MailboxUploadRequest': {'additionalProperties': False,
                           'properties': {'action': {'const': 'upload'},
@@ -1179,11 +1159,10 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                          'voucher': {'type': 'string'}},
                           'required': ['action', 'object'],
                           'type': 'object'},
- 'MailboxVerifyReply': {'additionalProperties': False,
-                        'properties': {'ok': {'const': True},
-                                       'payload': {},
+ 'MailboxVerifyReply': {'additionalProperties': True,
+                        'properties': {'payload': {},
                                        'signer': {'pattern': '^[0-9a-f]{64}$', 'type': 'string'}},
-                        'required': ['ok', 'signer', 'payload'],
+                        'required': ['signer', 'payload'],
                         'type': 'object'},
  'MailboxVerifyRequest': {'additionalProperties': False,
                           'properties': {'action': {'const': 'verify'},
@@ -1197,7 +1176,7 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                        'type': 'string'}},
                           'required': ['action', 'purpose', 'statement'],
                           'type': 'object'},
- 'ManifestAccess': {'additionalProperties': False,
+ 'ManifestAccess': {'additionalProperties': True,
                     'properties': {'extensions': {'$ref': '#/components/schemas/ManifestNameList'},
                                    'read': {'$ref': '#/components/schemas/ManifestSchemaSide'},
                                    'write': {'$ref': '#/components/schemas/ManifestSchemaSide'}},
@@ -1211,10 +1190,11 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                       'type': 'array'},
  'ManifestSchemaSide': {'oneOf': [{'$ref': '#/components/schemas/AllSchemas'},
                                   {'$ref': '#/components/schemas/ManifestNameList'}]},
- 'OrderValue': {'type': ['string', 'integer', 'boolean']},
+ 'OrderValue': {'maximum': 9007199254740991, 'type': ['string', 'integer', 'boolean']},
  'PendingWriteState': {'oneOf': [{'enum': ['pending', 'published', 'not_accepted'],
                                   'type': 'string'},
-                                 {'const': 'unknown', 'type': 'string'}]},
+                                 {'const': 'unknown', 'type': 'string'}],
+                       'x-lastdb-open': True},
  'Range': {'oneOf': [{'$ref': '#/components/schemas/RangeAll'},
                      {'$ref': '#/components/schemas/RangePrefix'},
                      {'$ref': '#/components/schemas/RangeBounds'},
@@ -1223,40 +1203,49 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                      {'$ref': '#/components/schemas/RangeFieldFrom'},
                      {'$ref': '#/components/schemas/RangeFieldUntil'}]},
  'RangeAll': {'additionalProperties': False,
-              'properties': {'hash': {'type': 'string'}},
-              'required': ['hash'],
+              'properties': {'hash': {'type': 'string'}, 'kind': {'const': 'all'}},
+              'required': ['kind', 'hash'],
               'type': 'object'},
  'RangeBounds': {'additionalProperties': False,
                  'properties': {'end': {'type': 'string'},
                                 'hash': {'type': 'string'},
+                                'kind': {'const': 'bounds'},
                                 'start': {'type': 'string'}},
-                 'required': ['hash', 'start', 'end'],
+                 'required': ['kind', 'hash', 'start', 'end'],
                  'type': 'object'},
  'RangeFieldFrom': {'additionalProperties': False,
                     'properties': {'end': {'items': {'$ref': '#/components/schemas/OrderValue'},
                                            'type': 'array'},
                                    'hash': {'type': 'string'},
+                                   'kind': {'const': 'field_from'},
                                    'start': {'items': {'$ref': '#/components/schemas/OrderValue'},
                                              'type': 'array'}},
-                    'required': ['start'],
+                    'required': ['kind', 'start'],
                     'type': 'object'},
  'RangeFieldPrefix': {'additionalProperties': False,
                       'properties': {'hash': {'type': 'string'},
+                                     'kind': {'const': 'field_prefix'},
                                      'prefix': {'items': {'$ref': '#/components/schemas/OrderValue'},
                                                 'type': 'array'}},
-                      'required': ['prefix'],
+                      'required': ['kind', 'prefix'],
                       'type': 'object'},
  'RangeFieldUntil': {'additionalProperties': False,
                      'properties': {'end': {'items': {'$ref': '#/components/schemas/OrderValue'},
                                             'type': 'array'},
-                                    'hash': {'type': 'string'}},
-                     'required': ['end'],
+                                    'hash': {'type': 'string'},
+                                    'kind': {'const': 'field_until'}},
+                     'required': ['kind', 'end'],
                      'type': 'object'},
  'RangePrefix': {'additionalProperties': False,
-                 'properties': {'hash': {'type': 'string'}, 'prefix': {'type': 'string'}},
-                 'required': ['hash', 'prefix'],
+                 'properties': {'hash': {'type': 'string'},
+                                'kind': {'const': 'prefix'},
+                                'prefix': {'type': 'string'}},
+                 'required': ['kind', 'hash', 'prefix'],
                  'type': 'object'},
- 'RangeSorted': {'additionalProperties': False, 'properties': {}, 'type': 'object'},
+ 'RangeSorted': {'additionalProperties': False,
+                 'properties': {'kind': {'const': 'sorted'}},
+                 'required': ['kind'],
+                 'type': 'object'},
  'ReadByKey': {'additionalProperties': False,
                'properties': {'cursor': {'type': 'string'},
                               'database': {'$ref': '#/components/schemas/DatabaseName'},
@@ -1264,10 +1253,13 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                               'file_dir': {'type': 'string'},
                               'key': {'$ref': '#/components/schemas/KeyInput'},
                               'keys_only': {'type': 'boolean'},
-                              'limit': {'minimum': 0, 'type': 'integer'},
+                              'kind': {'const': 'key'},
+                              'limit': {'maximum': 9007199254740991,
+                                        'minimum': 0,
+                                        'type': 'integer'},
                               'schema': {'$ref': '#/components/schemas/SchemaName'},
                               'via': {'type': 'string'}},
-               'required': ['schema', 'key'],
+               'required': ['kind', 'schema', 'key'],
                'type': 'object'},
  'ReadByRange': {'additionalProperties': False,
                  'properties': {'cursor': {'type': 'string'},
@@ -1275,11 +1267,14 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                 'file': {'type': 'boolean'},
                                 'file_dir': {'type': 'string'},
                                 'keys_only': {'type': 'boolean'},
-                                'limit': {'minimum': 0, 'type': 'integer'},
+                                'kind': {'const': 'range'},
+                                'limit': {'maximum': 9007199254740991,
+                                          'minimum': 0,
+                                          'type': 'integer'},
                                 'range': {'$ref': '#/components/schemas/Range'},
                                 'schema': {'$ref': '#/components/schemas/SchemaName'},
                                 'via': {'type': 'string'}},
-                 'required': ['schema', 'range'],
+                 'required': ['kind', 'schema', 'range'],
                  'type': 'object'},
  'ReadItem': {'oneOf': [{'$ref': '#/components/schemas/ReadByKey'},
                         {'$ref': '#/components/schemas/ReadByRange'},
@@ -1287,24 +1282,28 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
  'ReadKeyList': {'additionalProperties': False,
                  'properties': {'cursor': {'type': 'string'},
                                 'database': {'$ref': '#/components/schemas/DatabaseName'},
-                                'keys_only': {'enum': [True], 'type': 'boolean'},
-                                'limit': {'minimum': 0, 'type': 'integer'},
+                                'kind': {'const': 'key_list'},
+                                'limit': {'maximum': 9007199254740991,
+                                          'minimum': 0,
+                                          'type': 'integer'},
                                 'schema': {'$ref': '#/components/schemas/SchemaName'}},
-                 'required': ['schema', 'keys_only'],
+                 'required': ['kind', 'schema'],
                  'type': 'object'},
- 'ReadKeysPage': {'additionalProperties': False,
+ 'ReadKeysPage': {'additionalProperties': True,
                   'properties': {'keys': {'items': {'$ref': '#/components/schemas/Key'},
                                           'type': 'array'},
+                                 'kind': {'const': 'keys'},
                                  'next_cursor': {'type': ['string', 'null']}},
-                  'required': ['keys', 'next_cursor'],
+                  'required': ['kind', 'keys', 'next_cursor'],
                   'type': 'object'},
- 'ReadRecordsPage': {'additionalProperties': False,
-                     'properties': {'next_cursor': {'type': ['string', 'null']},
+ 'ReadRecordsPage': {'additionalProperties': True,
+                     'properties': {'kind': {'const': 'records'},
+                                    'next_cursor': {'type': ['string', 'null']},
                                     'records': {'items': {'$ref': '#/components/schemas/Record'},
                                                 'type': 'array'}},
-                     'required': ['records', 'next_cursor'],
+                     'required': ['kind', 'records', 'next_cursor'],
                      'type': 'object'},
- 'ReadReply': {'additionalProperties': False,
+ 'ReadReply': {'additionalProperties': True,
                'properties': {'results': {'items': {'$ref': '#/components/schemas/ReadResult'},
                                           'minItems': 1,
                                           'type': 'array'}},
@@ -1320,7 +1319,7 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
  'ReadResult': {'oneOf': [{'$ref': '#/components/schemas/ReadRecordsPage'},
                           {'$ref': '#/components/schemas/ReadKeysPage'},
                           {'$ref': '#/components/schemas/ErrorEnvelope'}]},
- 'Record': {'additionalProperties': False,
+ 'Record': {'additionalProperties': True,
             'properties': {'created_by': {'type': 'string'},
                            'file': {'oneOf': [{'type': 'null'},
                                               {'$ref': '#/components/schemas/FileInfo'}]},
@@ -1332,19 +1331,25 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                            'updated_by': {'type': 'string'}},
             'required': ['key', 'revision', 'record', 'file', 'inline_file'],
             'type': 'object'},
- 'RetentionChange': {'enum': ['unchanged', 'shortened', 'lengthened', 'new'], 'type': 'string'},
- 'RetentionStatus': {'enum': ['applied', 'updated', 'unchanged', 'operator_override'],
-                     'type': 'string'},
- 'RuleRefusalCode': {'enum': ['not_record_creator', 'expected_state_mismatch'], 'type': 'string'},
+ 'RetentionChange': {'oneOf': [{'enum': ['unchanged', 'shortened', 'lengthened', 'new'],
+                                'type': 'string'}],
+                     'x-lastdb-open': True},
+ 'RetentionStatus': {'oneOf': [{'enum': ['applied', 'updated', 'unchanged', 'operator_override'],
+                                'type': 'string'}],
+                     'x-lastdb-open': True},
  'SchemaAlternateKeyMark': {'oneOf': [{'type': 'boolean'},
                                       {'$ref': '#/components/schemas/SchemaOrderBy'}]},
- 'SchemaAlternateKeyState': {'additionalProperties': False,
-                             'properties': {'records_done': {'minimum': 0, 'type': 'integer'},
-                                            'records_total': {'minimum': 0, 'type': 'integer'},
+ 'SchemaAlternateKeyState': {'additionalProperties': True,
+                             'properties': {'records_done': {'maximum': 9007199254740991,
+                                                             'minimum': 0,
+                                                             'type': 'integer'},
+                                            'records_total': {'maximum': 9007199254740991,
+                                                              'minimum': 0,
+                                                              'type': 'integer'},
                                             'state': {'$ref': '#/components/schemas/AlternateKeyFill'}},
                              'required': ['state'],
                              'type': 'object'},
- 'SchemaDefinition': {'additionalProperties': False,
+ 'SchemaDefinition': {'additionalProperties': True,
                       'properties': {'descriptive_name': {'type': 'string'},
                                      'field_classifications': {'additionalProperties': {'items': {'type': 'string'},
                                                                                         'type': 'array'},
@@ -1361,57 +1366,60 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                     'type': 'object'},
                                      'field_types': {'additionalProperties': {'$ref': '#/components/schemas/SchemaFieldValueType'},
                                                      'type': 'object'},
-                                     'field_versions': {'additionalProperties': {'minimum': 0,
+                                     'field_versions': {'additionalProperties': {'maximum': 9007199254740991,
+                                                                                 'minimum': 0,
                                                                                  'type': 'integer'},
                                                         'type': 'object'},
                                      'fields': {'items': {'type': 'string'},
                                                 'type': ['array', 'null']},
                                      'file_required': {'type': 'boolean'},
                                      'identity_hash': {'type': 'string'},
-                                     'identity_hash_algo_version': {'minimum': 0,
+                                     'identity_hash_algo_version': {'maximum': 9007199254740991,
+                                                                    'minimum': 0,
                                                                     'type': 'integer'},
                                      'name': {'minLength': 1, 'type': 'string'},
                                      'owner_app_id': {'type': 'string'},
                                      'purpose_statement': {'type': 'string'},
-                                     'record_keys': {'$ref': '#/components/schemas/SchemaRecordKeys'},
-                                     'schema_type': {'$ref': '#/components/schemas/SchemaType'}},
-                      'required': ['name', 'schema_type', 'fields'],
+                                     'record_keys': {'$ref': '#/components/schemas/SchemaRecordKeys'}},
+                      'required': ['name', 'fields'],
                       'type': 'object'},
- 'SchemaFieldKey': {'additionalProperties': False,
+ 'SchemaFieldKey': {'additionalProperties': True,
                     'properties': {'alternate_key': {'$ref': '#/components/schemas/SchemaAlternateKeyMark'},
                                    'sorted': {'$ref': '#/components/schemas/SchemaFieldOrder'}},
                     'type': 'object'},
  'SchemaFieldOrder': {'oneOf': [{'enum': ['ascending'], 'type': 'string'},
-                                {'const': 'largest_first', 'type': 'string'}]},
- 'SchemaFieldValueType': {'oneOf': [{'enum': ['String',
-                                              'Integer',
-                                              'Float',
-                                              'Number',
-                                              'Boolean',
-                                              'Null',
-                                              'Any',
-                                              'Date',
-                                              'DateTime'],
+                                {'const': 'largest_first', 'type': 'string'}],
+                      'x-lastdb-open': True},
+ 'SchemaFieldValueType': {'oneOf': [{'enum': ['string',
+                                              'integer',
+                                              'float',
+                                              'number',
+                                              'boolean',
+                                              'null',
+                                              'any',
+                                              'date',
+                                              'date_time'],
                                      'type': 'string'},
                                     {'additionalProperties': False,
-                                     'properties': {'Array': {'$ref': '#/components/schemas/SchemaFieldValueType'}},
-                                     'required': ['Array'],
+                                     'properties': {'array': {'$ref': '#/components/schemas/SchemaFieldValueType'}},
+                                     'required': ['array'],
                                      'type': 'object'},
                                     {'additionalProperties': False,
-                                     'properties': {'Map': {'$ref': '#/components/schemas/SchemaFieldValueType'}},
-                                     'required': ['Map'],
+                                     'properties': {'map': {'$ref': '#/components/schemas/SchemaFieldValueType'}},
+                                     'required': ['map'],
                                      'type': 'object'},
                                     {'additionalProperties': False,
-                                     'properties': {'Object': {'additionalProperties': {'$ref': '#/components/schemas/SchemaFieldValueType'},
+                                     'properties': {'object': {'additionalProperties': {'$ref': '#/components/schemas/SchemaFieldValueType'},
                                                                'type': 'object'}},
-                                     'required': ['Object'],
+                                     'required': ['object'],
                                      'type': 'object'},
                                     {'additionalProperties': False,
-                                     'properties': {'OneOf': {'items': {'$ref': '#/components/schemas/SchemaFieldValueType'},
-                                                              'type': 'array'}},
-                                     'required': ['OneOf'],
-                                     'type': 'object'}]},
- 'SchemaListRow': {'additionalProperties': False,
+                                     'properties': {'one_of': {'items': {'$ref': '#/components/schemas/SchemaFieldValueType'},
+                                                               'type': 'array'}},
+                                     'required': ['one_of'],
+                                     'type': 'object'}],
+                          'x-lastdb-open': True},
+ 'SchemaListRow': {'additionalProperties': True,
                    'properties': {'definition': {'oneOf': [{'type': 'null'},
                                                            {'$ref': '#/components/schemas/SchemaDefinition'}]},
                                   'definition_id': {'pattern': '^[0-9a-f]{64}$',
@@ -1432,26 +1440,28 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                                  'type': ['object', 'null']},
                                   'field_types': {'additionalProperties': {'$ref': '#/components/schemas/SchemaFieldValueType'},
                                                   'type': 'object'},
-                                  'field_versions': {'additionalProperties': {'minimum': 0,
+                                  'field_versions': {'additionalProperties': {'maximum': 9007199254740991,
+                                                                              'minimum': 0,
                                                                               'type': 'integer'},
                                                      'type': 'object'},
                                   'fields': {'items': {'type': 'string'},
                                              'type': ['array', 'null']},
                                   'file_required': {'type': 'boolean'},
                                   'identity_hash': {'type': 'string'},
-                                  'identity_hash_algo_version': {'minimum': 0, 'type': 'integer'},
+                                  'identity_hash_algo_version': {'maximum': 9007199254740991,
+                                                                 'minimum': 0,
+                                                                 'type': 'integer'},
                                   'key_states': {'additionalProperties': {'$ref': '#/components/schemas/SchemaAlternateKeyState'},
                                                  'type': 'object'},
                                   'name': {'minLength': 1, 'type': 'string'},
                                   'owner_app_id': {'type': 'string'},
                                   'purpose_statement': {'type': 'string'},
                                   'record_keys': {'$ref': '#/components/schemas/SchemaRecordKeys'},
-                                  'schema_type': {'$ref': '#/components/schemas/SchemaType'},
                                   'state': {'$ref': '#/components/schemas/SchemaState'}},
-                   'required': ['name', 'schema_type', 'fields', 'state'],
+                   'required': ['name', 'fields', 'state'],
                    'type': 'object'},
  'SchemaName': {'type': 'string'},
- 'SchemaOrderBy': {'additionalProperties': False,
+ 'SchemaOrderBy': {'additionalProperties': True,
                    'properties': {'order_by': {'items': {'$ref': '#/components/schemas/SchemaOrderPart'},
                                                'maxItems': 8,
                                                'type': 'array'}},
@@ -1459,40 +1469,44 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                    'type': 'object'},
  'SchemaOrderPart': {'oneOf': [{'type': 'string'},
                                {'$ref': '#/components/schemas/SchemaOrderedField'}]},
- 'SchemaOrderedField': {'additionalProperties': False,
+ 'SchemaOrderedField': {'additionalProperties': True,
                         'properties': {'field': {'type': 'string'},
                                        'order': {'$ref': '#/components/schemas/SchemaFieldOrder'}},
                         'required': ['field'],
                         'type': 'object'},
- 'SchemaRecordKeyDefinition': {'additionalProperties': False,
-                               'properties': {'allow_absent': {'const': False, 'type': 'boolean'},
-                                              'kind': {'$ref': '#/components/schemas/SchemaRecordKeyKind'},
+ 'SchemaRecordKeyDefinition': {'additionalProperties': True,
+                               'properties': {'kind': {'$ref': '#/components/schemas/SchemaRecordKeyKind'},
                                               'range_type': {'$ref': '#/components/schemas/SchemaFieldValueType'}},
                                'required': ['kind'],
                                'type': 'object'},
- 'SchemaRecordKeyKind': {'enum': ['hash', 'hash_range'], 'type': 'string'},
- 'SchemaRecordKeys': {'additionalProperties': False,
+ 'SchemaRecordKeyKind': {'oneOf': [{'enum': ['hash', 'hash_range'], 'type': 'string'}],
+                         'x-lastdb-open': True},
+ 'SchemaRecordKeys': {'additionalProperties': True,
                       'properties': {'primary': {'$ref': '#/components/schemas/SchemaRecordKeyDefinition'}},
                       'required': ['primary'],
                       'type': 'object'},
- 'SchemaState': {'enum': ['Available', 'Blocked'], 'type': 'string'},
- 'SchemaType': {'enum': ['Single', 'Hash', 'Range', 'HashRange'], 'type': 'string'},
- 'SchemasListReply': {'additionalProperties': False,
-                      'properties': {'count': {'minimum': 0, 'type': 'integer'},
+ 'SchemaState': {'oneOf': [{'enum': ['available', 'blocked'], 'type': 'string'}],
+                 'x-lastdb-open': True},
+ 'SchemasListReply': {'additionalProperties': True,
+                      'properties': {'count': {'maximum': 9007199254740991,
+                                               'minimum': 0,
+                                               'type': 'integer'},
                                      'counts_included': {'type': 'boolean'},
                                      'full_included': {'type': 'boolean'},
-                                     'identity_algo_version': {'minimum': 0, 'type': 'integer'},
-                                     'newer_identity_algo_count': {'minimum': 0, 'type': 'integer'},
+                                     'identity_algo_version': {'maximum': 9007199254740991,
+                                                               'minimum': 0,
+                                                               'type': 'integer'},
+                                     'newer_identity_algo_count': {'maximum': 9007199254740991,
+                                                                   'minimum': 0,
+                                                                   'type': 'integer'},
                                      'newer_identity_algo_schemas': {'items': {'type': 'string'},
                                                                      'type': 'array'},
-                                     'ok': {'type': 'boolean'},
+                                     'next_cursor': {'type': ['string', 'null']},
                                      'ready': {'type': 'boolean'},
                                      'schemas': {'items': {'$ref': '#/components/schemas/SchemaListRow'},
-                                                 'type': 'array'},
-                                     'user_hash': {'type': 'string'}},
-                      'required': ['ok',
-                                   'user_hash',
-                                   'schemas',
+                                                 'type': 'array'}},
+                      'required': ['schemas',
+                                   'next_cursor',
                                    'count',
                                    'ready',
                                    'counts_included',
@@ -1501,11 +1515,20 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                                    'newer_identity_algo_count',
                                    'newer_identity_algo_schemas'],
                       'type': 'object'},
- 'ShareConfigurationCode': {'enum': ['no_cloud_account', 'share_configuration_unconfirmed'],
-                            'type': 'string'},
+ 'StorageFullDetail': {'additionalProperties': True,
+                       'properties': {'cause': {'type': 'string'}},
+                       'required': ['cause'],
+                       'type': 'object'},
+ 'UnknownFieldsDetail': {'additionalProperties': True,
+                         'properties': {'available_fields': {'items': {'type': 'string'},
+                                                             'type': 'array'},
+                                        'schema': {'type': 'string'},
+                                        'unknown_fields': {'items': {'type': 'string'},
+                                                           'type': 'array'}},
+                         'required': ['schema', 'unknown_fields', 'available_fields'],
+                         'type': 'object'},
  'WriteCreate': {'additionalProperties': False,
-                 'properties': {'database': {'$ref': '#/components/schemas/DatabaseName'},
-                                'file': {'$ref': '#/components/schemas/FileLink'},
+                 'properties': {'file': {'$ref': '#/components/schemas/FileLink'},
                                 'inline_file': {'$ref': '#/components/schemas/FileLink'},
                                 'key': {'$ref': '#/components/schemas/KeyInput'},
                                 'op': {'enum': ['create'], 'type': 'string'},
@@ -1514,8 +1537,7 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
                  'required': ['schema', 'op', 'key', 'record'],
                  'type': 'object'},
  'WriteDelete': {'additionalProperties': False,
-                 'properties': {'database': {'$ref': '#/components/schemas/DatabaseName'},
-                                'key': {'$ref': '#/components/schemas/KeyInput'},
+                 'properties': {'key': {'$ref': '#/components/schemas/KeyInput'},
                                 'op': {'enum': ['delete'], 'type': 'string'},
                                 'revision': {'type': 'string'},
                                 'schema': {'$ref': '#/components/schemas/SchemaName'}},
@@ -1524,16 +1546,16 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
  'WriteItem': {'oneOf': [{'$ref': '#/components/schemas/WriteCreate'},
                          {'$ref': '#/components/schemas/WriteReplace'},
                          {'$ref': '#/components/schemas/WriteDelete'}]},
- 'WriteLimitCode': {'enum': ['write_resource_limit', 'compaction_behind'], 'type': 'string'},
- 'WritePending': {'additionalProperties': False,
+ 'WritePending': {'additionalProperties': True,
                   'properties': {'mutation_id': {'type': 'string'},
                                  'status': {'enum': ['pending'], 'type': 'string'},
-                                 'submission_sequence': {'minimum': 1, 'type': 'integer'}},
-                  'required': ['status', 'mutation_id', 'submission_sequence'],
+                                 'submission_seq': {'maximum': 9007199254740991,
+                                                    'minimum': 1,
+                                                    'type': 'integer'}},
+                  'required': ['status', 'mutation_id', 'submission_seq'],
                   'type': 'object'},
  'WriteReplace': {'additionalProperties': False,
-                  'properties': {'database': {'$ref': '#/components/schemas/DatabaseName'},
-                                 'file': {'oneOf': [{'type': 'null'},
+                  'properties': {'file': {'oneOf': [{'type': 'null'},
                                                     {'$ref': '#/components/schemas/FileLink'}]},
                                  'inline_file': {'oneOf': [{'type': 'null'},
                                                            {'$ref': '#/components/schemas/FileLink'}]},
@@ -1547,18 +1569,21 @@ SCHEMAS = {'AllSchemas': {'enum': ['*'], 'type': 'string'},
  'WriteReply': {'oneOf': [{'$ref': '#/components/schemas/WriteResult'},
                           {'$ref': '#/components/schemas/WritePending'}]},
  'WriteRequest': {'additionalProperties': False,
-                  'properties': {'mutations': {'items': {'$ref': '#/components/schemas/WriteItem'},
+                  'properties': {'database': {'$ref': '#/components/schemas/DatabaseName'},
+                                 'mutations': {'items': {'$ref': '#/components/schemas/WriteItem'},
                                                'maxItems': 1024,
                                                'minItems': 1,
                                                'type': 'array'}},
                   'required': ['mutations'],
                   'type': 'object'},
- 'WriteResult': {'additionalProperties': False,
+ 'WriteResult': {'additionalProperties': True,
                  'properties': {'revisions': {'items': {'type': 'string'},
                                               'minItems': 1,
                                               'type': 'array'},
                                 'status': {'enum': ['applied'], 'type': 'string'},
-                                'written': {'minimum': 1, 'type': 'integer'}},
+                                'written': {'maximum': 9007199254740991,
+                                            'minimum': 1,
+                                            'type': 'integer'}},
                  'required': ['status', 'written', 'revisions'],
                  'type': 'object'}}
 
@@ -1581,18 +1606,18 @@ class AppDeclareRetentionApplied(TypedDict):
     effective: DbRetentionPolicy
     existing_records_may_expire: bool
     notes: list[str]
-    previous_ttl_seconds: Union[None, int]
+    previous_ttl_ms: Union[None, int]
     shortened: bool
     source: Literal['manifest']
     status: RetentionStatus
-    ttl_seconds: int
+    ttl_ms: int
     warnings: list[str]
 
 class AppDeclareRetentionStillRunning(TypedDict):
     anchor: str
     declared: Literal[False]
     status: Literal['manifest_policy_still_running']
-    ttl_seconds: int
+    ttl_ms: int
     warnings: list[str]
 
 class _AppDeclareSchemaReplyRequired(TypedDict):
@@ -1603,11 +1628,9 @@ class _AppDeclareSchemaReplyRequired(TypedDict):
     descriptive_name: Union[str, None]
     identity_hash: Union[str, None]
     namespace: str
-    ok: bool
     resolution: Literal['register', 'reuse']
     schema: str
     schema_name: str
-    user_hash: str
 
 class AppDeclareSchemaReply(_AppDeclareSchemaReplyRequired, total=False):
     retention: AppDeclareRetention
@@ -1664,15 +1687,22 @@ class AppSkill(TypedDict):
 class AppVersionReply(TypedDict):
     app_api_version: int
     build: str
-    capabilities: list[Capability]
     extensions: list[Extension]
-    node_key: str
+    signer: str
 
 class _BackgroundCommandRequired(TypedDict):
     command: str
 
 class BackgroundCommand(_BackgroundCommandRequired, total=False):
     args: list[str]
+
+class _CasConflictDetailRequired(TypedDict):
+    expected: str
+    key: Key
+    schema: str
+
+class CasConflictDetail(_CasConflictDetailRequired, total=False):
+    actual: str
 
 class ChangeEntry(TypedDict):
     deleted: bool
@@ -1702,10 +1732,8 @@ class DatabasesAcceptLinkRequest(_DatabasesAcceptLinkRequestRequired, total=Fals
     name: str
 
 class DatabasesBootstrapRelayReply(TypedDict):
-    database_id: str
-    ok: bool
+    database: str
     url: str
-    user_hash: str
 
 class _DatabasesBootstrapRelayRequestRequired(TypedDict):
     action: Literal['bootstrap_relay']
@@ -1718,12 +1746,10 @@ class _DatabasesCreateRequestRequired(TypedDict):
     name: str
 
 class DatabasesCreateRequest(_DatabasesCreateRequestRequired, total=False):
-    database_id: str
+    database: str
 
 class DatabasesDatabaseReply(TypedDict):
     database: DatabasesListItem
-    ok: bool
-    user_hash: str
 
 class _DatabasesDeclareRequestRequired(TypedDict):
     action: Literal['declare_schema']
@@ -1736,8 +1762,8 @@ class DatabasesDeclareRequest(_DatabasesDeclareRequestRequired, total=False):
     retention: DatabasesRetention
 
 class _DatabasesGrantMemberRequired(TypedDict):
-    node_key: str
     role: Literal['read', 'submit', 'write']
+    signer: str
     until_ms: int
 
 class DatabasesGrantMember(_DatabasesGrantMemberRequired, total=False):
@@ -1745,14 +1771,12 @@ class DatabasesGrantMember(_DatabasesGrantMemberRequired, total=False):
     renew_until_ms: int
 
 class _DatabasesGrantReplyRequired(TypedDict):
-    database_id: str
-    entry_hash: str
-    ok: bool
+    database: str
+    entry_id: str
     period_ms: int
     role: Literal['read', 'submit', 'write']
+    seq: int
     until_ms: int
-    user_hash: str
-    writer_seq: int
 
 class DatabasesGrantReply(_DatabasesGrantReplyRequired, total=False):
     renew_until_ms: int
@@ -1770,18 +1794,17 @@ class DatabasesGrantRequest(_DatabasesGrantRequestRequired, total=False):
     until_ms: int
 
 class _DatabasesGrantsReplyRequired(TypedDict):
-    database_id: str
+    database: str
     members: list[DatabasesGrantMember]
-    ok: bool
-    user_hash: str
+    next_cursor: Union[str, None]
 
 class DatabasesGrantsReply(_DatabasesGrantsReplyRequired, total=False):
     any: Literal['read']
     any_period_ms: int
     any_renew_until_ms: int
     any_until_ms: int
-    entry_hash: str
-    writer_seq: int
+    entry_id: str
+    seq: int
 
 class _DatabasesGrantsRequestRequired(TypedDict):
     action: Literal['grants']
@@ -1790,15 +1813,13 @@ class DatabasesGrantsRequest(_DatabasesGrantsRequestRequired, total=False):
     database: DatabaseSelector
 
 class DatabasesHead(TypedDict):
-    device_id: str
-    entry_hash: str
-    writer_seq: int
+    entry_id: str
+    seq: int
+    stream: str
 
 class DatabasesHeadsReply(TypedDict):
-    database_id: str
+    database: str
     heads: list[DatabasesHead]
-    ok: bool
-    user_hash: str
 
 class _DatabasesHeadsRequestRequired(TypedDict):
     action: Literal['heads']
@@ -1814,14 +1835,13 @@ class _DatabasesListItemRequired(TypedDict):
 class DatabasesListItem(_DatabasesListItemRequired, total=False):
     default: bool
     may: DatabasesMay
+    owner: str
     publish: DatabasesPublish
-    publisher: str
     role: Literal['read', 'submit', 'write']
 
 class DatabasesListReply(TypedDict):
     databases: list[DatabasesListItem]
-    ok: bool
-    user_hash: str
+    next_cursor: Union[str, None]
 
 class DatabasesListRequest(TypedDict):
     action: Literal['list']
@@ -1837,8 +1857,8 @@ class DatabasesMay(TypedDict):
 
 class _DatabasesPublicationStatusRequestRequired(TypedDict):
     action: Literal['publication_status']
-    entry_hash: str
-    writer_seq: int
+    entry_id: str
+    seq: int
 
 class DatabasesPublicationStatusRequest(_DatabasesPublicationStatusRequestRequired, total=False):
     database: DatabaseSelector
@@ -1848,15 +1868,14 @@ class DatabasesPublish(TypedDict):
     pending: Union[None, int]
 
 class DatabasesPublishAttempt(TypedDict):
-    at: str
+    at_ms: int
     outcome: Literal['confirmed', 'refused', 'unconfirmed']
-    status: Union[None, int, Literal['no_credentials']]
+    status: Union[None, dict[str, Any], dict[str, Any]]
 
 class DatabasesRelaysReply(TypedDict):
-    database_id: str
-    ok: bool
+    database: str
+    next_cursor: Union[str, None]
     urls: list[str]
-    user_hash: str
 
 class _DatabasesRelaysRequestRequired(TypedDict):
     action: Literal['relays']
@@ -1871,10 +1890,11 @@ class _DatabasesRemoveMemberRequestRequired(TypedDict):
 class DatabasesRemoveMemberRequest(_DatabasesRemoveMemberRequestRequired, total=False):
     database: DatabaseSelector
 
-class DatabasesRetention(TypedDict, total=False):
+class _DatabasesRetentionRequired(TypedDict):
+    ttl_ms: int
+
+class DatabasesRetention(_DatabasesRetentionRequired, total=False):
     confirm_expire_existing: bool
-    ttl_days: int
-    ttl_seconds: int
 
 class _DatabasesSchemaRequired(TypedDict):
     name: str
@@ -1882,18 +1902,9 @@ class _DatabasesSchemaRequired(TypedDict):
 
 class DatabasesSchema(_DatabasesSchemaRequired, total=False):
     descriptive_name: str
-    field_classifications: dict[str, Any]
-    field_declarations: dict[str, Any]
-    field_descriptions: dict[str, Any]
-    field_hashes: dict[str, Any]
-    field_interest_categories: dict[str, Any]
-    field_keys: dict[str, Any]
-    field_types: dict[str, Any]
-    field_versions: dict[str, Any]
-    fields: list[str]
+    fields: dict[str, Any]
     file_required: bool
     purpose_statement: str
-    schema_type: DeclaredSchemaType
 
 class _DatabasesSchemasRequestRequired(TypedDict):
     action: Literal['schemas']
@@ -1904,10 +1915,8 @@ class DatabasesSchemasRequest(_DatabasesSchemasRequestRequired, total=False):
     include_full: bool
 
 class DatabasesShareLinkReply(TypedDict):
-    database_id: str
+    database: str
     link: str
-    ok: bool
-    user_hash: str
 
 class _DatabasesShareLinkRequestRequired(TypedDict):
     action: Literal['share_link']
@@ -1917,7 +1926,6 @@ class DatabasesShareLinkRequest(_DatabasesShareLinkRequestRequired, total=False)
 
 class DatabasesStatusReply(TypedDict):
     mutation_id: str
-    ok: Literal[True]
     status: PendingWriteState
 
 class _DatabasesWriteStatusRequestRequired(TypedDict):
@@ -1929,93 +1937,41 @@ class DatabasesWriteStatusRequest(_DatabasesWriteStatusRequestRequired, total=Fa
 
 class _DbRetentionPolicyRequired(TypedDict):
     source: DbRetentionSource
-    ttl_seconds: int
+    ttl_ms: int
 
 class DbRetentionPolicy(_DbRetentionPolicyRequired, total=False):
     hash_partitions: list[str]
-    overridden_manifest_ttl_seconds: int
+    overridden_manifest_ttl_ms: int
+
+class _DeclaredFieldRequired(TypedDict):
+    type: SchemaFieldValueType
+
+class DeclaredField(_DeclaredFieldRequired, total=False):
+    classifications: list[str]
+    description: str
+    interest_category: str
+    key: SchemaFieldKey
+    version: int
 
 class _ErrorRequired(TypedDict):
     code: ErrorCode
     message: str
+    retryable: bool
 
 class Error(_ErrorRequired, total=False):
     detail: ErrorDetail
     index: int
     reason: ErrorReason
-
-class ErrorDetailBirthPending(TypedDict):
-    error: Literal['birth_pending']
-    message: str
+    request_id: str
     retry_after_ms: int
-
-class ErrorDetailCasConflict(TypedDict):
-    actual: Union[str, None]
-    error: Literal['cas_conflict']
-    expected: str
-    key: str
-    message: str
-    ok: Literal[False]
-    schema: str
-
-class ErrorDetailFieldValueTooLarge(TypedDict):
-    error: Literal['field_value_too_large']
-    hint: str
-    limit: int
-    message: str
-    ok: Literal[False]
-    scope: Literal['record']
-    size: int
-
-class ErrorDetailReadResourceLimit(TypedDict):
-    error: Literal['read_resource_limit']
-    hint: Literal['request fewer records or fields']
-    message: str
-    retryable: Literal[False]
-
-class ErrorDetailRuleRefusal(TypedDict):
-    error: RuleRefusalCode
-    message: str
-
-class ErrorDetailSchemaBlocked(TypedDict):
-    error: Literal['schema_blocked']
-    message: str
-    retry_after_secs: Literal[1]
-    retryable: Literal[True]
-
-class ErrorDetailShareConfiguration(TypedDict):
-    error: ShareConfigurationCode
-    message: str
-    ok: Literal[False]
-
-class ErrorDetailStorageFull(TypedDict):
-    detail: str
-    error: Literal['storage_full']
-    hint: str
-    message: str
-    ok: Literal[False]
-    retryable: Literal[True]
-
-class ErrorDetailUnknownFields(TypedDict):
-    available_fields: list[str]
-    error: Literal['unknown_fields']
-    message: str
-    ok: Literal[False]
-    schema_name: str
-    unknown_fields: list[str]
-
-class ErrorDetailUpgrading(TypedDict):
-    error: Literal['upgrading']
-    retry_after_ms: int
-
-class ErrorDetailWriteResourceLimit(TypedDict):
-    error: WriteLimitCode
-    message: str
-    retry_after_secs: Literal[2]
-    retryable: Literal[True]
 
 class ErrorEnvelope(TypedDict):
     error: Error
+    kind: Literal['error']
+
+class FieldValueTooLargeDetail(TypedDict):
+    limit: int
+    size: int
 
 class _FileInfoRequired(TypedDict):
     local: Union[str, None]
@@ -2034,10 +1990,10 @@ class FileLink(_FileLinkRequired, total=False):
     name: str
 
 class InlineFileInfo(TypedDict):
+    blob_id: str
     data: str
     media_type: Union[str, None]
     name: Union[str, None]
-    sha256: str
     size: int
 
 class InstallLink(TypedDict):
@@ -2049,7 +2005,7 @@ class _InstallStepRequired(TypedDict):
 
 class InstallStep(_InstallStepRequired, total=False):
     accept_exit: list[int]
-    timeout_s: int
+    timeout_ms: int
 
 class Key(TypedDict):
     hash: Union[str, None]
@@ -2081,7 +2037,6 @@ class ListingAccess(TypedDict):
 
 class MailboxFetchReply(TypedDict):
     object: Union[str, None]
-    ok: Literal[True]
 
 class _MailboxFetchRequestRequired(TypedDict):
     action: Literal['fetch']
@@ -2098,26 +2053,21 @@ class MailboxHeader(TypedDict):
     version: Literal[1]
 
 class MailboxIdentityReply(TypedDict):
-    device_id: str
     encryption_key: str
     environment: MailboxEnvironment
-    node_key: str
-    ok: Literal[True]
+    signer: str
+    stream: str
 
 class MailboxIdentityRequest(TypedDict):
     action: Literal['identity']
 
 class MailboxOpenReply(TypedDict):
     header: MailboxHeader
-    ok: Literal[True]
     plaintext: str
 
 class MailboxOpenRequest(TypedDict):
     action: Literal['open']
     object: str
-
-class MailboxRegisterVoucherReply(TypedDict):
-    ok: Literal[True]
 
 class _MailboxRegisterVoucherRequestRequired(TypedDict):
     action: Literal['register_voucher']
@@ -2130,7 +2080,6 @@ class MailboxRegisterVoucherRequest(_MailboxRegisterVoucherRequestRequired, tota
 
 class MailboxSealReply(TypedDict):
     object: str
-    ok: Literal[True]
 
 class MailboxSealRequest(TypedDict):
     action: Literal['seal']
@@ -2139,7 +2088,6 @@ class MailboxSealRequest(TypedDict):
     recipient_key: str
 
 class MailboxSignReply(TypedDict):
-    ok: Literal[True]
     statement: str
 
 class MailboxSignRequest(TypedDict):
@@ -2148,9 +2096,8 @@ class MailboxSignRequest(TypedDict):
     purpose: str
 
 class MailboxUploadReply(TypedDict):
+    blob_id: str
     key: str
-    ok: Literal[True]
-    sha256: str
     size: int
 
 class _MailboxUploadRequestRequired(TypedDict):
@@ -2162,7 +2109,6 @@ class MailboxUploadRequest(_MailboxUploadRequestRequired, total=False):
     voucher: str
 
 class MailboxVerifyReply(TypedDict):
-    ok: Literal[True]
     payload: Any
     signer: str
 
@@ -2178,13 +2124,16 @@ class ManifestAccess(TypedDict):
 
 class RangeAll(TypedDict):
     hash: str
+    kind: Literal['all']
 
 class RangeBounds(TypedDict):
     end: str
     hash: str
+    kind: Literal['bounds']
     start: str
 
 class _RangeFieldFromRequired(TypedDict):
+    kind: Literal['field_from']
     start: list[OrderValue]
 
 class RangeFieldFrom(_RangeFieldFromRequired, total=False):
@@ -2192,6 +2141,7 @@ class RangeFieldFrom(_RangeFieldFromRequired, total=False):
     hash: str
 
 class _RangeFieldPrefixRequired(TypedDict):
+    kind: Literal['field_prefix']
     prefix: list[OrderValue]
 
 class RangeFieldPrefix(_RangeFieldPrefixRequired, total=False):
@@ -2199,19 +2149,22 @@ class RangeFieldPrefix(_RangeFieldPrefixRequired, total=False):
 
 class _RangeFieldUntilRequired(TypedDict):
     end: list[OrderValue]
+    kind: Literal['field_until']
 
 class RangeFieldUntil(_RangeFieldUntilRequired, total=False):
     hash: str
 
 class RangePrefix(TypedDict):
     hash: str
+    kind: Literal['prefix']
     prefix: str
 
 class RangeSorted(TypedDict):
-    pass
+    kind: Literal['sorted']
 
 class _ReadByKeyRequired(TypedDict):
     key: KeyInput
+    kind: Literal['key']
     schema: SchemaName
 
 class ReadByKey(_ReadByKeyRequired, total=False):
@@ -2224,6 +2177,7 @@ class ReadByKey(_ReadByKeyRequired, total=False):
     via: str
 
 class _ReadByRangeRequired(TypedDict):
+    kind: Literal['range']
     range: Range
     schema: SchemaName
 
@@ -2237,7 +2191,7 @@ class ReadByRange(_ReadByRangeRequired, total=False):
     via: str
 
 class _ReadKeyListRequired(TypedDict):
-    keys_only: Literal[True]
+    kind: Literal['key_list']
     schema: SchemaName
 
 class ReadKeyList(_ReadKeyListRequired, total=False):
@@ -2247,9 +2201,11 @@ class ReadKeyList(_ReadKeyListRequired, total=False):
 
 class ReadKeysPage(TypedDict):
     keys: list[Key]
+    kind: Literal['keys']
     next_cursor: Union[str, None]
 
 class ReadRecordsPage(TypedDict):
+    kind: Literal['records']
     next_cursor: Union[str, None]
     records: list[Record]
 
@@ -2280,7 +2236,6 @@ class SchemaAlternateKeyState(_SchemaAlternateKeyStateRequired, total=False):
 class _SchemaDefinitionRequired(TypedDict):
     fields: Union[list[Any], None]
     name: str
-    schema_type: SchemaType
 
 class SchemaDefinition(_SchemaDefinitionRequired, total=False):
     descriptive_name: str
@@ -2306,7 +2261,6 @@ class SchemaFieldKey(TypedDict, total=False):
 class _SchemaListRowRequired(TypedDict):
     fields: Union[list[Any], None]
     name: str
-    schema_type: SchemaType
     state: SchemaState
 
 class SchemaListRow(_SchemaListRowRequired, total=False):
@@ -2342,7 +2296,6 @@ class _SchemaRecordKeyDefinitionRequired(TypedDict):
     kind: SchemaRecordKeyKind
 
 class SchemaRecordKeyDefinition(_SchemaRecordKeyDefinitionRequired, total=False):
-    allow_absent: Literal[False]
     range_type: SchemaFieldValueType
 
 class SchemaRecordKeys(TypedDict):
@@ -2355,10 +2308,17 @@ class SchemasListReply(TypedDict):
     identity_algo_version: int
     newer_identity_algo_count: int
     newer_identity_algo_schemas: list[str]
-    ok: bool
+    next_cursor: Union[str, None]
     ready: bool
     schemas: list[SchemaListRow]
-    user_hash: str
+
+class StorageFullDetail(TypedDict):
+    cause: str
+
+class UnknownFieldsDetail(TypedDict):
+    available_fields: list[str]
+    schema: str
+    unknown_fields: list[str]
 
 class _WriteCreateRequired(TypedDict):
     key: KeyInput
@@ -2367,23 +2327,19 @@ class _WriteCreateRequired(TypedDict):
     schema: SchemaName
 
 class WriteCreate(_WriteCreateRequired, total=False):
-    database: DatabaseName
     file: FileLink
     inline_file: FileLink
 
-class _WriteDeleteRequired(TypedDict):
+class WriteDelete(TypedDict):
     key: KeyInput
     op: Literal['delete']
     revision: str
     schema: SchemaName
 
-class WriteDelete(_WriteDeleteRequired, total=False):
-    database: DatabaseName
-
 class WritePending(TypedDict):
     mutation_id: str
     status: Literal['pending']
-    submission_sequence: int
+    submission_seq: int
 
 class _WriteReplaceRequired(TypedDict):
     key: KeyInput
@@ -2393,41 +2349,55 @@ class _WriteReplaceRequired(TypedDict):
     schema: SchemaName
 
 class WriteReplace(_WriteReplaceRequired, total=False):
-    database: DatabaseName
     file: Union[None, FileLink]
     inline_file: Union[None, FileLink]
 
-class WriteRequest(TypedDict):
+class _WriteRequestRequired(TypedDict):
     mutations: list[WriteItem]
+
+class WriteRequest(_WriteRequestRequired, total=False):
+    database: DatabaseName
 
 class WriteResult(TypedDict):
     revisions: list[str]
     status: Literal['applied']
     written: int
 
+class _ErrorDetail_CasConflictDetail(CasConflictDetail):
+    kind: Literal['cas_conflict']
+
+class _ErrorDetail_FieldValueTooLargeDetail(FieldValueTooLargeDetail):
+    kind: Literal['field_value_too_large']
+
+class _ErrorDetail_StorageFullDetail(StorageFullDetail):
+    kind: Literal['storage_full']
+
+class _ErrorDetail_UnknownFieldsDetail(UnknownFieldsDetail):
+    kind: Literal['unknown_fields']
+
+class _UnknownErrorDetail(TypedDict):
+    kind: str
+
 AllSchemas = Literal['*']
-AlternateKeyFill = Literal['ready', 'filling']
+AlternateKeyFill = Union[Literal['ready', 'filling']]
 AppAudience = Literal['public', 'private']
 AppDeclareRetention = Union[AppDeclareRetentionApplied, AppDeclareRetentionStillRunning]
-Capability = Literal['atomic_owned_mutations_v1', 'compound_alternate_keys_v1', 'independent_hash_range_v1', 'named_schema_write_grants_v1', 'owned_app_schemas_v1', 'whole_database_create_retry_v1']
 DatabaseName = str
 DatabaseRowState = Union[Literal['ready'], Literal['restoring']]
 DatabaseSelector = str
 DatabasesReply = Union[DatabasesListReply, DatabasesDatabaseReply, SchemasListReply, AppDeclareSchemaReply, DatabasesGrantReply, DatabasesGrantsReply, DatabasesHeadsReply, DatabasesRelaysReply, DatabasesBootstrapRelayReply, DatabasesShareLinkReply, DatabasesStatusReply]
 DatabasesRequest = Union[DatabasesListRequest, DatabasesCreateRequest, DatabasesAcceptLinkRequest, DatabasesSchemasRequest, DatabasesDeclareRequest, DatabasesGrantRequest, DatabasesRemoveMemberRequest, DatabasesGrantsRequest, DatabasesHeadsRequest, DatabasesRelaysRequest, DatabasesBootstrapRelayRequest, DatabasesShareLinkRequest, DatabasesWriteStatusRequest, DatabasesPublicationStatusRequest]
-DbRetentionSource = Literal['operator', 'manifest']
-DeclaredSchemaType = Literal['Hash', 'HashRange']
+DbRetentionSource = Union[Literal['operator', 'manifest']]
 DefinitionMap = dict[str, Any]
-ErrorCode = Literal['invalid_request', 'permission_denied', 'not_found', 'conflict', 'no_cloud_account', 'too_large', 'busy', 'upgrading', 'birth_pending', 'key_filling', 'schema_absent', 'not_record_creator', 'expected_state_mismatch', 'internal', 'version_mismatch', 'share_configuration_unconfirmed', 'payment_required', 'invalid_share_configuration', 'schema_blocked', 'read_resource_limit', 'write_resource_limit', 'compaction_behind', 'storage_full', 'cas_conflict', 'field_value_too_large', 'unknown_fields']
-ErrorDetail = Union[ErrorDetailUpgrading, ErrorDetailBirthPending, ErrorDetailSchemaBlocked, ErrorDetailReadResourceLimit, ErrorDetailWriteResourceLimit, ErrorDetailCasConflict, ErrorDetailFieldValueTooLarge, ErrorDetailStorageFull, ErrorDetailUnknownFields, ErrorDetailShareConfiguration, ErrorDetailRuleRefusal]
+ErrorCode = Literal['invalid_request', 'permission_denied', 'not_found', 'conflict', 'no_cloud_account', 'too_large', 'busy', 'upgrading', 'creation_pending', 'key_filling', 'schema_absent', 'not_record_creator', 'expected_state_mismatch', 'internal', 'version_mismatch', 'share_configuration_unconfirmed', 'payment_required', 'invalid_share_configuration', 'schema_blocked', 'read_resource_limit', 'write_resource_limit', 'compaction_behind', 'storage_full', 'cas_conflict', 'field_value_too_large', 'unknown_fields', 'needs_upgrade']
 ErrorReason = Literal['exists', 'absent', 'revision']
-Extension = Literal['app_bind', 'changes', 'databases', 'mailbox']
+Extension = Union[Literal['app_bind', 'changes', 'databases', 'mailbox']]
 FieldValues = dict[str, Any]
-GrantPublicationState = Literal['pending', 'published']
+GrantPublicationState = Union[Literal['pending', 'published']]
 GranteeSelector = Union[str, Literal['any']]
-MailboxEnvironment = Literal['dev', 'prod']
+MailboxEnvironment = Union[Literal['dev', 'prod']]
 MailboxKind = Union[Literal['mailbox'], Literal['deliver']]
-MailboxReply = Union[MailboxIdentityReply, MailboxSignReply, MailboxVerifyReply, MailboxSealReply, MailboxOpenReply, MailboxRegisterVoucherReply, MailboxUploadReply, MailboxFetchReply]
+MailboxRegisterVoucherReply = dict[str, Any]
 MailboxRequest = Union[MailboxIdentityRequest, MailboxSignRequest, MailboxVerifyRequest, MailboxSealRequest, MailboxOpenRequest, MailboxRegisterVoucherRequest, MailboxUploadRequest, MailboxFetchRequest]
 ManifestNameList = list[str]
 OrderValue = Union[str, int, bool]
@@ -2435,22 +2405,20 @@ PendingWriteState = Union[Literal['pending', 'published', 'not_accepted'], Liter
 Range = Union[RangeAll, RangePrefix, RangeBounds, RangeSorted, RangeFieldPrefix, RangeFieldFrom, RangeFieldUntil]
 ReadItem = Union[ReadByKey, ReadByRange, ReadKeyList]
 ReadResult = Union[ReadRecordsPage, ReadKeysPage, ErrorEnvelope]
-RetentionChange = Literal['unchanged', 'shortened', 'lengthened', 'new']
-RetentionStatus = Literal['applied', 'updated', 'unchanged', 'operator_override']
-RuleRefusalCode = Literal['not_record_creator', 'expected_state_mismatch']
+RetentionChange = Union[Literal['unchanged', 'shortened', 'lengthened', 'new']]
+RetentionStatus = Union[Literal['applied', 'updated', 'unchanged', 'operator_override']]
 SchemaAlternateKeyMark = Union[bool, SchemaOrderBy]
 SchemaFieldOrder = Union[Literal['ascending'], Literal['largest_first']]
-SchemaFieldValueType = Union[Literal['String', 'Integer', 'Float', 'Number', 'Boolean', 'Null', 'Any', 'Date', 'DateTime'], dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]
+SchemaFieldValueType = Union[Literal['string', 'integer', 'float', 'number', 'boolean', 'null', 'any', 'date', 'date_time'], dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]
 SchemaName = str
 SchemaOrderPart = Union[str, SchemaOrderedField]
-SchemaRecordKeyKind = Literal['hash', 'hash_range']
-SchemaState = Literal['Available', 'Blocked']
-SchemaType = Literal['Single', 'Hash', 'Range', 'HashRange']
-ShareConfigurationCode = Literal['no_cloud_account', 'share_configuration_unconfirmed']
+SchemaRecordKeyKind = Union[Literal['hash', 'hash_range']]
+SchemaState = Union[Literal['available', 'blocked']]
 WriteItem = Union[WriteCreate, WriteReplace, WriteDelete]
-WriteLimitCode = Literal['write_resource_limit', 'compaction_behind']
 WriteReply = Union[WriteResult, WritePending]
+ErrorDetail = Union[_ErrorDetail_CasConflictDetail, _ErrorDetail_FieldValueTooLargeDetail, _ErrorDetail_StorageFullDetail, _ErrorDetail_UnknownFieldsDetail, _UnknownErrorDetail]
 ListingSchemaSide = Union[AllSchemas, DefinitionMap]
+MailboxReply = Union[MailboxIdentityReply, MailboxSignReply, MailboxVerifyReply, MailboxSealReply, MailboxOpenReply, MailboxRegisterVoucherReply, MailboxUploadReply, MailboxFetchReply]
 ManifestSchemaSide = Union[AllSchemas, ManifestNameList]
 
 
@@ -2477,8 +2445,34 @@ class ApiError(RuntimeError):
         self.message = error.get("message", "request refused")
         super().__init__(f"{operation_id}: HTTP {status} {self.code}: {self.message}")
 
+    @property
+    def retryable(self) -> bool:
+        """The same request can pass later: the refusal's own `retryable`, also for a code this
+        client does not know."""
+        error = self.envelope.get("error", {}) if isinstance(self.envelope, dict) else {}
+        return error.get("retryable") is True
+
+    @property
+    def retry_after_ms(self) -> Optional[int]:
+        """The wait the refusal names, else the Retry-After header, in milliseconds."""
+        error = self.envelope.get("error", {}) if isinstance(self.envelope, dict) else {}
+        wait = error.get("retry_after_ms")
+        if isinstance(wait, int) and not isinstance(wait, bool):
+            return wait
+        return None if self.retry_after is None else self.retry_after * 1000
+
 
 def _mismatch(schema: Any, value: Any, where: str) -> Optional[str]:
+    """Tagged objects include their fallback branch in the schema. Only other
+    open enums accept unfamiliar strings or externally tagged objects here."""
+    problem = _shape_mismatch(schema, value, where)
+    if problem and isinstance(schema, dict) and schema.get("x-lastdb-open") is True and schema.get("type") != "object":
+        if isinstance(value, str) or (isinstance(value, dict) and len(value) == 1):
+            return None
+    return problem
+
+
+def _shape_mismatch(schema: Any, value: Any, where: str) -> Optional[str]:
     if isinstance(value, float) and not math.isfinite(value):
         return f"{where}: number is not finite"
     if schema is True:
@@ -2489,6 +2483,12 @@ def _mismatch(schema: Any, value: Any, where: str) -> Optional[str]:
         return _mismatch(SCHEMAS[schema["$ref"].rsplit("/", 1)[1]], value, where)
     if value is None and schema.get("nullable"):
         return None
+    if "not" in schema and _mismatch(schema["not"], value, where) is None:
+        return f"{where}: matches an excluded schema"
+    for branch in schema.get("allOf", []):
+        problem = _mismatch(branch, value, where)
+        if problem:
+            return problem
     branches = schema.get("oneOf") or schema.get("anyOf")
     if branches:
         problems = [_mismatch(branch, value, where) for branch in branches]
@@ -2607,6 +2607,8 @@ class _UnixConnection(http.client.HTTPConnection):
 class LastDbClient:
     """Synchronous client with an operation-id API; it never accepts raw app paths."""
 
+    _default_socket = "owner_socket"
+
     def __init__(self, *, socket_path: Optional[str] = None, app_id: Optional[str] = None,
                  timeout: float = 30.0):
         env = os.environ
@@ -2614,7 +2616,7 @@ class LastDbClient:
         home = env.get(SOCKET_RULE["home_env"])
         if not path:
             path = str(Path(home or (Path.home() / SOCKET_RULE["default_home"])) /
-                       SOCKET_RULE["owner_socket"])
+                       SOCKET_RULE[self._default_socket])
         self.socket_path = str(Path(path).expanduser())
         # Like the TypeScript SDK, distinguish inheritance from an explicit empty identity.
         selected = env.get(SOCKET_RULE["app_env"]) if app_id is None else app_id
@@ -2726,7 +2728,7 @@ class LastDbClient:
             if problem:
                 raise ContractError(problem)
             code = decoded["error"]["code"]
-            if ERROR_HTTP_STATUS[code] != status:
+            if code in ERROR_HTTP_STATUS and ERROR_HTTP_STATUS[code] != status:
                 raise ContractError(f"{operation_id}: HTTP {status} does not match {code}")
             raise ApiError(operation_id, status, decoded, retry_after)
         action = body.get("action") if body else None
@@ -2746,6 +2748,17 @@ class LastDbClient:
         if actual != APP_API_VERSION:
             raise ContractError(f"node app API version {actual!r} does not match client {APP_API_VERSION}")
         return reply
+
+
+class AppClient(LastDbClient):
+    """Only app operations. Honor explicit and launcher paths before the app socket."""
+
+    _default_socket = "app_socket"
+
+
+def connect_app(*, socket_path: Optional[str] = None, app_id: Optional[str] = None,
+                timeout: float = 30.0) -> AppClient:
+    return AppClient(socket_path=socket_path, app_id=app_id, timeout=timeout)
 
 
 def connect(*, socket_path: Optional[str] = None, app_id: Optional[str] = None,

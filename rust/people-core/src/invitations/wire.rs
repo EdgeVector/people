@@ -102,8 +102,8 @@ pub(super) fn payload(identity: &Value, database: &str, role: &str, app: &Value)
     let issued = now_ms();
     let secret = random_hex()?;
     Ok(json!({
-        "version": 1, "inviteId": random_hex()?, "publisher": identity["node_key"],
-        "encryptionKey": identity["encryption_key"], "deviceId": identity["device_id"],
+        "version": 1, "inviteId": random_hex()?, "publisher": identity["signer"],
+        "encryptionKey": identity["encryption_key"], "deviceId": identity["stream"],
         "environment": identity["environment"], "databaseId": database, "role": role,
         "appId": app, "issuedAt": issued, "expiresAt": issued + DAY,
         "secret": secret, "voucher": random_hex()?,

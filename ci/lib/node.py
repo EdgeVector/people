@@ -204,7 +204,7 @@ class OwnedNode:
         self.account = account
         require_app_api_compatible()
         self.socket, self.app_socket = programs.sockets(home)
-        self.process, self.start_ts, self.instance_id = None, None, None
+        self.process, self.start_ms, self.instance_id = None, None, None
         self.daemon_log = None
         self.clean_stops, self.forced = 0, False
         self.isolated_copy = isolated_copy
@@ -315,24 +315,24 @@ class OwnedNode:
             request = {"app_id": manifest["app_id"], "schema": body}
             if retention is not None:
                 request["retention"] = retention
-            self.call("/api/apps/declare-schema", request)
+            self.call("/api/v2/apps/declare-schema", request)
 
     def health(self):
-        paths = ("/health", "/api/status", "/api/system/boot-identity", "/api/db/native-status")
+        paths = ("/api/v2/health", "/api/v2/system/identity", "/api/v2/status", "/api/v2/system/boot", "/api/v2/db/storage")
         with ThreadPoolExecutor(max_workers=len(paths)) as pool:
-            health, status, boot, native = list(pool.map(self.call, paths))
+            health, identity, status, boot, native = list(pool.map(self.call, paths))
         require(self.process is not None and self.process.poll() is None, "daemon_health_exit")
         instance = health["instance_id"]
         prefix = str(self.process.pid) + "-"
         require(health["status"] == "ok" and isinstance(instance, str) and instance.startswith(prefix)
                 and instance[len(prefix):].isdigit() and int(instance[len(prefix):]) > 0
                 and self.instance_id in (None, instance), "daemon_health_instance")
-        require(status["user_hash"] == self.account and status["status"]["build"]["version"] == self.programs.version
+        require(identity["user_hash"] == self.account and status["status"]["build"]["version"] == self.programs.version
                 and boot["pid"] == self.process.pid and boot["build"] == self.programs.version, "daemon_identity")
-        start = boot["process_start_ts"]
-        require(type(start) is int and start > 0 and self.start_ts in (None, start)
-                and status["status"]["process_start_ts"] == start, "daemon_start_identity")
-        self.start_ts, self.instance_id = start, instance
+        start = boot["process_start_ms"]
+        require(type(start) is int and start > 0 and start % 1000 == 0 and self.start_ms in (None, start)
+                and status["status"]["process_start_ms"] == start, "daemon_start_identity")
+        self.start_ms, self.instance_id = start, instance
         require(native["native_disk"]["writer_failed"] is False, "daemon_native_health")
         self.offline()
         return True
@@ -349,22 +349,23 @@ class OwnedNode:
     def _stop_process(self, *, remove_saved):
         process = self.process
         if process.poll() is None:
-            boot = self.call("/api/system/boot-identity")
+            boot = self.call("/api/v2/system/boot")
             # A node that restarts itself in place keeps both: its process id and its start time.
-            require(boot["pid"] == process.pid and boot["process_start_ts"] == self.start_ts, "daemon_stop_identity")
+            require(boot["pid"] == process.pid and boot["process_start_ms"] == self.start_ms, "daemon_stop_identity")
             process.send_signal(signal.SIGTERM)
             try:
                 process.wait(timeout=210)
             except subprocess.TimeoutExpired as error:
                 raise OperationError("daemon_clean_stop_deadline") from error
-        require(process.returncode == 0 and self.start_ts is not None, "daemon_clean_exit")
+        require(process.returncode == 0 and self.start_ms is not None, "daemon_clean_exit")
         receipt = read_json(self.home / ".shutdown_flush_ready", 4096)
-        require(verify_shutdown_receipt(receipt, process.pid, self.start_ts) and receipt.get("version") == 1,
+        # The owner API reports milliseconds. The shutdown receipt records Unix seconds.
+        require(verify_shutdown_receipt(receipt, process.pid, self.start_ms // 1000) and receipt.get("version") == 1,
                 "daemon_flush_receipt")
         require(not self.socket.exists()
                 and not (self.home / "current-session.json").exists(),
                 "daemon_shutdown_complete")
-        self.process, self.start_ts, self.instance_id = None, None, None
+        self.process, self.start_ms, self.instance_id = None, None, None
         self.clean_stops += 1
         self.disconnect(remove_saved=remove_saved)
         self.offline()

@@ -36,8 +36,8 @@ def make(node):
     """Sign this node's keys as a contact. The result names the node key to confirm out of band."""
     box = mailbox(node)
     identity = box.identity()
-    payload = {"v": 1, "node_key": identity["node_key"], "encryption_key": identity["encryption_key"]}
-    return {"nodeKey": identity["node_key"], "contact": PREFIX + box.sign(PURPOSE, payload)}
+    payload = {"v": 1, "node_key": identity["signer"], "encryption_key": identity["encryption_key"]}
+    return {"nodeKey": identity["signer"], "contact": PREFIX + box.sign(PURPOSE, payload)}
 
 
 def read(path):

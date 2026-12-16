@@ -9,7 +9,7 @@ def expect_member(node, database, node_key, role="read"):
 
     def done(row):
         members = row.get("members") or []
-        return any(item.get("node_key") == node_key and item.get("role") == role
+        return any(item.get("signer") == node_key and item.get("role") == role
                    for item in members if isinstance(item, dict))
 
     return until("chain_member_role", lambda: chain_grants(node, database), done)

@@ -118,7 +118,7 @@ impl Node {
         )?;
         let mut result = json!({});
         for row in array(&reply, "schemas")? {
-            if row["state"] == "Available"
+            if row["state"] == "available"
                 && row["definition_id"].as_str().is_some_and(|s| !s.is_empty())
             {
                 result[string(row, "name")?] = row["definition_id"].clone();

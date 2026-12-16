@@ -56,7 +56,7 @@ def proposed(node, database, key, text, revision, stage, outcome):
     """Propose one change (submit grant). The node answers pending until the publisher decides."""
     before = keyed(node, database, [key])[0]
     answer = change(node, database, key, text, revision)
-    sequence = answer.get("submission_sequence")
+    sequence = answer.get("submission_seq")
     if answer.get("status") != "pending" or type(sequence) is not int or sequence < 1:
         fail("%s_not_pending" % stage, "status=%s" % (answer.get("status") or answer.get("refused") or "-"))
     if keyed(node, database, [key])[0] != before:
@@ -234,7 +234,7 @@ def share(programs, root, publisher, ana, bo, cam, database, granted):
         "Ana": member_write(ana, "Ana", database, "org-direct-ana", "org_member_write", expect="applied"),
         "Bo": member_write(bo, "Bo", database, "org-direct-bo", "org_member_write", expect="pending"),
     }
-    report("The writer's /app/write applied directly (%s); the contributor's was queued as a "
+    report("The writer's /app/v6/write applied directly (%s); the contributor's was queued as a "
            "proposal (%s)." % (outcomes["Ana"], outcomes["Bo"]))
     contributor_rules(ana, bo, everyone, database, keys)
     reader_refused(cam, publisher, database)

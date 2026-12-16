@@ -11,7 +11,7 @@ impl Service<'_> {
             return Ok(identity);
         }
         let reply = self.call("identity", json!({}))?;
-        for field in ["node_key", "encryption_key", "device_id"] {
+        for field in ["signer", "encryption_key", "stream"] {
             checked_hex(&reply, field)?;
         }
         ensure!(

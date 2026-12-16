@@ -442,9 +442,9 @@ dependencies = [
 
 [[package]]
 name = "lastdb_api"
-version = "5.4.0"
+version = "7.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "61e8cb97eba55ff19f448424277d951a9ac8e2d7c019ac5192cb2b245c6d188a"
+checksum = "131cc9e730bf3373c4b8d5153af4fabfe90acf5aa0818940da8e746c92fd1e1d"
 dependencies = [
  "serde",
  "serde_json",
@@ -452,9 +452,9 @@ dependencies = [
 
 [[package]]
 name = "lastdb_app_client"
-version = "5.4.0"
+version = "7.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "813c3accc3b8ac265a515c684edc99464ad63b35185b863b9e9423c76b6dc05f"
+checksum = "57b77a0e32d37423effc973a49a2b01ec3efb2502ffb9452fa44388f5efdb76d"
 dependencies = [
  "httparse",
  "lastdb_api",
@@ -497,7 +497,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "people-core"
-version = "4.0.4"
+version = "5.0.0"
 dependencies = [
  "anyhow",
  "base64",

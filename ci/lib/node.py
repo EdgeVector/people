@@ -204,7 +204,7 @@ class OwnedNode:
         self.account = account
         require_app_api_compatible()
         self.socket, self.app_socket = programs.sockets(home)
-        self.process, self.start_ts, self.instance_id = None, None, None
+        self.process, self.start_ms, self.instance_id = None, None, None
         self.daemon_log = None
         self.clean_stops, self.forced = 0, False
         self.isolated_copy = isolated_copy
@@ -330,9 +330,9 @@ class OwnedNode:
         require(identity["user_hash"] == self.account and status["status"]["build"]["version"] == self.programs.version
                 and boot["pid"] == self.process.pid and boot["build"] == self.programs.version, "daemon_identity")
         start = boot["process_start_ms"]
-        require(type(start) is int and start > 0 and self.start_ts in (None, start)
+        require(type(start) is int and start > 0 and start % 1000 == 0 and self.start_ms in (None, start)
                 and status["status"]["process_start_ms"] == start, "daemon_start_identity")
-        self.start_ts, self.instance_id = start, instance
+        self.start_ms, self.instance_id = start, instance
         require(native["native_disk"]["writer_failed"] is False, "daemon_native_health")
         self.offline()
         return True
@@ -351,20 +351,21 @@ class OwnedNode:
         if process.poll() is None:
             boot = self.call("/api/v2/system/boot")
             # A node that restarts itself in place keeps both: its process id and its start time.
-            require(boot["pid"] == process.pid and boot["process_start_ms"] == self.start_ts, "daemon_stop_identity")
+            require(boot["pid"] == process.pid and boot["process_start_ms"] == self.start_ms, "daemon_stop_identity")
             process.send_signal(signal.SIGTERM)
             try:
                 process.wait(timeout=210)
             except subprocess.TimeoutExpired as error:
                 raise OperationError("daemon_clean_stop_deadline") from error
-        require(process.returncode == 0 and self.start_ts is not None, "daemon_clean_exit")
+        require(process.returncode == 0 and self.start_ms is not None, "daemon_clean_exit")
         receipt = read_json(self.home / ".shutdown_flush_ready", 4096)
-        require(verify_shutdown_receipt(receipt, process.pid, self.start_ts) and receipt.get("version") == 1,
+        # The owner API reports milliseconds. The shutdown receipt records Unix seconds.
+        require(verify_shutdown_receipt(receipt, process.pid, self.start_ms // 1000) and receipt.get("version") == 1,
                 "daemon_flush_receipt")
         require(not self.socket.exists()
                 and not (self.home / "current-session.json").exists(),
                 "daemon_shutdown_complete")
-        self.process, self.start_ts, self.instance_id = None, None, None
+        self.process, self.start_ms, self.instance_id = None, None, None
         self.clean_stops += 1
         self.disconnect(remove_saved=remove_saved)
         self.offline()

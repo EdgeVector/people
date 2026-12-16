@@ -14,14 +14,14 @@ pub(crate) fn public(p: &Value) -> Value {
 impl Node {
     pub fn own_contact(&self, out: Option<&str>) -> Result<Value> {
         let id = self.mailbox("identity", json!({}))?;
-        for k in ["node_key", "encryption_key", "device_id"] {
+        for k in ["signer", "encryption_key", "stream"] {
             key(&id, k)?
         }
         ensure!(
             matches!(id["environment"].as_str(), Some("dev" | "prod")),
             "mailbox returned an invalid environment"
         );
-        let reply=self.mailbox("sign",json!({"purpose":PURPOSE,"payload":{"v":1,"node_key":id["node_key"],"encryption_key":id["encryption_key"]}}))?;
+        let reply=self.mailbox("sign",json!({"purpose":PURPOSE,"payload":{"v":1,"node_key":id["signer"],"encryption_key":id["encryption_key"]}}))?;
         let statement = string(&reply, "statement")?;
         ensure!(
             !statement.is_empty(),
@@ -30,9 +30,9 @@ impl Node {
         let text = format!("{PREFIX}{statement}");
         if let Some(path) = out {
             std::fs::write(path, format!("{text}\n"))?;
-            Ok(json!({"nodeKey":id["node_key"],"out":path}))
+            Ok(json!({"nodeKey":id["signer"],"out":path}))
         } else {
-            Ok(json!({"nodeKey":id["node_key"],"contact":text}))
+            Ok(json!({"nodeKey":id["signer"],"contact":text}))
         }
     }
     pub fn remember_file(&self, k: &str, name: &str, path: &str) -> Result<Value> {

@@ -76,10 +76,8 @@ pub struct AppManifest {
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct SchemaManifest {
     pub name: String,
-    pub schema_type: String,
-    pub fields: Vec<String>,
+    pub fields: serde_json::Map<String, serde_json::Value>,
     pub record_keys: serde_json::Value,
-    pub field_types: serde_json::Value,
 }
 
 /// The checked-in manifest is shared by the installer and the Rust core.

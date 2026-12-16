@@ -1,6 +1,6 @@
 {
   "name": "@lastdb/people-client",
-  "version": "4.0.4",
+  "version": "5.0.0",
   "description": "Run the installed People command from a JavaScript app.",
   "license": "Apache-2.0",
   "repository": {

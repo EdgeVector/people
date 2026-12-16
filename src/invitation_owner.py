@@ -66,7 +66,7 @@ def preparation_failure(service, state, error):
         if error.status == 403 and isinstance(error.detail, str) and error.detail in paid:
             reason = "eligibility"
         else:
-            reason = "refused" if error.status in (400, 401, 403, 404, 409, 422) else "transport"
+            reason = "transport" if error.retryable else "refused"
     elif isinstance(error, (OSError, http.client.HTTPException)):
         reason = "transport"
     state["failure"] = {"stage": "preparing", "reason": reason}
@@ -95,7 +95,7 @@ def prepare(service, state):
 
 def require_coordinator(service, state):
     identity, invite = service.identity(), state["invite"]
-    if (identity["node_key"] != invite["publisher"] or identity["device_id"] != invite["deviceId"]
+    if (identity["signer"] != invite["publisher"] or identity["stream"] != invite["deviceId"]
             or identity["environment"] != invite["environment"]):
         raise PeopleError("this invitation belongs to another publisher device or environment")
 
@@ -192,10 +192,10 @@ def fulfill(service, state):
     if not state.get("publicationConfirmed"):
         ack = state["grantAck"]
         publication = service.node.databases("publication_status", database=invite["databaseId"],
-                                            entry_hash=ack["entryHash"], writer_seq=ack["writerSeq"])
-        if (publication.get("database_id") != invite["databaseId"]
-                or publication.get("entry_hash") != ack["entryHash"]
-                or publication.get("writer_seq") != ack["writerSeq"]
+                                            entry_id=ack["entryHash"], seq=ack["writerSeq"])
+        if (publication.get("database") != invite["databaseId"]
+                or publication.get("entry_id") != ack["entryHash"]
+                or publication.get("seq") != ack["writerSeq"]
                 or publication.get("status") not in ("pending", "published")):
             raise PeopleError("native publication status differs from the exact invitation grant")
         if publication["status"] == "pending":
@@ -210,7 +210,7 @@ def fulfill(service, state):
         service.journal.save(state)
     if "responseObject" not in state:
         link = service.node.databases("share_link", database=invite["databaseId"]).get("link")
-        if not isinstance(link, str) or not link.startswith("lastdb-read-v1."):
+        if not isinstance(link, str) or not link.startswith("lastdb-read-v2."):
             raise PeopleError("LastDB returned invalid join material")
         response = {
             "version": 1, "inviteId": invite["inviteId"],

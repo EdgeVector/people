@@ -49,7 +49,11 @@ fn installed_app(app: &str, command: &str) -> Result<(Value, Value)> {
         format!("app '{app}' is not installed"),
     )?;
     ensure!(
-        receipt["inactive"] != true,
+        receipt["version"] == 1,
+        "app '{app}' has an unsupported install receipt"
+    );
+    ensure!(
+        receipt["inactive"] == false,
         "app '{app}' is inactive and cannot prepare database schemas"
     );
     let source = current.join("source");
@@ -58,7 +62,10 @@ fn installed_app(app: &str, command: &str) -> Result<(Value, Value)> {
         format!("app '{app}' has an invalid manifest"),
     )?;
     ensure!(
-        manifest["app_id"] == app,
+        manifest["app_id"] == app
+            && receipt["app_id"] == app
+            && manifest["version"].is_string()
+            && receipt["app_version"] == manifest["version"],
         "app '{app}' has an invalid manifest"
     );
     let matched = manifest["install"]["links"]

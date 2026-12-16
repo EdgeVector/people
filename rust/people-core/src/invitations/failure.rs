@@ -19,7 +19,7 @@ fn paid(api: &ApiError) -> bool {
     )
 }
 fn refused(api: &ApiError) -> bool {
-    matches!(api.status, 400 | 401 | 403 | 404 | 409 | 422)
+    !api.error.retryable
 }
 fn reason(api: &ApiError) -> String {
     let message = api.error.message.as_str();
@@ -58,10 +58,9 @@ fn diagnostic(api: &ApiError, action: &str, phase: &Value) -> Value {
     report
 }
 fn resume(s: &mut Value, api: &ApiError) {
-    let delay = api.retry_after.or_else(|| {
-        let detail = serde_json::to_value(api.error.detail.as_ref()?).ok()?;
-        Some(detail["retry_after_ms"].as_u64()?.div_ceil(1000))
-    });
+    let delay = api
+        .retry_after
+        .or_else(|| api.error.retry_after_ms.map(|ms| ms.div_ceil(1000)));
     if let Some(seconds @ 1..=86400) = delay {
         s["resumeAt"] = json!(now_ms() + seconds as i64 * 1000)
     } else {

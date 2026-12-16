@@ -13,8 +13,8 @@ access to owned named LastDB databases set up for sharing. This app was called
 Social before 2026-11-18. The installed command is written in Rust.
 Install stable Rust and Cargo for the source build. The registry runs
 `bash scripts/registry-prepare.sh` to build `dist/people` from the lockfile.
-Use the LastDB client and daemon from the same build. People 4.0 requires
-LastDB app API version 5 exactly. The
+Use the LastDB client and daemon from the same build. People 5 requires
+LastDB app API 6. Nodes on app API 5 use People 4. The
 install probe, `people check`, refuses any other node before activation and
 says to upgrade LastDB and People together.
 
@@ -24,7 +24,7 @@ relay serving revision 7. Upgrade that backend before publishing this app cohort
 
 Contacts and encrypted single-use invitations require the LastDB `mailbox`
 app extension in addition to `databases`. The install probe checks the exact
-API versions and the mailbox metadata. Consent-code commands keep their formats.
+API versions and the mailbox metadata. People keeps its consent envelope and now carries a `lastdb-read-v2.` link inside it.
 
 ## Single-use invitations
 
@@ -101,16 +101,16 @@ The LastDB launcher starts an installed People command. It sets
 `LASTDB_SOCKET_PATH` to its temporary per-app capability socket and
 `LASTDB_APP` to `people`. People sends that id as `X-LastDB-App`.
 
-The install probe reads only `GET /app/version` on that selected capability
-socket with a five-second timeout. It requires `app_api_version` 3 in the
-`AppVersionReply` for app API 5, and the advertised mailbox extension.
+The install probe reads only `GET /app/v6/version` on that selected capability
+socket with a five-second timeout. It requires `app_api_version` 6 in the
+`AppVersionReply` for app API 6, and the advertised mailbox extension.
 It makes no cloud/relay request and grants no additional access. Record,
 database and mailbox operations stay on the restricted app socket.
 
-Private records use `POST /app/read` and `POST /app/write`. The installer places
+Private records use `POST /app/v6/read` and `POST /app/v6/write`. The installer places
 the schemas in `lastdb-app.json`. People does not declare those while it runs.
 
-Named databases and sharing use one call, `POST /app/x/databases`. The manifest
+Named databases and sharing use one call, `POST /app/v6/x/databases`. The manifest
 lists the extension `databases`. The JSON body carries `action`:
 
 | Action | What People uses it for |
@@ -132,12 +132,12 @@ The read list and the write list are the nine `people/<Name>` schemas. The
 installer stores each manifest schema under the app id, so local name `Person`
 becomes `people/Person`. Placing a schema is the `databases` extension.
 
-People makes and checks contacts itself, with `POST /app/x/mailbox` on the app
+People makes and checks contacts itself, with `POST /app/v6/x/mailbox` on the app
 socket: `identity` names this node's keys, `sign` signs them as a contact, and
 `verify` checks another person's contact. People runs no LastDB command for a
 contact. `invite` reads the
 publisher key from the `share_link` open-link payload, and `db attach-app`
-prepares target app schemas over `POST /app/x/databases` on the app socket.
+prepares target app schemas over `POST /app/v6/x/databases` on the app socket.
 
 ```sh
 people --data-dir "$lastdb_home" COMMAND ...
@@ -235,7 +235,7 @@ socket without the launcher, they stop with an error and make or check nothing.
 ## Whole-database sharing
 
 `people db create NAME` creates an empty share for your app's own schemas.
-Place each schema with `POST /app/x/databases` and `"action": "declare_schema"`.
+Place each schema with `POST /app/v6/x/databases` and `"action": "declare_schema"`.
 The body has `database`, `app_id`, `schema`, and optional `retention` and
 `intent`. `schema.name` is the stored name, such as `social/Comment`.
 `app_id` is the namespace of that name. The app declares the `databases`
@@ -288,7 +288,7 @@ the specific current definition and the record rules for each proposal. On a
 whole-database share, a receiver with a `social/Comment` grant can propose
 comments and edits to comments they created. The publisher signs each accepted
 change, or `not_accepted`. The author is `created_by`
-on the `POST /app/read` reply: the lowercase hex node key of the writer.
+on the `POST /app/v6/read` reply: the lowercase hex node key of the writer.
 LastDB sets it when the comment is created and keeps it on a replace.
 `updated_by` is the node key of the writer of this revision. A proposal that
 names `created_by` or `updated_by` is refused. The `author_id` field is not
@@ -373,13 +373,13 @@ the member's own stream. A `submit` grant means Proposals. `read` / `any`
 means read only.
 
 There is one write call for every database: the receiver posts
-`POST /app/write` with one mutation that names the database, and may send an
+`POST /app/v6/write` with the database ID and one mutation, and may send an
 `Idempotency-Key` header (one non-nil lowercase UUID) to choose the id. The
 node asks what its key may do in that database. Where it may write directly
 (the publisher, or a member holding `write`), the write is applied and the
 call answers 200 with `status: applied`. Where it may only propose (`submit`),
 the call answers 202 with `status: pending`, `mutation_id`, and
-`submission_sequence`. It does not write a record on the receiver, and the
+`submission_seq`. It does not write a record on the receiver, and the
 local copy stays as it was until the publisher accepts the proposal and the
 receiver pulls it. A write that waits is one mutation with no file. An unknown
 id answers 404. A member whose role is `read` is refused: HTTP 403, code
@@ -388,9 +388,9 @@ id answers 404. A member whose role is `read` is refused: HTTP 403, code
 `Retry-After`. Do not retry. The publisher does not receive that proposal.
 Only the publisher's LastDB can read pending changes. It incorporates accepted
 proposals onto the signed history. Receivers follow that log and can read the
-resulting record after it syncs, with `POST /app/read` and the `database`
+resulting record after it syncs, with `POST /app/v6/read` and the `database`
 field. An app that wants to show the sender's own change before the publisher
-accepts it uses `"action": "write_status"` (`POST /app/x/databases`, with
+accepts it uses `"action": "write_status"` (`POST /app/v6/x/databases`, with
 `database` and `mutation_id`) and shows that pending state. The status is
 `pending` (the publisher has not decided), `published` (accepted),
 `not_accepted` (the publisher said no, and the answer is final) or `unknown`
@@ -476,8 +476,8 @@ and the app can follow it with `getWriteStatus(mutationId)`.
 returns that database's id and name. The `--spec` and `--version` flags are
 removed: a database carries no sharing spec, and a share is decided by what the
 node reports for it (`default` and `may`). The app names that id in
-the `database` field of each `POST /app/read` and `POST /app/write` item. A
-`/app/write` follows the member's grant (`write` = direct, `submit` = proposal).
+the `database` field of each read item or once per write request. A
+`/app/v6/write` follows the member's grant (`write` = direct, `submit` = proposal).
 LastDB applies the app's schema permissions to each call.
 
 JavaScript and TypeScript apps use [`@lastdb/people-client`](client/README.md)
@@ -493,8 +493,8 @@ Both `ci-required` and `sharing-required` must pass before a merge.
 
 `dev-sharing.yml` runs the sharing modes on a released LastDB, twice. The
 newest nightly is the gate (`sharing-required` needs it). Stable LastDB is
-The API 5 nightly is the gate. Stable LastDB remains an advisory lane until a stable
-release with app API 5 ships; re-require it after that release. The stable
+The API 6 nightly is the gate. Stable LastDB remains an advisory lane until a stable
+release with app API 6 ships; re-require it after that release. The stable
 lanes keep running and do not fail `sharing-required`. People does not build
 LastDB. The released bundle is Apple silicon only, so the sharing jobs run on
 macOS. Only `reference_relay`, which the bundle does not ship, is compiled,
@@ -569,12 +569,12 @@ the app socket, with `people` registered:
 
 | Mode | What it proves |
 | --- | --- |
-| `dev-org` | The LastDB developer Org preset with this checkout (`lastdb dev up --preset org --people-source`), driven by LastDB's own `scripts/operations/dev_org_session.py` at the release's source: the writer publishes while the owner is offline, the reader receives it, the owner catches up and the session resumes. Then `scripts/operations/example_apps_proof.py` runs LastDB's example apps, with the shared list as owner, writer and reader on the preset. Its own job, `dev org preset on LastDB nightly` (gate) and `... stable` (advisory until a stable LastDB with app API 5 ships; re-require it after that release); it starts only `lastdb dev-relay` on loopback |
+| `dev-org` | The LastDB developer Org preset with this checkout (`lastdb dev up --preset org --people-source`), driven by LastDB's own `scripts/operations/dev_org_session.py` at the release's source: the writer publishes while the owner is offline, the reader receives it, the owner catches up and the session resumes. Then `scripts/operations/example_apps_proof.py` runs LastDB's example apps, with the shared list as owner, writer and reader on the preset. Its own job, `dev org preset on LastDB nightly` (gate) and `... stable` (advisory until a stable LastDB with app API 6 ships; re-require it after that release); it starts only `lastdb dev-relay` on loopback |
 | `people-share` | Save a contact, set up `shared-albums`, grant, invite, accept and read on a whole-database share, with two scoped content clients; after accept, a `social/Photo` with a full `file` and an `inline_file` thumbnail reaches the recipient byte-identical (needs LastDB shared file sync / API v48+). On the fresh publisher it also proves `last-social-v1`: the seven schemas, one record of each, an added optional field, and a refused field-type change |
 | `people-circles` | Circles grant submit from the chain role, Comment proposals, app sharing requests, grants changed outside People, direct grant, and circle edits that keep the stronger grant |
 | `people-prepare` | The manifest and schemas produce a valid unsigned registry declaration for this commit on a fresh node |
 | `people-link` | Deliver via `grant#any` plus a People consent-code hand-off |
-| `people-direct` | Share `submit` members propose, the publisher accepts them with the member as author, two members that propose the same key end with one `published` and one `not_accepted`, a reader is refused, a plain `/app/write` by a submit member is `pending`, and a member can change only its own record (its own node refuses the change to another member's record; a node from before lastdb#2041 sends it and the publisher signs `not_accepted`) |
+| `people-direct` | Share `submit` members propose, the publisher accepts them with the member as author, two members that propose the same key end with one `published` and one `not_accepted`, a reader is refused, a plain `/app/v6/write` by a submit member is `pending`, and a member can change only its own record (its own node refuses the change to another member's record; a node from before lastdb#2041 sends it and the publisher signs `not_accepted`) |
 | `people-org` | Org at org size, with mixed roles: People saves 60 key-only contacts and gives 63 members their roles (45 `read` and 9 `submit` through two circles and `grant set`, 9 `write` through the Org preset), and both People views name exactly those members. A `write` member's write answers `applied` and lands locally; its new record, its change to the publisher's record and its change to a contributor's record reach everyone. A `submit` member's new record and its change to that record are accepted, and its change to another member's record is refused by its own node (`not_record_creator`), or ends `not_accepted` on a node from before lastdb#2041. A reader is refused. People shows each member what its grant allows. A weaker grant for the writer leaves it a writer. The four nodes end with the same records, creators and last authors, and the run reports how long each proposal waited for its decision |
 | `people-share-roles` | The role check that `people-share` used to end with, from its own publisher: a short grant, a weaker role request that waits for the next period, `grant remove`, and the grant end within one short period |
 | `people-org-restore` | The snapshot half of `people-org-lifecycle` from its own database: People grants the 43 members, the writer publishes directly, the owner snapshots and sweeps, a stopped reader restores, a write member granted after the sweep restores and publishes, and a last snapshot and sweep |

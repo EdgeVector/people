@@ -63,7 +63,7 @@ def scale(programs, root, publisher, recipient):
     summary(f"Owned DEV database `{database}` for `{name}`.")
     print(f"People DEV scale database {database}", flush=True)
     schema = json.loads((SETUP / "Album.json").read_text())
-    publisher.call(f"/api/databases/{database}/apps/declare-schema", schema)
+    publisher.call("/api/v2/apps/declare-schema", dict(schema, database=database))
     write_album(publisher, database, 0)
     connect(programs, publisher)
     ensure_relay(publisher, database)

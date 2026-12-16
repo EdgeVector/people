@@ -315,23 +315,23 @@ class OwnedNode:
             request = {"app_id": manifest["app_id"], "schema": body}
             if retention is not None:
                 request["retention"] = retention
-            self.call("/api/apps/declare-schema", request)
+            self.call("/api/v2/apps/declare-schema", request)
 
     def health(self):
-        paths = ("/health", "/api/status", "/api/system/boot-identity", "/api/db/native-status")
+        paths = ("/api/v2/health", "/api/v2/system/identity", "/api/v2/status", "/api/v2/system/boot", "/api/v2/db/storage")
         with ThreadPoolExecutor(max_workers=len(paths)) as pool:
-            health, status, boot, native = list(pool.map(self.call, paths))
+            health, identity, status, boot, native = list(pool.map(self.call, paths))
         require(self.process is not None and self.process.poll() is None, "daemon_health_exit")
         instance = health["instance_id"]
         prefix = str(self.process.pid) + "-"
         require(health["status"] == "ok" and isinstance(instance, str) and instance.startswith(prefix)
                 and instance[len(prefix):].isdigit() and int(instance[len(prefix):]) > 0
                 and self.instance_id in (None, instance), "daemon_health_instance")
-        require(status["user_hash"] == self.account and status["status"]["build"]["version"] == self.programs.version
+        require(identity["user_hash"] == self.account and status["status"]["build"]["version"] == self.programs.version
                 and boot["pid"] == self.process.pid and boot["build"] == self.programs.version, "daemon_identity")
-        start = boot["process_start_ts"]
+        start = boot["process_start_ms"]
         require(type(start) is int and start > 0 and self.start_ts in (None, start)
-                and status["status"]["process_start_ts"] == start, "daemon_start_identity")
+                and status["status"]["process_start_ms"] == start, "daemon_start_identity")
         self.start_ts, self.instance_id = start, instance
         require(native["native_disk"]["writer_failed"] is False, "daemon_native_health")
         self.offline()
@@ -349,9 +349,9 @@ class OwnedNode:
     def _stop_process(self, *, remove_saved):
         process = self.process
         if process.poll() is None:
-            boot = self.call("/api/system/boot-identity")
+            boot = self.call("/api/v2/system/boot")
             # A node that restarts itself in place keeps both: its process id and its start time.
-            require(boot["pid"] == process.pid and boot["process_start_ts"] == self.start_ts, "daemon_stop_identity")
+            require(boot["pid"] == process.pid and boot["process_start_ms"] == self.start_ts, "daemon_stop_identity")
             process.send_signal(signal.SIGTERM)
             try:
                 process.wait(timeout=210)

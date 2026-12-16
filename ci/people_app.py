@@ -67,9 +67,9 @@ def write_launcher_receipt(current):
         "access": {"read": "*", "write": "*", "extensions": manifest["access"]["extensions"]},
     }
     receipt = {
-        "app_id": APP, "sha": blank, "version": manifest["version"], "channel": "next",
-        "index": "ci", "trust": "ci", "publisher": "ci", "consent_hash": "0" * 64,
-        "inactive": False, "installed_at": "2026-11-18T00:00:00Z", "listing": listing,
+        "app_id": APP, "sha": blank, "version": 1, "app_version": manifest["version"], "channel": "next",
+        "index": "ci", "trust": "local_checkout", "publisher": "ci", "consent_hash": "0" * 64,
+        "inactive": False, "installed_at_ms": 1794960000000, "listing": listing,
     }
     (current / RECEIPT).write_text(json.dumps(receipt), encoding="utf-8")
 
@@ -83,7 +83,7 @@ def register_people(node, apps):
     data.mkdir(parents=True, mode=0o700, exist_ok=True)
     (data / "tmp").mkdir(mode=0o700, exist_ok=True)
     access = manifest["access"]
-    reply = node.call("/api/apps/register", {
+    reply = node.call("/api/v2/apps/register", {
         "app": APP,
         "app_api_version": manifest["app_api_version"],
         "access": {"read": access["read"], "write": access["write"], "extensions": access["extensions"]},
@@ -244,7 +244,7 @@ def content(node, app, operation_id, body=None, status=200):
 
 def read_named(node, app, schema, key, database=None):
     """Read one record. A database id is a field of the read item."""
-    item = {"schema": schema, "key": {"hash": key}}
+    item = {"kind": "key", "schema": schema, "key": {"hash": key}}
     if database is not None:
         item["database"] = database
     reply = content(node, app, "read", {"reads": [item]})
@@ -265,7 +265,7 @@ def record_key(key):
 
 def read_records(node, database, schema, keys):
     """Keyed reads of one schema through the generated `read` operation."""
-    reads = [{"database": database, "schema": schema, "key": record_key(key)} for key in keys]
+    reads = [{"kind": "key", "database": database, "schema": schema, "key": record_key(key)} for key in keys]
     pages = owner_call(node, "read", {"reads": reads})["results"]
     require(isinstance(pages, list) and len(pages) == len(keys), "record_read_pages")
     rows = []
@@ -297,8 +297,8 @@ def write_owned(node, database, *updates):
     from a member's node is a proposal (`share_node.write_member`). This helper
     is the write of a node that may write directly.
     """
-    mutations = [owned_item(database, update) for update in updates]
-    reply = owner_call(node, "write", {"mutations": mutations})
+    mutations = [owned_item(update) for update in updates]
+    reply = owner_call(node, "write", {"database": database, "mutations": mutations})
     revisions = reply.get("revisions")
     require(reply.get("status") == "applied" and reply.get("written") == len(mutations)
             and isinstance(revisions, list)
@@ -307,9 +307,9 @@ def write_owned(node, database, *updates):
     return revisions
 
 
-def owned_item(database, update):
+def owned_item(update):
     op = update["mutation_type"]
-    item = {"database": database, "schema": update["schema"], "op": op,
+    item = {"schema": update["schema"], "op": op,
             "key": record_key(update["key_value"])}
     if op != "delete":
         item["record"] = update["record"]
@@ -327,14 +327,14 @@ def open_content_apps(recipient, database):
     selections = [(name, pick(recipient, "read", database)) for name in ("album-viewer", "photo-journal")]
     require(all(selection["databaseId"] == database
                 for _, selection in selections), "people_picker_shared_database")
-    refused = {"database": database, "schema": "social/Album", "op": "create",
+    refused = {"schema": "social/Album", "op": "create",
                "key": {"hash": "album-refused"}, "record": {"title": "refused"}}
     for app, _selection in selections:
         # The personal database is the read that omits database. It is not this share.
         personal = read_named(recipient, app, "social/Album", "album-0")
         require("records" not in personal or personal["records"] == [], f"people_content_{app}_personal")
         # Grant roster is owner/chain derived. A received database is read-only on write.
-        content(recipient, app, "write", {"mutations": [refused]}, status=403)
+        content(recipient, app, "write", {"database": database, "mutations": [refused]}, status=403)
     return selections
 
 

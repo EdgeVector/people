@@ -8,7 +8,7 @@ is unchanged. direct-logs is still attached when an earlier read fails.
 The publish section is built in direct_publish.py.
 
 A node entry is db=listed/<last turn error> from the owner status
-(`status.cloud_sync.databases.<id>`), then ops (a call containing x/databases or /app/write, or a refused sync,
+(`status.cloud_sync.databases.<id>`), then ops (a call containing x/databases or /app/v6/write, or a refused sync,
 backup, mutation, or share call), then sync=connected/captures_accepted/
 payment_hold, err (the cloud sync last_error), and n (how many databases
 that status lists).

@@ -48,7 +48,7 @@ impl Node {
     fn history(&self, id: &str, action: &str) -> Result<Value> {
         let reply = self.chain_call(action, json!({"database":id}))?;
         ensure!(
-            reply["database_id"] == id,
+            reply["database"] == id,
             "LastDB returned {action} for a different database"
         );
         Ok(reply)
@@ -60,15 +60,15 @@ impl Node {
         let heads: Vec<Value> = array(&heads, "heads")?
             .iter()
             .map(|h| {
-                json!({"deviceId": h["device_id"], "writerSeq": h["writer_seq"],
-                    "entryHash": h["entry_hash"]})
+                json!({"deviceId": h["stream"], "writerSeq": h["seq"],
+                    "entryHash": h["entry_id"]})
             })
             .collect();
         let mut members = vec![];
         let mut ends = json!({});
         let mut renew = json!({});
         for grant in array(&grants, "members")? {
-            let key = grant["node_key"]
+            let key = grant["signer"]
                 .as_str()
                 .context("LastDB returned an invalid grant member")?;
             ensure!(
@@ -91,11 +91,11 @@ impl Node {
         if let Some(any) = grants.get("any") {
             row["any"] = any.clone()
         }
-        if !grants["writer_seq"].is_null() {
-            row["writerSeq"] = grants["writer_seq"].clone()
+        if !grants["seq"].is_null() {
+            row["writerSeq"] = grants["seq"].clone()
         }
-        if !grants["entry_hash"].is_null() {
-            row["entryHash"] = grants["entry_hash"].clone();
+        if !grants["entry_id"].is_null() {
+            row["entryHash"] = grants["entry_id"].clone();
         } else if let Some(top) = heads
             .iter()
             .rev()

@@ -34,7 +34,7 @@ def refuse_occupied_join_name(node, invitation, request_id, name):
 def prove_permission_boundary(publisher, root):
     data = root / "apps" / "mailbox-denied" / "data"
     data.mkdir(mode=0o700, parents=True)
-    publisher.call("/api/apps/register", {
+    publisher.call("/api/v2/apps/register", {
         "app": "mailbox-denied",
         "app_api_version": json.loads((ROOT / "lastdb-app.json").read_text(encoding="utf-8"))["app_api_version"],
         "access": {"read": [], "write": [], "extensions": []}, "data": str(data),

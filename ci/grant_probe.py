@@ -94,7 +94,7 @@ def chain_roster(roster, database):
 
 
 def uploaded_count(node, database):
-    """The spool position the relay acknowledged for this database, from /api/status."""
+    """The spool position the relay acknowledged for this database, from /api/v2/status."""
     if not isinstance(database, str) or not DATABASE_ID.fullmatch(database):
         return "-"
     cloud = cloud_sync(owner_status(node))

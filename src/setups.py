@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "people/DatabaseSetup"
 LABEL = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 DEFINITION_ID = re.compile(r"[0-9a-f]{64}\Z")
-CONTRACT_FIELDS = ("descriptive_name", "purpose_statement", "schema_type")
+CONTRACT_FIELDS = ("descriptive_name", "purpose_statement")
 # A setup record whose database_id starts with this holds the create's retry
 # key: the create did not return an id yet.
 PENDING = "pending-key:"
@@ -215,7 +215,7 @@ def declaration(database_id, request):
 
 
 def matches(row, request):
-    if not row or row.get("state") != "Available" or row.get("owner_app_id") != request["app_id"]:
+    if not row or row.get("state") != "available" or row.get("owner_app_id") != request["app_id"]:
         return False
     definition = row.get("definition_id")
     expected = request["schema"]
@@ -227,5 +227,6 @@ def matches(row, request):
             and keys.get("primary") == expected["record_keys"]["primary"]
             and 'alternates' not in keys
             and all(row.get(field) == expected[field] for field in CONTRACT_FIELDS)
-            and all((row.get(kind) or {}).get(field) == expected[kind][field]
-                    for kind in ("field_types", "field_descriptions") for field in required_fields))
+            and all((row.get(kind) or {}).get(field) == expected["fields"][field][member]
+                    for kind, member in (("field_types", "type"), ("field_descriptions", "description"))
+                    for field in required_fields))

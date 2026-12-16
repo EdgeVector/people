@@ -80,14 +80,15 @@ jobs:
           # Versioned app dependencies are the accepted declaration contract.
           jq -e '.dependencies == {}' lastdb-app.json > /dev/null
           # LastDB computes alternate keys from marked fields. People names no key and marks no field.
-          # App API 5 SchemaRecordKeys holds only primary. alternates and
+          # App API 6 SchemaRecordKeys holds only primary. alternates and
           # field_data_classifications are refused.
-          jq -e '.app_api_version == 5' lastdb-app.json > /dev/null
-          # App API 5: a declared schema names no computed member. The registry refuses them.
+          jq -e '.app_api_version == 6 and (.schemas | all(.fields | type == "object" and all(.type != null)))' lastdb-app.json > /dev/null
+          # App API 6: a declared schema names no computed member. The registry refuses them.
           jq -e '[.schemas[] | has("owner_app_id") or has("identity_hash") or has("identity_hash_algo_version")] | any | not' lastdb-app.json > /dev/null
           jq -e '[.schemas[].record_keys | has("alternates")] | any | not' lastdb-app.json > /dev/null
           jq -e '[.schemas[] | has("field_data_classifications")] | any | not' lastdb-app.json > /dev/null
           for file in setups/*/*.json; do
+            jq -e '.schema.fields | type == "object" and all(.type != null)' "$file" > /dev/null
             jq -e '.schema.record_keys | has("alternates") | not' "$file" > /dev/null
             jq -e '.schema | has("field_data_classifications") | not' "$file" > /dev/null
           done
@@ -105,7 +106,7 @@ jobs:
         with:
           python-version: "3.9"
       - name: Import generated client on Python 3.9
-        run: python -B -c 'import sys; sys.path.insert(0, "src"); import lastdb_app_python; assert lastdb_app_python.APP_API_VERSION == 5'
+        run: python -B -c 'import sys; sys.path.insert(0, "src"); import lastdb_app_python; assert lastdb_app_python.APP_API_VERSION == 6'
 
   diff_file_size:
     name: Changed-file size lint

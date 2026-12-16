@@ -70,7 +70,7 @@ class Mailbox:
             reason = "first_snapshot_pending"
         elif no_cloud_account(error):
             reason = "no_cloud_account"
-        action = self.last_action if error.path == "/app/x/mailbox" else "databases"
+        action = self.last_action if error.path == "/app/v6/x/mailbox" else "databases"
         report = {"phase": phase, "action": action, "httpStatus": error.status, "reason": reason}
         # Closed contract codes only. A first snapshot that is still pending is code busy.
         if getattr(error, "code", None) in ("busy", "no_cloud_account"):
@@ -79,7 +79,7 @@ class Mailbox:
 
     def identity(self):
         reply = self.call("identity")
-        for field in ("node_key", "encryption_key", "device_id"):
+        for field in ("signer", "encryption_key", "stream"):
             checked_hex(reply.get(field), field)
         if reply.get("environment") not in ("dev", "prod"):
             raise PeopleError("mailbox returned an invalid environment")

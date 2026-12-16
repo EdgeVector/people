@@ -17,8 +17,8 @@ impl Service<'_> {
         let identity = self.identity()?;
         let i = &s["invite"];
         ensure!(
-            identity["node_key"] == i["publisher"]
-                && identity["device_id"] == i["deviceId"]
+            identity["signer"] == i["publisher"]
+                && identity["stream"] == i["deviceId"]
                 && identity["environment"] == i["environment"],
             "this invitation belongs to another publisher device or environment"
         );
@@ -110,9 +110,9 @@ impl Service<'_> {
         let mut ack = self.db("grant", params)?;
         let fields = ack.as_object_mut().context("invalid native grant")?;
         for (from, to) in [
-            ("database_id", "databaseId"),
-            ("writer_seq", "writerSeq"),
-            ("entry_hash", "entryHash"),
+            ("database", "databaseId"),
+            ("seq", "writerSeq"),
+            ("entry_id", "entryHash"),
         ] {
             let value = fields.remove(from).context("missing grant receipt field")?;
             fields.insert(to.into(), value);
@@ -136,13 +136,13 @@ impl Service<'_> {
         let p = self.db(
             "publication_status",
             json!({
-                "database": database, "entry_hash": ack["entryHash"], "writer_seq": ack["writerSeq"]
+                "database": database, "entry_id": ack["entryHash"], "seq": ack["writerSeq"]
             }),
         )?;
         ensure!(
-            p["database_id"] == *database
-                && p["entry_hash"] == ack["entryHash"]
-                && p["writer_seq"] == ack["writerSeq"]
+            p["database"] == *database
+                && p["entry_id"] == ack["entryHash"]
+                && p["seq"] == ack["writerSeq"]
                 && matches!(p["status"].as_str(), Some("pending" | "published")),
             "native publication status differs from the exact invitation grant"
         );
@@ -181,7 +181,7 @@ impl Service<'_> {
                 ensure!(
                     reply["link"]
                         .as_str()
-                        .is_some_and(|l| l.starts_with("lastdb-read-v1.")),
+                        .is_some_and(|l| l.starts_with("lastdb-read-v2.")),
                     "LastDB returned invalid join material"
                 );
                 response["grant"] = s["grantAck"].clone();

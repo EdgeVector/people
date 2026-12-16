@@ -12,7 +12,7 @@ use std::{
 };
 
 const PREFIX: &str = "people-consent-v1.";
-const OPEN: &str = "lastdb-read-v1.";
+const OPEN: &str = "lastdb-read-v2.";
 const LIMIT: usize = 8192;
 const INVALID: &str = "expected a People consent code";
 const INVALID_LINK: &str = "expected an open read link";
@@ -62,11 +62,10 @@ fn decode_consent(code: &str) -> Result<Value> {
 }
 
 fn link_identity(link: &str) -> Result<Value> {
+    ensure!(link.len() <= 2048 && !link.contains('='), "{INVALID_LINK}");
     let v = decode(link, OPEN, INVALID_LINK)?;
     ensure!(
-        v["version"] == 1
-            && v["publisher"].as_str().is_some_and(|s| !s.is_empty())
-            && v["database"].as_str().is_some_and(|s| !s.is_empty()),
+        v["owner"].as_str().is_some_and(is_hex) && v["database"].as_str().is_some_and(is_hex),
         "{INVALID_LINK}"
     );
     Ok(v)
@@ -159,7 +158,7 @@ impl Node {
             .filter(|s| s.starts_with(OPEN))
             .context("LastDB returned a mismatched open link")?;
         ensure!(
-            reply["database_id"] == id,
+            reply["database"] == id,
             "LastDB returned a mismatched open link"
         );
         let identity = link_identity(link)?;
@@ -167,7 +166,7 @@ impl Node {
             identity["database"] == id,
             "LastDB returned a mismatched open link"
         );
-        let mut payload = json!({"v":1,"databaseId":id,"publisher":identity["publisher"],
+        let mut payload = json!({"v":1,"databaseId":id,"publisher":identity["owner"],
             "entryHash":tip["entryHash"],"open":link});
         if let Some(seq) = tip.get("writerSeq") {
             payload["writerSeq"] = seq.clone()
@@ -179,7 +178,7 @@ impl Node {
         ensure!(code.len() <= LIMIT, "{TOO_LONG}");
         Ok(
             json!({"databaseId":id,"entryHash":tip["entryHash"],"writerSeq":tip["writerSeq"],
-            "publisher":identity["publisher"],"consent":code}),
+            "publisher":identity["owner"],"consent":code}),
         )
     }
 
@@ -190,7 +189,7 @@ impl Node {
         // The wrapper is unsigned. Bind the link itself before registering it.
         let identity = link_identity(link)?;
         ensure!(
-            identity["publisher"] == publisher,
+            identity["owner"] == publisher,
             "open link publisher differs from the trusted publisher"
         );
         ensure!(
@@ -214,7 +213,7 @@ impl Node {
             match self.chain_call("bootstrap_relay", json!({"database":id})) {
                 Ok(reply) => {
                     ensure!(
-                        reply["database_id"] == id
+                        reply["database"] == id
                             && reply["url"].as_str().is_some_and(|s| !s.is_empty()),
                         "LastDB did not bootstrap a relay URL from the signed relays entry"
                     );

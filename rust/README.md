@@ -1,7 +1,7 @@
 # Rust People CLI
 
 The registry builds `dist/people` with `bash scripts/registry-prepare.sh`.
-Use `lastdb dev check` with an API 5 release to prepare and probe the app on
+Use `lastdb dev check` with an app API 6 release to prepare and probe the app on
 a fresh local node. During development, run the CLI on the app socket.
 
 ```sh

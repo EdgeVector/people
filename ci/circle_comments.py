@@ -71,13 +71,13 @@ def member_author(row, node_key, author_field, code):
 
 def refuse_created_by(node, database, definition):
     update = standard_comment(database, definition, "forged-author", "Refused", "spoofed-author")
-    inside, named = owned_item(database, update), owned_item(database, update)
+    inside, named = owned_item(update), owned_item(update)
     inside["record"] = {**inside["record"], "created_by": "forged"}
     named["created_by"] = "forged"
     from share_node import exchange
     route = ROUTES["write"]
     for item in (inside, named):
-        status, raw = exchange(node, route["method"], route["path"], {"mutations": [item]})
+        status, raw = exchange(node, route["method"], route["path"], {"database": database, "mutations": [item]})
         check(status == 400, "created_by_write_refused", saw("write", status=status, detail=raw[:120]))
 
 

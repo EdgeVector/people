@@ -104,7 +104,7 @@ def assert_marker(marker, *, name, media, size, label, sha256=None):
     found = marker_size(marker)
     require(found == size, f"people_photo_{label}_size")
     if sha256 is not None:
-        got = marker.get("sha256")
+        got = marker.get("blob_id")
         require(isinstance(got, str) and got == sha256, f"people_photo_{label}_sha256")
 
 
@@ -124,7 +124,7 @@ def bytes_from_marker(marker, expected):
 
 def read_photo_with_files(node, database, key, file_dir):
     """Owner-socket read with file:true and file_dir. App sockets refuse file_dir."""
-    item = {"database": database, "schema": SCHEMA, "key": {"hash": key},
+    item = {"kind": "key", "database": database, "schema": SCHEMA, "key": {"hash": key},
             "file": True, "file_dir": str(file_dir)}
     _status, _retry_after, raw = generated_exchange(node, "read", {"reads": [item]})
     page = decode_json(raw).get("results")
@@ -140,8 +140,8 @@ def prove_shared_photo(publisher, recipient, database, root):
     """Write a Photo on the publisher; assert the recipient gets identical values.
 
     Full-file bytes are compared after `file:true` + `file_dir` placement.
-    `inline_file` on `/app/read` is the marker (`name`, `media_type`, `size`,
-    `sha256`); LastDB stores the ≤64 KiB payload inside the record body (not a
+    `inline_file` on `/app/v6/read` is the marker (`name`, `media_type`, `size`,
+    `blob_id`); LastDB stores the ≤64 KiB payload inside the record body (not a
     relay blob). The sha256 is the content comparison for the thumbnail.
     """
     written = write_shared_photo(publisher, database, root)
@@ -178,7 +178,7 @@ def prove_shared_photo(publisher, recipient, database, root):
     if bytes_from_marker(inline_read, written["thumb_bytes"]):
         inline_note = "inline bytes placed"
     else:
-        # API v48 exposes sha256 on inline_file; that is the content check.
+        # App API 6 exposes the SHA-256 as blob_id on inline_file; that is the content check.
         inline_note = "inline marker sha256"
     message = ("A shared social/Photo reached the recipient with byte-identical "
                "fields and full file (file:true + file_dir), and matching "

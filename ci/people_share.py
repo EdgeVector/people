@@ -35,7 +35,7 @@ def album(node, database, index):
 
 
 def write_album(node, database, index):
-    """Create one album in a database this node owns. POST /app/write."""
+    """Create one album in a database this node owns. POST /app/v6/write."""
     write_owned(node, database, {
         "schema": SCHEMA, "key_value": {"hash": f"album-{index}"}, "mutation_type": "create",
         "record": {"title": ALBUMS[index], "description": "Generated DEV record",
@@ -209,7 +209,7 @@ def transfer(programs, root, publisher, recipient):
     summary(f"Owned DEV mutation log `{database}` for `{name}`.")
     print(f"People DEV database {database}", flush=True)
     schema = json.loads((SETUP / "Album.json").read_text())
-    publisher.call(f"/api/databases/{database}/apps/declare-schema", schema)
+    publisher.call("/api/v2/apps/declare-schema", dict(schema, database=database))
     write_album(publisher, database, 0)
     # Enroll the publisher's fresh identity and verify the next boot, as in
     # people_circles. Live enrollment can re-exec the daemon with a new start time.
@@ -269,10 +269,9 @@ def verify_shared_albums_setup(node, name):
             and read_album(node, selections, database, "album-0", ALBUMS[0]),
             "people_named_setup_two_apps")
     schema = json.loads((SETUP / "Album.json").read_text())
-    schema["schema"]["fields"].append("event_label")
-    schema["schema"]["field_types"]["event_label"] = "String"
-    schema["schema"]["field_descriptions"]["event_label"] = "Optional label for the occasion."
-    upgraded = node.call(f"/api/databases/{database}/apps/declare-schema", schema)["definition_id"]
+    schema["schema"]["fields"]["event_label"] = {
+        "type": "string", "description": "Optional label for the occasion."}
+    upgraded = node.call("/api/v2/apps/declare-schema", dict(schema, database=database))["definition_id"]
     reopened = sdk(node, "setup", **setup, databaseId=database)
     require(reopened["databaseId"] == database and reopened["definitions"][SCHEMA] == upgraded
             and definitions[SCHEMA] != upgraded, "people_named_setup_compatible_expansion")
@@ -304,7 +303,7 @@ def share_albums(publisher, recipient, root, name, database, reader_key, publish
     wait_for_album(recipient, database, 0)
     recipient.stop()
     recipient.start()
-    listed = next(row for row in recipient.call("/api/databases")["databases"]
+    listed = next(row for row in recipient.call("/api/v2/databases")["databases"]
                   if row["id"] == database)
     require(listed.get("default") is False and listed.get("state") == "ready",
             "people_database_after_restart")

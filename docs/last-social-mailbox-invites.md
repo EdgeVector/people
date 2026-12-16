@@ -123,13 +123,13 @@ An accountless invitee uploads with the voucher carried in the newest opened inv
 
 ### Join material
 
-Purpose `last-social-join-v1`. The inviter's node key signs it. It is sealed to the invitee's Montgomery encryption key. The read key is the ordinary `lastdb-read-v1.` link that `share_link` already mints. People defines no new read-key encoding.
+Purpose `last-social-join-v1`. The inviter's node key signs it. It is sealed to the invitee's Montgomery encryption key. The read key is the ordinary `lastdb-read-v2.` link that `share_link` already mints. People defines no new read-key encoding.
 
 | Field | Contents |
 | --- | --- |
 | `version` | `1` |
 | `inviteId` | The invite id |
-| `link` | A string that starts with `lastdb-read-v1.` |
+| `link` | A string that starts with `lastdb-read-v2.` |
 
 The response address already holds the acceptance, and that key is write-once, so join material is the next contact slot after the inviter has opened the acceptance. The inviter then stops invite re-posts. The header address is inside the seal, so a 409 on that slot increments `n`, seals the same payload for the new address, saves those bytes, and uploads them. The invitee sees the object in the same probe window and distinguishes it by purpose.
 
@@ -155,7 +155,7 @@ Last Social uses app id `last-social`. It is a cross-namespace user of People's 
 
 ## Size
 
-The cloud cap remains 64 KiB. Each of the three sealed objects is at most 16 KiB, including the header, the ephemeral key, the nonce, the tag, and the app wrapper. The invite and the acceptance are a few hundred bytes of JSON. The join `link` is a `lastdb-read-v1.` string of at most 8 KiB, the existing open-link bound (`MAX_CONSENT` in `src/consent.py`). No photo, contact-file body, or grant chain goes in these objects. A link that cannot fit is a revision of this spec, not a change to the 64 KiB cap.
+The cloud cap remains 64 KiB. Each of the three sealed objects is at most 16 KiB, including the header, the ephemeral key, the nonce, the tag, and the app wrapper. The invite and the acceptance are a few hundred bytes of JSON. The join `link` is a `lastdb-read-v2.` string of at most 8 KiB, the existing open-link bound (`MAX_CONSENT` in `src/consent.py`). No photo, contact-file body, or grant chain goes in these objects. A link that cannot fit is a revision of this spec, not a change to the 64 KiB cap.
 
 The link-paste `MAX_LINK_BYTES` of 24 KiB is unchanged. It bounds `people-invite-v1.` links, which are not these mailbox objects.
 

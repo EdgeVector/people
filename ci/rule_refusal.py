@@ -51,7 +51,7 @@ def send_doomed(node, database, update, code, stage):
     """
     mutation_id = str(uuid.uuid4())
     status, _retry_after, raw = generated_exchange(
-        node, "write", {"mutations": [owned_item(database, update)]},
+        node, "write", {"database": database, "mutations": [owned_item(update)]},
         headers={"Idempotency-Key": mutation_id})
     if status == 202:
         return mutation_id, False

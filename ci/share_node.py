@@ -1,7 +1,7 @@
 """Owner-socket steps the People command does not provide.
 
 People grants and mints consent codes on the signed chain. These
-helpers cover proposals, their decisions, and the refused /app/write on the owner socket. They
+helpers cover proposals, their decisions, and the refused /app/v6/write on the owner socket. They
 never print a key or a credential. LastDB Cloud share_link / share-config paths are
 gone; open hand-off is a People consent code.
 """
@@ -69,12 +69,12 @@ def exchange(node, method, path, body=None, *, empty=False, headers=None):
     return while_restarting(call)
 
 
-def decoded(status, raw, code, *, ok=True):
-    """Decode one 200 reply. `ReadReply` has no ok field; every `DatabasesReply` has `ok: true`."""
+def decoded(status, raw, code):
+    """Decode one 200 reply."""
     if status != 200:
         pinned(code, status, raw)
     value = decode_json(raw)
-    require(isinstance(value, dict) and (value.get("ok") is True or not ok), code)
+    require(isinstance(value, dict), code)
     return value
 
 
@@ -104,9 +104,9 @@ def until(stage, read, done):
 
 
 def owner_databases(node, action, **fields):
-    """One owner-socket POST /app/x/databases action (signed-history grant surface).
+    """One owner-socket POST /app/v6/x/databases action (signed-history grant surface).
 
-    The body is exactly one `DatabasesRequest` form; every `DatabasesReply` is 200 with `ok: true`.
+    The body is exactly one `DatabasesRequest` form.
     """
     body = {"action": action, **{key: value for key, value in fields.items() if value is not None}}
     status, _retry_after, raw = generated_exchange(node, "databases", body)
@@ -115,7 +115,7 @@ def owner_databases(node, action, **fields):
 
 def chain_grants(node, database):
     reply = owner_databases(node, "grants", database=database)
-    require(reply.get("database_id") == database, "chain_grants_database")
+    require(reply.get("database") == database, "chain_grants_database")
     return reply
 
 
@@ -135,9 +135,9 @@ def owner_grant(node, database, grantee, role, length_ms=OUTSIDE_GRANT_LENGTH_MS
     until_ms = int(time.time() * 1000) + length_ms
     ack = owner_databases(node, "grant", database=database, grantee=grantee, role=role,
                           until_ms=until_ms)
-    require(ack.get("database_id") == database and ack.get("role") == role
+    require(ack.get("database") == database and ack.get("role") == role
             and ack.get("until_ms") == until_ms
-            and isinstance(ack.get("entry_hash"), str) and type(ack.get("writer_seq")) is int,
+            and isinstance(ack.get("entry_id"), str) and type(ack.get("seq")) is int,
             "owner_grant_ack")
     return ack
 
@@ -150,12 +150,13 @@ def grant_public_read(node, database):
 def declare(node, database):
     app_id, name = SCHEMA.split("/")
     fields = {"text": "Sample text."}
-    return node.call(f"/api/databases/{database}/apps/declare-schema", {
+    return node.call("/api/v2/apps/declare-schema", {
+        "database": database,
         "app_id": app_id,
         "schema": {
             "name": name, "descriptive_name": name, "purpose_statement": "Disposable DEV note.",
-            "schema_type": "Hash", "record_keys": {"primary": {"kind": "hash"}},
-            "fields": ["text"], "field_types": {"text": "String"}, "field_descriptions": fields,
+            "record_keys": {"primary": {"kind": "hash"}},
+            "fields": {k: {"type": "string", "description": v} for k, v in fields.items()},
         },
     })["definition_id"]
 
@@ -192,11 +193,11 @@ def shaped(record):
 
 def keyed(node, database, keys):
     """One aligned page per key. An empty page is an absent record."""
-    reads = [{"database": database, "schema": SCHEMA, "key": record_key(key)} for key in keys]
+    reads = [{"kind": "key", "database": database, "schema": SCHEMA, "key": record_key(key)} for key in keys]
     status, _retry_after, raw = generated_exchange(node, "read", {"reads": reads})
     if status != 200:
         pinned("record_read", status, raw)
-    pages = decoded(status, raw, "record_read", ok=False).get("results")
+    pages = decoded(status, raw, "record_read").get("results")
     require(isinstance(pages, list) and len(pages) == len(keys), "record_read_pages")
     found = []
     for page in pages:
@@ -207,7 +208,7 @@ def keyed(node, database, keys):
 
 
 def write_member(node, database, update, mutation_id=None):
-    """POST /app/write to a database this node received. The node asks what its key may do there.
+    """POST /app/v6/write to a database this node received. The node asks what its key may do there.
 
     "applied" (200): the member holds `write` and publishes directly on its own stream.
     "pending" (202): the member holds `submit` and the write is a proposal the publisher decides.
@@ -215,7 +216,7 @@ def write_member(node, database, update, mutation_id=None):
     """
     headers = {"Idempotency-Key": mutation_id} if mutation_id else None
     status, _retry_after, raw = generated_exchange(
-        node, "write", {"mutations": [owned_item(database, update)]}, headers=headers)
+        node, "write", {"database": database, "mutations": [owned_item(update)]}, headers=headers)
     if status == 200:
         value = decode_json(raw)
         require(value.get("status") == "applied", "member_write_applied")
@@ -305,7 +306,7 @@ def hex32_id(value, code="hex32_id"):
 def read_relays(node, database):
     """`relays` is read-only in #1805: `{database_id, urls}` from the signed entry."""
     reply = owner_databases(node, "relays", database=database)
-    require(reply.get("database_id") == database and isinstance(reply.get("urls"), list),
+    require(reply.get("database") == database and isinstance(reply.get("urls"), list),
             "relays_read")
     return reply
 
@@ -313,7 +314,7 @@ def read_relays(node, database):
 def bootstrap_relay(node, database):
     """People/LastDB bootstrap of the first relay URL from the signed relays entry."""
     reply = owner_databases(node, "bootstrap_relay", database=database)
-    require(reply.get("database_id") == database and isinstance(reply.get("url"), str) and reply["url"],
+    require(reply.get("database") == database and isinstance(reply.get("url"), str) and reply["url"],
             "bootstrap_relay")
     return reply
 
@@ -326,7 +327,7 @@ def ensure_relay(node, database):
     """
     listed = read_relays(node, database)
     if not listed["urls"]:
-        return {"database_id": database}
+        return {"database": database}
     boot = bootstrap_relay(node, database)
     require(boot["url"].rstrip("/") == listed["urls"][0].rstrip("/"), "bootstrap_matches_relays")
     return boot
@@ -340,8 +341,8 @@ def proposal_statuses(node, database, ids):
     """
     found = []
     for mutation_id in ids:
-        reply = node.call(f"/api/databases/{database}/write/status", {"mutation_id": mutation_id})
-        require(reply.get("ok") is True and reply.get("mutation_id") == mutation_id, "proposal_status_reply")
+        reply = owner_databases(node, "write_status", database=database, mutation_id=mutation_id)
+        require(reply.get("mutation_id") == mutation_id, "proposal_status_reply")
         found.append(reply["status"])
     return found
 

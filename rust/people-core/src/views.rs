@@ -3,6 +3,9 @@ pub fn can_manage(r: &Value) -> bool {
     r["default"] != true && r["may"]["grant"] == true
 }
 pub fn database_row(mut r: Value) -> Value {
+    if let Some(owner) = r.as_object_mut().and_then(|row| row.remove("owner")) {
+        r["publisher"] = owner;
+    }
     if let Some(p) = r.get_mut("publish").and_then(Value::as_object_mut) {
         if let Some(t) = p.remove("last_attempt") {
             p.insert("lastAttempt".into(), t);

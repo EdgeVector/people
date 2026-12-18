@@ -11,7 +11,8 @@ people_source="$1"
 lastdb_source="$2"
 operation="$3"
 
-env -i PATH="$PATH" HOME="$HOME" GITHUB_ACTIONS=true \
+# Keep the opt-out even for released clients that only recognize CI.
+env -i PATH="$PATH" HOME="$HOME" GITHUB_ACTIONS=true CI=true LASTDB_TELEMETRY=off \
     GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" GITHUB_REF="$GITHUB_REF" \
     GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
     GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" GITHUB_STEP_SUMMARY="$GITHUB_STEP_SUMMARY" \
@@ -56,6 +57,15 @@ if [[ ! "$addr" =~ ^127\.0\.0\.1:[1-9][0-9]{0,4}$ ]]; then
     exit 1
 fi
 export RELAY_URL="http://$addr" LASTDB_RELAY_URL="http://$addr"
+# Verify the actual CLI policy in the same environment as the sharing recipe.
+"$LASTDB_BIN/lastdb" --data-dir "$work" telemetry status --json | python3 -c '
+import json, sys
+usage = json.load(sys.stdin)["usage"]
+if usage["enabled"] is not False or usage["install_id"] is not None:
+    sys.exit("Refusing to count disposable sharing nodes in usage telemetry")
+print("Anonymous usage disabled for sharing nodes:", usage["source"])
+'
+
 export PYTHONPATH="$people_source/ci/lib" PYTHONPYCACHEPREFIX="$work/pycache"
 
 case "$OPERATION" in

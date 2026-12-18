@@ -29,7 +29,65 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  await-required-ci:
+    # DEV sharing and ci-required run concurrently on a main push. The publisher
+    # still checks the main tip and the required check independently.
+    # app-ci-rules-ok: the read-only prerequisite uses the same protected main boundary as publication
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+    steps:
+      - name: Retain the publisher eligibility check for explicit dispatches
+        if: github.event_name == 'workflow_dispatch'
+        run: echo "The publisher checks the selected revision directly."
+      - name: Wait for ci-required on the same main push
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: python
+        run: |
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["SOURCE_SHA"]
+          url = (f"{os.environ['GITHUB_API_URL']}/repos/{repo}/actions/workflows/"
+                 f"ci-required.yml/runs?branch=main&event=push&head_sha={sha}&per_page=1")
+          headers = {"Authorization": "Bearer " + os.environ["GH_TOKEN"]}
+          for attempt in range(18):
+              if attempt:
+                  time.sleep(30)
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=15) as response:
+                      runs = json.load(response)["workflow_runs"]
+                      headers.pop("If-None-Match", None)
+                      if etag := response.headers.get("ETag"):
+                          headers["If-None-Match"] = etag
+              except urllib.error.HTTPError as error:
+                  if error.code == 304:
+                      continue
+                  raise
+              if not runs:
+                  continue
+              run = runs[0]
+              if run["head_sha"] != sha or run["event"] != "push" or run["head_branch"] != "main":
+                  raise SystemExit("Unexpected CI source")
+              print(f"ci-required {run['html_url']} {run['status']}", flush=True)
+              if run["status"] == "completed":
+                  if run["conclusion"] != "success":
+                      raise SystemExit(f"ci-required finished with {run['conclusion']}")
+                  break
+          else:
+              raise SystemExit(f"No completed ci-required push for {sha}")
+
   publish:
+    needs: await-required-ci
     name: Publish and promote
     # app-ci-rules-ok: registry publish runs only from protected main after compatibility CI passes
     if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}

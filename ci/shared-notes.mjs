@@ -8,20 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 
 // Use the SDK packaged for the installed LastDB release. Never retry a failed app call as owner.
-const appApi6 = sdk.LASTDB_APP_API_VERSION === 6;
-const legacy = sdk.LASTDB_APP_API_VERSION === undefined && [52, 55].includes(sdk.LASTDB_SDK_API_VERSION);
-if (!appApi6 && !legacy) throw Error('Use the SDK for LastDB 0.23 or 0.24');
+if (sdk.LASTDB_APP_API_VERSION !== 6) throw Error('The People journey requires App API 6');
 const appId = 'devdemo';
 const schema = {
   name: 'Note', descriptive_name: 'Note', purpose_statement: 'Share a note.',
-  ...(appApi6 ? {
-    record_keys: { primary: { kind: 'hash' } },
-    fields: { text: { type: 'string', description: 'Note text.' } }
-  } : {
-    record_keys: { primary: { kind: 'hash' }, alternates: {} },
-    schema_type: 'Hash', fields: ['text'], field_types: { text: 'String' },
-    field_descriptions: { text: 'Note text.' }
-  })
+  record_keys: { primary: { kind: 'hash' } },
+  fields: { text: { type: 'string', description: 'Note text.' } }
 };
 const schemaName = `${appId}/${schema.name}`;
 
@@ -53,29 +45,27 @@ function installApp(dev) {
 async function participant(action) {
   const database = process.env.LASTDB_DEV_DATABASE_ID;
   if (!database || !process.env.LASTDB_SOCKET_PATH) throw Error('Use a dev org session');
-  if (appApi6 && process.env.LASTDB_APP !== appId) throw Error('Use dev exec --as-app ' + appId);
+  if (process.env.LASTDB_APP !== appId) throw Error('Use dev exec --as-app ' + appId);
   const options = { appId, socketPath: process.env.LASTDB_SOCKET_PATH };
-  const db = appApi6 ? sdk.connectApp(options) : await sdk.connect(options);
-  if (appApi6) await db.checkVersion();
+  const db = sdk.connectApp(options);
+  await db.checkVersion();
   const item = { schema: schemaName, key: { hash: 'note' } };
   if (action === 'declare') {
     const request = { database, action: 'declare_schema', app_id: appId, schema };
-    return appApi6 ? db.databasesDeclareSchemaAction(request) : db.databases(request);
+    return db.databasesDeclareSchemaAction(request);
   }
   if (action === 'read') {
-    const [result] = appApi6
-      ? (await db.read({ reads: [{ kind: 'key', database, ...item }] })).results
-      : await db.read([{ database, ...item }]);
+    const [result] = (await db.read({ reads: [{ kind: 'key', database, ...item }] })).results;
     if (!result.records) throw Error(JSON.stringify(result.error));
     return result.records;
   }
   if (action !== 'write') throw Error('Unknown action');
   const mutation = { ...item, op: 'create', record: { text: 'Hello from the writer' } };
   try {
-    return await db.write(appApi6 ? { database, mutations: [mutation] } : [{ database, ...mutation }]);
+    return await db.write({ database, mutations: [mutation] });
   } catch (error) {
     if (error.status === 403 && error.message.includes('no permission to write') &&
-        (legacy || error.code === 'permission_denied')) return { denied: true };
+        error.code === 'permission_denied') return { denied: true };
     throw error;
   }
 }
@@ -95,13 +85,12 @@ async function walkthrough() {
   const dev = (...args) => execFileSync('lastdb', ['dev', '--session', session, ...args], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
   });
-  const launch = appApi6 ? ['exec', '--as-app', appId] : ['exec'];
-  const app = (role, ...args) => JSON.parse(dev(...launch, role, '--', process.execPath,
+  const app = (role, ...args) => JSON.parse(dev('exec', '--as-app', appId, role, '--', process.execPath,
     fileURLToPath(import.meta.url), ...args));
   console.log('Starting local session ' + session);
   try {
     dev('up', '--preset', 'org');
-    if (appApi6) installApp(dev);
+    installApp(dev);
     app('owner', 'declare');
     await waitFor('the schema', () =>
       app('writer', 'read').length === 0 && app('reader', 'read').length === 0);

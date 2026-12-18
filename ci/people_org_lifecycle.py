@@ -277,6 +277,7 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
 # sweep, never: her database waits with its store closed until the grant, and then opens on the
 # owner's snapshot (lastdb #2037). Cam, stopped over the sweep, never.
 PLANNED_RESTARTS = 0
+# app-ci-rules-ok: Count unexpected self-restarts in each participant's log.
 RESTARTING = b"lastdbd: restarting in place"
 
 

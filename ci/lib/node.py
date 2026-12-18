@@ -139,6 +139,7 @@ class Programs:
                 and directory.is_dir(), "binary_directory")
         self.directory, self.version, self.environment = directory, version, environment
         self.identities = {}
+        # app-ci-rules-ok: Check the CLI and daemon versions and hashes together before boot.
         for name in ("lastdb", "lastdbd"):
             path = directory / name
             self.identities[name] = executable(path)
@@ -257,7 +258,7 @@ class OwnedNode:
             return
 
     def boot_daemon(self):
-        """Start lastdbd. Its output is a file only when people-direct asked for one."""
+        """Start this participant on its own home. Only people-direct requests an output file."""
         self.close_daemon_log()
         environment = dict(
             self.programs.environment,
@@ -270,6 +271,7 @@ class OwnedNode:
         # Standard output goes to the same file: the node says there when it restarts in place.
         output = subprocess.DEVNULL if self.daemon_log is None else self.daemon_log
         try:
+            # app-ci-rules-ok: Sharing requires independent homes, relay settings and restarts for each participant.
             argv = [str(self.programs.directory / "lastdbd"), "--data-dir", str(self.home)]
             if SDK_PROCESSES is not None:
                 return SDK_PROCESSES.launch_process(argv, environment, output, detached=True)

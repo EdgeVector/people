@@ -63,3 +63,24 @@ jobs:
           echo "sharing=$SHARING dev-org=$DEV_ORG"
           test "$SHARING" = success
           test "$DEV_ORG" = success
+
+  # Public stable installation runs at the app, separately from source CI.
+  public-install:
+    name: Signed public installation
+    if: ${{ (github.event_name == 'schedule' && contains(github.workflow_ref, '/.github/workflows/product-gates.yml@')) || (github.event_name == 'workflow_dispatch' && inputs.stable_refresh == true) }}
+    permissions:
+      contents: read
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: EdgeVector/.github/app-stable-install@94971ba78350cfeb9366ee981c12bf87cf53ac96
+        id: signed
+      - name: Run the shared notes journey on the local org preset
+        if: steps.signed.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LASTDB_REVISION: ${{ steps.signed.outputs.revision }}
+        run: bash ci/stable-org.sh

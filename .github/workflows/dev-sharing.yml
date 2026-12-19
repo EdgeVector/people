@@ -134,9 +134,8 @@ jobs:
           esac
           printf 'modes=%s\n' "$modes" >> "$GITHUB_OUTPUT"
 
-  # The modes run one after another in one job for each LastDB release. Each mode
-  # is its own step with its own relay and its own node homes, so a red mode does
-  # not hide the modes after it.
+  # Each release runs the roles recipe alongside the other selected modes.
+  # Every mode owns its own relay and node homes. Report all mode results.
 
   # Shared LastDB gates: nightly required, stable waits when Homebrew is behind.
   # On pull_request, ci-required runs product-gates.yml so nightly feeds the
@@ -273,9 +272,9 @@ jobs:
             printf 'LASTDB_SOURCE_COMMIT=%s\n' "$SOURCE"
           } >> "$GITHUB_ENV"
           {
-            printf 'LastDB stable: `%s` (`%s`)\n\n' "$TAG" "$VERSION"
-            printf 'LastDB source: `%s`\n\n' "$SOURCE"
-            printf 'People source: `%s`\n' "$GITHUB_SHA"
+            printf "LastDB stable: \`%s\` (\`%s\`)\n\n" "$TAG" "$VERSION"
+            printf "LastDB source: \`%s\`\n\n" "$SOURCE"
+            printf "People source: \`%s\`\n" "$GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Check out the LastDB source of that release
         if: ${{ steps.lastdb.outputs.compatible == 'true' }}
@@ -323,7 +322,7 @@ jobs:
             printf 'RELAY_URL=%s\n' "$url"
             printf 'LASTDB_RELAY_URL=%s\n' "$url"
           } >> "$GITHUB_ENV"
-          printf 'LastDB Cloud DEV relay origin resolved from `%s` (`/relay/v1`)\n' "$source_label" >> "$GITHUB_STEP_SUMMARY"
+          printf "LastDB Cloud DEV relay origin resolved from \`%s\` (\`/relay/v1\`)\n" "$source_label" >> "$GITHUB_STEP_SUMMARY"
       - name: Build the LastDB app SDK for content reads
         if: ${{ steps.lastdb.outputs.compatible == 'true' && inputs.mode == 'people-share' }}
         run: |

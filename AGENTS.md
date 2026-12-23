@@ -185,8 +185,6 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   grant chain entries, signed heads for comparison only, and relay
   bootstrap from a publisher-signed `relays` entry. People must never treat a
   People-only grant as authoritative. Read
-  [cloud-api.md](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/cloud-api.md)
-  and
   [relay-protocol.md](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/relay-protocol.md)
   before changing that path.
 - People names no alternate key and marks no field as one. A write sends no `alternates` member (LastDB refuses it).

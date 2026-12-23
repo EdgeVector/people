@@ -408,7 +408,6 @@ same key, the first proposal the publisher processes is `published` and the
 other is `not_accepted`. An accepted change carries the proposing member's key
 as `created_by` and `updated_by`. Write-grant members publish on their own
 streams; readers and the publisher discover those streams and fold them.
-[How sharing works](https://github.com/EdgeVector/lastdb/blob/main/docs/designs/cloud-api.md)
 
 People turns Share, Deliver and Org into publisher-signed grant
 chain entries through LastDB. People may carry signed heads for comparison

@@ -1,6 +1,6 @@
 name: ci-required
 
-# Gate of record for EdgeVector/people. CI runs no tests (Tom, 2026-10-09).
+# Gate of record for EdgeVector/people. CI runs no tests.
 # `check` covers syntax, the manifest and the command grammar. Org owns its
 # launcher operation. LastDB product gates (nightly required, stable waiting)
 # run here so a red development gate fails `ci-required`. Schedule/live sharing

@@ -6,7 +6,7 @@ name: DEV sharing
 # recipient. The two org modes also grant dozens of key-only member identities,
 # which run no node. The recipes are in ci/ and their node helpers in ci/lib/.
 #
-# Which LastDB (Tom, 2026-12-15): People calls the shared EdgeVector/.github
+# Which LastDB: People calls the shared EdgeVector/.github
 # app-lastdb-gates workflow. On pull requests, ci-required owns those gates so a
 # red nightly fails the merge check. This workflow still runs them on main push,
 # schedule, and dispatch (for sharing-required + notify). Development gate:

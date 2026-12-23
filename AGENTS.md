@@ -11,7 +11,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   replace a native grant receipt/idempotency marker with a People-only claim.
   The daemon does not run a People invitation worker. VectorPlace owns a
   foreground worker process group for its server lifetime; CLI callers run
-  `people invitation process --watch`. Keep legacy consent commands for alpha.
+  `people invitation process --watch`. Keep legacy consent commands for existing installs.
 - The private LastDB Cloud main-only mailbox proof runs `ci/people_invitations.py`
   at an exact reviewed People source. It uses three fresh
   synthetic identities: one enrolled publisher and two accountless recipients.
@@ -156,7 +156,7 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   It reads `GET /app/v6/version` on its selected capability socket. Keep the
   five-second timeout, strict metadata validation, and every record/database/
   mailbox operation on the app socket. The check needs no account or relay.
-  Older 1.0.x releases remain available for alpha nodes without mailbox.
+  Older 1.0.x releases remain available for nodes without mailbox.
   `ci/people_prepare.py` runs
   the manifest probe in the real restricted install context before local
   People operations. Historical qualification at c4827d14322d1a4c66b2cb352b931cb882a8c90f

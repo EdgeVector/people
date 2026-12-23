@@ -592,11 +592,3 @@ while `lastdb_node/environments.json` (`prod` endpoints and legacy `dev`
 fallback) and the LastDB app SDK's data client come from `EdgeVector/lastdb`
 at the release's exact source commit. The People client the recipes exercise
 is this repo's `client/`.
-
-## Contributing
-
-Open issues and pull requests in this repository. LastDB's
-[contributing guide](https://github.com/EdgeVector/lastdb/blob/main/CONTRIBUTING.md)
-and [code of conduct](https://github.com/EdgeVector/lastdb/blob/main/CODE_OF_CONDUCT.md)
-apply here too. Ask questions in
-[LastDB Discussions](https://github.com/EdgeVector/lastdb/discussions).

@@ -146,6 +146,23 @@ impl Node {
         people.sort_by_cached_key(|r| fold(r["name"].as_str().unwrap_or_default()));
         Ok(people)
     }
+    /// Refuse a name that another saved contact has, ignoring case. A contact
+    /// keeps its own name, so names stored twice before this rule stay usable.
+    pub fn free_name(&self, k: &str, name: &str) -> Result<()> {
+        let name = checked_name(name)?;
+        let wanted = fold(name);
+        let people = self.people_list()?;
+        let held = |own: bool| {
+            named(&people, &wanted)
+                .iter()
+                .any(|p| (p["nodeKey"] == k) == own)
+        };
+        ensure!(
+            held(true) || !held(false),
+            "another saved contact is already named {name}; choose a different name"
+        );
+        Ok(())
+    }
     pub fn resolve_people(&self, selectors: &[String], known: bool) -> Result<Vec<String>> {
         let people = if selectors.iter().any(|s| !is_hex(s)) {
             self.people_list()?
@@ -160,7 +177,11 @@ impl Node {
                 result.push(s.clone());
                 continue;
             }
-            let matches: Vec<_> = people.iter().filter(|p| p["name"] == s.as_str()).collect();
+            let mut matches = named(&people, &fold(s));
+            if matches.len() > 1 {
+                // Stored names that differ only by case: the exact spelling selects.
+                matches.retain(|p| p["name"] == s.as_str());
+            }
             ensure!(
                 matches.len() == 1,
                 "expected one saved contact named {s}; use the node key"
@@ -238,6 +259,12 @@ impl Node {
 pub fn fold(s: &str) -> String {
     use unicode_casefold::UnicodeCaseFold;
     s.case_fold().collect()
+}
+fn named<'a>(people: &'a [Value], folded: &str) -> Vec<&'a Value> {
+    people
+        .iter()
+        .filter(|p| fold(p["name"].as_str().unwrap_or_default()) == folded)
+        .collect()
 }
 pub(crate) fn validate_contact(v: &Value, k: &str) -> Result<()> {
     let p = &v["payload"];

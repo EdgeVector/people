@@ -210,18 +210,28 @@ impl Node {
         match cmd {
             "check" => self.check(),
             "contact" => self.own_contact(a["out"].as_str()),
-            "person add" => self.remember_file(
-                string(a, "node_key")?,
-                string(a, "name")?,
-                string(a, "contact")?,
-            ),
-            "person list" => Ok(json!(self.people_list()?)),
+            "person add" => {
+                let (key, name) = (string(a, "node_key")?, string(a, "name")?);
+                self.free_name(key, name)?;
+                self.remember_file(key, name, string(a, "contact")?)
+            }
+            "person list" => {
+                let prefix = fold(a["prefix"].as_str().unwrap_or_default());
+                let mut people = self.people_list()?;
+                people
+                    .retain(|p| fold(p["name"].as_str().unwrap_or_default()).starts_with(&prefix));
+                Ok(json!(people))
+            }
             "person rename" | "person remove" | "person show" => {
                 let key = self
                     .resolve_people(&[string(a, "person")?.into()], true)?
                     .remove(0);
                 match cmd {
-                    "person rename" => self.save_contact(&key, string(a, "name")?, None),
+                    "person rename" => {
+                        let name = string(a, "name")?;
+                        self.free_name(&key, name)?;
+                        self.save_contact(&key, name, None)
+                    }
                     "person remove" => self.remove_person(&key),
                     _ => self.person_view(&key),
                 }

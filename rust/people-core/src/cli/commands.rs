@@ -59,7 +59,10 @@ pub(super) fn person() -> Command {
                     .required(true),
                 ),
         )
-        .subcommand(command("list", "List saved contacts"))
+        .subcommand(command("list", "List saved contacts").arg(option(
+            "prefix",
+            "Only names that start with this text, ignoring case",
+        )))
         .subcommand(
             command(
                 "show",

@@ -133,7 +133,7 @@ impl Node {
                 self.get_many(PERSON_SCHEMA, ids)?
                     .into_iter()
                     .flatten()
-                    .map(|r| public(&r["fields"])),
+                    .map(|r| dated(public(&r["fields"]), &r["fields"])),
             );
             cursor = page["next_cursor"]
                 .as_str()
@@ -259,6 +259,13 @@ impl Node {
 pub fn fold(s: &str) -> String {
     use unicode_casefold::UnicodeCaseFold;
     s.case_fold().collect()
+}
+/// `person list` and `person show` also report when the contact was saved.
+pub(crate) fn dated(mut row: Value, person: &Value) -> Value {
+    if person["added_at"].is_string() {
+        row["addedAt"] = person["added_at"].clone();
+    }
+    row
 }
 fn named<'a>(people: &'a [Value], folded: &str) -> Vec<&'a Value> {
     people

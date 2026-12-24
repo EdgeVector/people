@@ -1,4 +1,4 @@
-use crate::*;
+use crate::{contacts::dated, *};
 pub fn can_manage(r: &Value) -> bool {
     r["default"] != true && r["may"]["grant"] == true
 }
@@ -170,9 +170,8 @@ impl Node {
             .into_iter()
             .filter(|r| r["publisher"] == key)
             .collect();
-        Ok(
-            json!({"person":{"nodeKey":key,"name":p["display_name"]},"outgoing":outgoing,"incoming":incoming}),
-        )
+        let person = dated(json!({"nodeKey":key,"name":p["display_name"]}), p);
+        Ok(json!({"person":person,"outgoing":outgoing,"incoming":incoming}))
     }
     fn circle_view(&self, s: &str) -> Result<Value> {
         let dir = self.directory()?;

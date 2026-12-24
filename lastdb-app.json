@@ -21,7 +21,13 @@
   "metadata": {
     "display_name": "People",
     "description": "Manage people and shared databases on a local LastDB node.",
-    "homepage_url": "https://github.com/EdgeVector/people"
+    "homepage_url": "https://github.com/EdgeVector/people",
+    "category": "productivity",
+    "tags": [
+      "contacts",
+      "sharing",
+      "teams"
+    ]
   },
   "contract_surfaces": [
     "http"

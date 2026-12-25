@@ -78,6 +78,12 @@ impl AddressBook {
         let text = card.trim();
         verify(text, key)?;
         let id = sha(key);
+        let wanted = fold(checked_name(name)?);
+        ensure!(
+            !self.0.iter().any(|(other, p)| *other != id
+                && fold(p["display_name"].as_str().unwrap_or_default()) == wanted),
+            "another saved contact is already named {name}; choose a different name"
+        );
         let fields = person_fields(self.0.get(&id), key, name, Some(text))?;
         self.0.insert(id, fields);
         Ok(())

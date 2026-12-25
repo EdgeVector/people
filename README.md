@@ -151,7 +151,7 @@ error prints one `people:` line on standard error and exits non-zero.
 | --- | --- |
 | `contact [--out FILE]` | Make this node's contact: its signed public keys, for another person to save |
 | `person add NAME --node-key KEY --contact FILE` | Verify a contact file made with `people contact` and save the contact |
-| `person list`, `person show PERSON` | The address book. One person, with what you share and what they share with you |
+| `person list [--prefix TEXT]`, `person show PERSON` | The address book, with when each contact was saved (`addedAt`). One person, with what you share and what they share with you |
 | `person rename PERSON NAME`, `person remove PERSON` | Rename a contact. Remove one that has no active grant and is in no circle |
 | `circle list`, `circle show CIRCLE` | Circles, their members, and their linked databases |
 | `circle set CIRCLE [--members A,B] [--link DB=ROLE] [--unlink DB] [--rename NAME]` | Create a circle, or change the named parts of one |
@@ -173,7 +173,8 @@ error prints one `people:` line on standard error and exits non-zero.
 | `pick-database --intent read\|write [--database ID]` | List the databases an app can use, or select one. `write` lists received databases where the member may propose (`submit`) or publish directly (`write`) |
 | `check` | Check that the selected node speaks the exact LastDB API and app API versions before installation |
 
-`PERSON` is a saved contact's name, or a node key. `DB` is a database name or
+`PERSON` is a saved contact's name (any case), or a node key. `person add` and
+`person rename` refuse a name that another contact has. `DB` is a database name or
 ID. `CIRCLE` is a circle name or ID.
 
 ## Preview, then apply

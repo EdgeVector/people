@@ -11,9 +11,15 @@ pub fn parse() -> Result<(Node, String, Value, bool)> {
             Arg::new("data-dir")
                 .long("data-dir")
                 .env("LASTDB_HOME")
-                .required(true),
+                .required(true)
+                .help("LastDB home directory"),
         )
-        .arg(Arg::new("lastdb").long("lastdb").default_value("lastdb"))
+        .arg(
+            Arg::new("lastdb")
+                .long("lastdb")
+                .default_value("lastdb")
+                .help("The lastdb program, used to find the node socket"),
+        )
         .arg(
             Arg::new("grant-length")
                 .long("grant-length")
@@ -24,7 +30,8 @@ pub fn parse() -> Result<(Node, String, Value, bool)> {
             Arg::new("json")
                 .long("json")
                 .global(true)
-                .action(ArgAction::SetTrue),
+                .action(ArgAction::SetTrue)
+                .help("Print JSON. Piped output is JSON without this flag"),
         )
         .subcommand(person())
         .subcommand(contact())

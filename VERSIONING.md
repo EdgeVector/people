@@ -99,3 +99,11 @@ The signed contact and invitation fields, saved binding keys and setup
 identities stay the same. The consent envelope now carries an open read
 link with the `lastdb-read-v2.` prefix. A v1 link cannot be redeemed by
 this version. Keep People 4 available on app API 5.
+
+## 5.1.0
+
+`person list` accepts `--prefix`, and `person list` and `person show` report
+`addedAt`. Name selectors ignore case; when stored names differ only by case,
+the exact spelling still selects. `person add`, `person rename` and `invite --contact --name` now refuse a
+name that another saved contact has. Names already stored twice are kept and
+stay reachable by node key. Schemas, keys and records are unchanged.

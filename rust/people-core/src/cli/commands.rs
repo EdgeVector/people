@@ -59,7 +59,10 @@ pub(super) fn person() -> Command {
                     .required(true),
                 ),
         )
-        .subcommand(command("list", "List saved contacts"))
+        .subcommand(command("list", "List saved contacts").arg(option(
+            "prefix",
+            "Only names that start with this text, ignoring case",
+        )))
         .subcommand(
             command(
                 "show",
@@ -124,7 +127,7 @@ pub(super) fn circle() -> Command {
                         .action(ArgAction::Append)
                         .value_name("DATABASE"),
                 )
-                .arg(option("rename", "").value_name("NAME"))
+                .arg(option("rename", "New name for the circle").value_name("NAME"))
                 .arg(resolve_option())
                 .arg(defer_conflicts_option())
                 .arg(apply_option())

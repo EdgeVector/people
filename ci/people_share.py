@@ -22,6 +22,9 @@ from support import OperationError, require, retry, run_operation, summary
 
 SCHEMA = "social/Album"
 ALBUMS = ("Before sharing", "While shared")
+# Per-run name: People refuses a second contact with one name, and the personal
+# database can sync contacts that an earlier run saved.
+READER_NAME = "Ana-%s-%s" % (os.environ.get("GITHUB_RUN_ID", "local"), os.environ.get("GITHUB_RUN_ATTEMPT", "0"))
 # The role-check grant period is short so the run can watch the grant end after
 # `grant remove`. The owner's node renews it until then.
 PART = os.environ.get("SHARE_PART", "albums")
@@ -165,10 +168,19 @@ def expect_grant_end(publisher, database, reader_key):
     require(rows.get(database, {}).get("nodeKey") != reader_key, "people_grant_end_overview")
 
 
+def save_reader(publisher, reader_key, contact):
+    person = people(publisher, "person", "add", READER_NAME, "--node-key", reader_key, "--contact", str(contact))
+    require(person == {"name": READER_NAME, "nodeKey": reader_key}, "people_app_saved_contact")
+    listed = [row for row in people(publisher, "person", "list", "--prefix", READER_NAME.lower())
+              if row["nodeKey"] == reader_key]
+    require(len(listed) == 1 and listed[0]["name"] == READER_NAME and isinstance(listed[0].get("addedAt"), str),
+            "people_app_listed_contact")
+
+
 def mint_consent(publisher, database, contact, node_key):
     arguments = ["invite", database, node_key]
     if contact is not None:
-        arguments.extend(["--name", "Ana", "--contact", str(contact)])
+        arguments.extend(["--name", READER_NAME, "--contact", str(contact)])
     receipt = people(publisher, *arguments)
     require(receipt["databaseId"] == database and isinstance(receipt.get("entryHash"), str)
             and isinstance(receipt.get("consent"), str)
@@ -187,9 +199,7 @@ def roles_only(programs, root, publisher, recipient):
     reader_key = own_contact(recipient, contact)
     publisher_key = own_contact(publisher, root / "publisher.contact")
     require(reader_key != publisher_key, "people_separate_identity")
-    person = people(publisher, "person", "add", "Ana", "--node-key", reader_key, "--contact", str(contact))
-    require(person == {"name": "Ana", "nodeKey": reader_key}
-            and person in people(publisher, "person", "list"), "people_app_saved_contact")
+    save_reader(publisher, reader_key, contact)
     check_role_and_overview(programs, root, publisher, None, name, contact, reader_key)
 
 
@@ -225,9 +235,7 @@ def transfer(programs, root, publisher, recipient):
     require(reader_key != publisher_key, "people_separate_identity")
     retry("people_initial_grants", lambda: roster(publisher, database),
           lambda config: config.get("members") == [])
-    person = people(publisher, "person", "add", "Ana", "--node-key", reader_key, "--contact", str(contact))
-    require(person == {"name": "Ana", "nodeKey": reader_key}
-            and person in people(publisher, "person", "list"), "people_app_saved_contact")
+    save_reader(publisher, reader_key, contact)
     share_albums(publisher, recipient, root, name, database, reader_key, publisher_key,
                  definitions[SCHEMA])
 
@@ -291,8 +299,8 @@ def reader_album(definition):
 
 
 def share_albums(publisher, recipient, root, name, database, reader_key, publisher_key, definition):
-    grant_reader(publisher, database, "Ana", reader_key)
-    receipt = sdk(publisher, "invite", database=name, recipient={"name": "Ana", "nodeKey": reader_key})
+    grant_reader(publisher, database, READER_NAME, reader_key)
+    receipt = sdk(publisher, "invite", database=name, recipient={"name": READER_NAME, "nodeKey": reader_key})
     require(receipt["databaseId"] == database and receipt["publisher"] == publisher_key
             and isinstance(receipt.get("entryHash"), str)
             and isinstance(receipt.get("consent"), str), "people_publisher_identity")
@@ -311,7 +319,7 @@ def share_albums(publisher, recipient, root, name, database, reader_key, publish
     selections = open_content_apps(recipient, database)
     require(read_album(recipient, selections, database, "album-0", ALBUMS[0]), "people_apps_initial_album")
     grants = people(publisher, "grant", "list", database)
-    require(len(grants) == 1 and grants[0]["user"] == "Ana", "people_remembers_contact")
+    require(len(grants) == 1 and grants[0]["user"] == READER_NAME, "people_remembers_contact")
     mint_consent(publisher, database, None, reader_key)
     write_album(publisher, database, 1)
     wait_for_album(recipient, database, 1)

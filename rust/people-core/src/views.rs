@@ -211,7 +211,6 @@ impl Node {
             "contact" => self.own_contact(a["out"].as_str()),
             "person add" => {
                 let (key, name) = (string(a, "node_key")?, string(a, "name")?);
-                self.free_name(key, name)?;
                 self.remember_file(key, name, string(a, "contact")?)
             }
             "person list" => {

@@ -38,6 +38,7 @@ impl Node {
     pub fn remember_file(&self, k: &str, name: &str, path: &str) -> Result<Value> {
         ensure!(is_hex(k), "enter the verified LastDB node key");
         let name = checked_name(name)?;
+        self.free_name(k, name)?;
         let mut data = vec![];
         File::open(path)?.take(4097).read_to_end(&mut data)?;
         ensure!(data.len() <= 4096 && data.is_ascii(), BAD);

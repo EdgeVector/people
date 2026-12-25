@@ -11,7 +11,7 @@ description: "Resolve a People contact, circle, or LastDB database and verify th
 
 ## Names
 
-A contact name selects without regard to case. People refuses `person add` and `person rename` when another contact has that name. If two stored contacts already share a name, use the node key (or the exact spelling when they differ only by case). `people person list --prefix "$text"` lists the contacts whose names start with that text.
+A contact name selects without regard to case. People refuses `person add`, `person rename` and `invite --contact --name` when another contact has that name. If two stored contacts already share a name, use the node key (or the exact spelling when they differ only by case). `people person list --prefix "$text"` lists the contacts whose names start with that text.
 
 ## Output
 

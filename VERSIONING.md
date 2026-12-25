@@ -104,6 +104,6 @@ this version. Keep People 4 available on app API 5.
 
 `person list` accepts `--prefix`, and `person list` and `person show` report
 `addedAt`. Name selectors ignore case; when stored names differ only by case,
-the exact spelling still selects. `person add` and `person rename` now refuse a
+the exact spelling still selects. `person add`, `person rename` and `invite --contact --name` now refuse a
 name that another saved contact has. Names already stored twice are kept and
 stay reachable by node key. Schemas, keys and records are unchanged.

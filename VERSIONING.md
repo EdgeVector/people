@@ -107,3 +107,12 @@ this version. Keep People 4 available on app API 5.
 the exact spelling still selects. `person add`, `person rename` and `invite --contact --name` now refuse a
 name that another saved contact has. Names already stored twice are kept and
 stay reachable by node key. Schemas, keys and records are unchanged.
+
+## 5.2.0
+
+`db create NAME --app APP` creates a database and places the schemas of any
+installed app in it, read from that app's signed install. The client method is
+`createAppDatabase(name, appId)`. An app that shares databases needs no setup
+inside People. The `shared-albums` and `last-social-v1` setups keep working
+unchanged. No schema, key or record of People changes; a `people/DatabaseSetup`
+record made by `--app` has a key that starts with `app:`.

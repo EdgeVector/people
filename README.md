@@ -31,7 +31,9 @@ error prints one `people:` line on standard error and exits non-zero.
 | `circle list`, `circle show CIRCLE` | Circles, their members, and their linked databases |
 | `circle set CIRCLE [--members A,B] [--link DB=ROLE] [--unlink DB] [--rename NAME]` | Create a circle, or change the named parts of one |
 | `circle remove CIRCLE` | Remove a circle and the access it grants |
-| `db create NAME [--org] [--setup shared-albums or last-social-v1]` | Create a whole-database share or an Org database (writers get `write` grants), optionally from a named setup |
+| `db create NAME [--org]` | Create a whole-database share or an Org database (writers get `write` grants) |
+| `db create NAME --app APP` | Create a whole-database share and place an installed app's schemas in it. Run it again to resume, or to add the schemas of a newer version of the app |
+| `db create NAME --setup shared-albums or last-social-v1` | The same from a setup built into People. Prefer `--app` when the app is installed |
 | `db verify ID --setup NAME [--finish]` | Verify a database against a named setup |
 | `db attach-app DB APP [--org NAME] [--command NAME]` | Prepare an installed app and save its database for Org |
 | `db app-binding ORG APP` | Read an app's saved database and command |

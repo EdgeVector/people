@@ -42,7 +42,9 @@ fn object(path: &Path, message: String) -> Result<Value> {
         .context(message)
 }
 
-fn installed_app(app: &str, command: &str) -> Result<(Value, Value)> {
+/// The signed access and the manifest of an installed app.
+pub(super) fn installed_app(app: &str) -> Result<(Value, Value)> {
+    ensure!(label(app), "use an installed app ID");
     let current = apps_root()?.join(app).join("current");
     let mut receipt = object(
         &current.join("lastdb-app-install.json"),
@@ -56,9 +58,8 @@ fn installed_app(app: &str, command: &str) -> Result<(Value, Value)> {
         receipt["inactive"] == false,
         "app '{app}' is inactive and cannot prepare database schemas"
     );
-    let source = current.join("source");
     let manifest = object(
-        &source.join("lastdb-app.json"),
+        &current.join("source/lastdb-app.json"),
         format!("app '{app}' has an invalid manifest"),
     )?;
     ensure!(
@@ -68,6 +69,15 @@ fn installed_app(app: &str, command: &str) -> Result<(Value, Value)> {
             && receipt["app_version"] == manifest["version"],
         "app '{app}' has an invalid manifest"
     );
+    ensure!(
+        receipt["listing"]["access"].is_object(),
+        "app '{app}' declares no LastDB access"
+    );
+    Ok((receipt["listing"]["access"].take(), manifest))
+}
+
+fn has_command(app: &str, manifest: &Value, command: &str) -> Result<()> {
+    let source = apps_root()?.join(app).join("current/source");
     let matched = manifest["install"]["links"]
         .as_array()
         .is_some_and(|links| {
@@ -79,11 +89,7 @@ fn installed_app(app: &str, command: &str) -> Result<(Value, Value)> {
             })
         });
     ensure!(matched, "app '{app}' has no command '{command}'");
-    ensure!(
-        receipt["listing"]["access"].is_object(),
-        "app '{app}' declares no LastDB access"
-    );
-    Ok((receipt["listing"]["access"].take(), manifest))
+    Ok(())
 }
 
 fn wanted_schemas(access: &Value) -> Result<(Map<String, Value>, bool)> {
@@ -141,13 +147,19 @@ fn manifest_catalog(app: &str, manifest: &Value) -> Result<Map<String, Value>> {
 }
 
 impl Node {
-    fn prepare_installed_schemas(&self, id: &str, app: &str, command: &str) -> Result<()> {
-        let (access, manifest) = installed_app(app, command)?;
-        let (mut wanted, wide) = wanted_schemas(&access)?;
+    /// Declare the app's schemas that the database lacks. Returns the names of all of them.
+    pub(super) fn prepare_installed_schemas(
+        &self,
+        id: &str,
+        app: &str,
+        access: &Value,
+        manifest: &Value,
+    ) -> Result<Vec<String>> {
+        let (mut wanted, wide) = wanted_schemas(access)?;
         if wanted.is_empty() && !wide {
-            return Ok(());
+            return Ok(Vec::new());
         }
-        let catalog = manifest_catalog(app, &manifest)?;
+        let catalog = manifest_catalog(app, manifest)?;
         if wide {
             let prefix = format!("{app}/");
             for name in catalog.keys() {
@@ -182,7 +194,8 @@ impl Node {
                 json!({"database":id,"app_id":namespace,"schema":schema,"intent":"catalog_sync"}),
             );
         }
-        self.declare_schemas(&declarations, false)
+        self.declare_schemas(&declarations, false)?;
+        Ok(wanted.into_iter().map(|(name, _)| name).collect())
     }
 
     pub(super) fn attach_app(&self, a: &Value) -> Result<Value> {
@@ -216,7 +229,9 @@ impl Node {
                 "{org} already has a different binding for {app}"
             );
         }
-        self.prepare_installed_schemas(id, app, command)?;
+        let (access, manifest) = installed_app(app)?;
+        has_command(app, &manifest, command)?;
+        self.prepare_installed_schemas(id, app, &access, &manifest)?;
         if previous.is_none() {
             if let Err(error) = self.put(DATABASE_APP_SCHEMA, key.clone(), fields.clone(), None) {
                 if status(&error) != Some(409)

@@ -62,6 +62,15 @@ export interface PeopleDatabaseSetup {
   definitions: Record<string, string>;
 }
 
+export interface PeopleAppDatabase {
+  databaseId: string;
+  name: string | null;
+  appId: string;
+  appVersion: string;
+  /** Canonical names of the app's schemas in this database. */
+  schemas: string[];
+}
+
 export interface PeopleAppBinding {
   org: string;
   appId: string;
@@ -161,6 +170,8 @@ export interface PeopleClient {
   getSharingStatus(requestId: string): Promise<PeopleSharingStatus>;
   /** Create an empty named whole-database share for an app's own schemas. */
   createSharedDatabase(name: string): Promise<PeopleDatabase>;
+  /** Create a named share with an installed app's schemas in place. Safe to repeat. */
+  createAppDatabase(name: string, appId: string): Promise<PeopleAppDatabase>;
   /** Create an organization database. Grant writers `write` so they publish directly. */
   createOrgDatabase(name: string): Promise<PeopleDatabase>;
   /** Open a versioned database setup using People's catalog. */

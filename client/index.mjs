@@ -86,6 +86,11 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
       return parseDatabase(await run(['db', 'create'], ['--', name]));
     },
 
+    /** Create a named share with an installed app's schemas in place. Safe to repeat. */
+    async createAppDatabase(name, appId) {
+      return parseAppDatabase(await run(['db', 'create'], [`--app=${appId}`, '--', name]), appId);
+    },
+
     /** Create an organization database. Grant writers `write` so they publish directly. */
     async createOrgDatabase(name) {
       return parseDatabase(await run(['db', 'create'], ['--org', '--', name]));
@@ -149,6 +154,13 @@ export function peopleClient({ dataDir, peoplePath = 'people', lastdbPath }) {
 function parseDatabase(value) {
   if (isObject(value) && isHex32(value.id)) return value;
   throw invalid('People returned an invalid database');
+}
+
+function parseAppDatabase(value, appId) {
+  if (isObject(value) && value.appId === appId && isHex32(value.databaseId)
+    && (value.name === null || typeof value.name === 'string') && typeof value.appVersion === 'string'
+    && Array.isArray(value.schemas) && value.schemas.every((name) => typeof name === 'string')) return value;
+  throw invalid('People returned an invalid app database');
 }
 
 function parseAppBinding(value, expectedOrg, appId) {

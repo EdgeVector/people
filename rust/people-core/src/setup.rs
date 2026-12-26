@@ -15,6 +15,9 @@ impl Node {
                 let version = a["version"].as_str().unwrap_or("1").trim().parse::<i64>()?;
                 let setup = a["setup"].as_str().unwrap_or_default();
                 let create = cmd == "db create";
+                if let Some(app) = a["app"].as_str().filter(|_| create) {
+                    return self.create_app_database(checked_name(string(a, "name")?)?, app);
+                }
                 if create && setup.is_empty() {
                     return self.create_database(checked_name(string(a, "name")?)?, None);
                 }
@@ -64,6 +67,29 @@ impl Node {
             .context("select a ready whole-database share by ID")
     }
 
+    /// Create a database and place an installed app's schemas in it. The app's own signed
+    /// manifest is the only source of the schemas, so People knows no app by name.
+    fn create_app_database(&self, name: &str, app: &str) -> Result<Value> {
+        // Read the app first: a missing app must not leave an empty database behind.
+        let (access, manifest) = bindings::installed_app(app)?;
+        ensure!(
+            manifest["schemas"]
+                .as_array()
+                .is_some_and(|s| !s.is_empty()),
+            "app '{app}' declares no schemas; create the database without --app"
+        );
+        let key = format!("app:{app}:{name}");
+        let (database, saved) = self.reserved_database(&key, name, None)?;
+        let id = string(&database, "id")?;
+        // A later run also adds schemas that a newer version of the app declares.
+        let schemas = self.prepare_installed_schemas(id, app, &access, &manifest)?;
+        if saved["fields"]["ready"] != true {
+            self.save_setup(&key, id, true, Some(&saved))?;
+        }
+        Ok(json!({"databaseId":id,"name":database["name"],"appId":app,
+            "appVersion":manifest["version"],"schemas":schemas}))
+    }
+
     fn provision(
         &self,
         setup: &str,
@@ -72,9 +98,30 @@ impl Node {
         existing: Option<&Value>,
     ) -> Result<(Value, Value)> {
         let key = format!("{setup}:1:{name}");
+        let (database, saved) = self.reserved_database(&key, name, existing)?;
+        let id = string(&database, "id")?;
+        let ready = saved["fields"]["ready"] == true;
+        if !ready {
+            let installed = self.verify_setup(setup, id, definitions, true)?;
+            self.install_missing(id, definitions, &installed)?;
+        }
+        let verified = self.verify_setup(setup, id, definitions, false)?;
+        if !ready {
+            self.save_setup(&key, id, true, Some(&saved))?;
+        }
+        Ok((database, verified))
+    }
+
+    /// The owned database reserved under `key`, created on the first run or after a lost reply.
+    fn reserved_database(
+        &self,
+        key: &str,
+        name: &str,
+        existing: Option<&Value>,
+    ) -> Result<(Value, Value)> {
         let mut saved = match self.get(DATABASE_SETUP_SCHEMA, json!(key))? {
             Some(record) => record,
-            None => self.reserve_setup(&key, name, existing)?,
+            None => self.reserve_setup(key, name, existing)?,
         };
         let stored = string(&saved["fields"], "database_id")?;
         let database = if let Some(retry) = stored.strip_prefix(PENDING) {
@@ -104,18 +151,9 @@ impl Node {
             "this setup belongs to an owned database"
         );
         if id != stored {
-            saved = self.save_setup(&key, id, false, Some(&saved))?;
+            saved = self.save_setup(key, id, false, Some(&saved))?;
         }
-        let ready = saved["fields"]["ready"] == true;
-        if !ready {
-            let installed = self.verify_setup(setup, id, definitions, true)?;
-            self.install_missing(id, definitions, &installed)?;
-        }
-        let verified = self.verify_setup(setup, id, definitions, false)?;
-        if !ready {
-            self.save_setup(&key, id, true, Some(&saved))?;
-        }
-        Ok((database, verified))
+        Ok((database, saved))
     }
 
     fn reserve_setup(&self, key: &str, name: &str, existing: Option<&Value>) -> Result<Value> {

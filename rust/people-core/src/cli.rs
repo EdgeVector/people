@@ -1,6 +1,8 @@
 mod commands;
+mod db;
 use clap::{Arg, ArgAction, Command};
 use commands::*;
+use db::db;
 use people_core::*;
 pub fn parse() -> Result<(Node, String, Value, bool)> {
     let root = Command::new("people")

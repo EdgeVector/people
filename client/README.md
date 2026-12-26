@@ -30,6 +30,7 @@ account.
 | `requestSharing(request)` | `people request submit`, with the request on standard input |
 | `getSharingStatus(requestId)` | `people request status ID` |
 | `createSharedDatabase(name)` | `people db create NAME` |
+| `createAppDatabase(name, appId)` | `people db create NAME --app APP` |
 | `setupDatabase(request)` | `people db create --setup ...` or `people db verify ...` |
 | `sealInvitation(databaseId, nodeKey)` | `people invite DATABASE PERSON` (consent code) |
 | `acceptInvitation(consent, publisherKey, name?)` | `people db accept`, with the consent code on standard input |

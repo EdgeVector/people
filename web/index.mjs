@@ -34,7 +34,7 @@ export class People {
   }
 
   async start() {
-    this.#desk.key = await this.#desk.call({ op: 'node_key' });
+    await this.#desk.open();
     this.#next(0);
   }
 

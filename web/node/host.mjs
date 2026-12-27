@@ -48,6 +48,7 @@ export async function startNode(options) {
   const fsWaiting = new Map();
   let fsAsk = 1;
   const fsReady = new Promise((resolve, reject) => {
+    fsWorker.onerror = (event) => { fsWorker.terminate(); reject(new Error(`fs-worker.js did not start: ${event.message || 'it could not be loaded'}`)); };
     fsWorker.onmessage = (event) => {
       const message = event.data;
       if ('ready' in message) message.ready ? resolve(message) : reject(new Error(message.error));
@@ -62,7 +63,17 @@ export async function startNode(options) {
 
   const waiting = new Map();
   let nextCall = 1;
-  function startWorker(extra, onReady, onFail) {
+  // A node that failed answers nothing more, so everyone who waits for it hears that.
+  let startFailed = () => {};
+  function fail(reason) {
+    failed = reason;
+    onLog('FAILED ' + reason);
+    startFailed(new Error(reason));
+    for (const done of waiting.values()) done({ answer: { error: reason }, ms: 0 });
+    waiting.clear();
+  }
+  function stop() { if (first) first.terminate(); for (const worker of threads.values()) worker.terminate(); fsWorker.terminate(); }
+  function startWorker(extra, onReady) {
     const worker = new Worker(base + 'worker.js');
     const channel = new MessageChannel();
     fsWorker.postMessage({ port: channel.port2 }, [channel.port2]);
@@ -74,18 +85,25 @@ export async function startNode(options) {
       } else if (message.ended) threads.delete(message.ended);
       else if (message.log) onLog(message.log);
       else if (message.net) { net.push(message.net); if (net.length > 300) net.shift(); }
-      else if (message.failed) { failed = message.failed; onLog('FAILED ' + message.failed); if (onFail) onFail(new Error(message.failed)); for (const done of waiting.values()) done({ answer: { error: message.failed }, ms: 0 }); waiting.clear(); }
+      else if (message.failed) fail(message.failed);
       else if (message.ready) onReady();
       else if ('answer' in message) { const done = waiting.get(message.id); waiting.delete(message.id); if (done) done(message); }
     };
-    worker.onerror = (event) => { failed = String(event.message); onLog('worker error: ' + event.message); };
+    worker.onerror = (event) => fail(`worker.js stopped: ${event.message || 'it could not be loaded'}`);
     worker.postMessage({ start: { module, memory, counters, clockBase, env, trace, fsPort: channel.port1, ...extra } }, [channel.port1]);
     return worker;
   }
 
   mark = performance.now();
   let first;
-  await new Promise((resolve, reject) => { first = startWorker({}, resolve, reject); });
+  try {
+    await new Promise((resolve, reject) => { startFailed = reject; first = startWorker({}, resolve); });
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  // From here a failure of the file worker is a failure of the node.
+  fsWorker.onerror = (event) => fail(`fs-worker.js stopped: ${event.message}`);
   timings.startMs = performance.now() - mark;
 
   return {
@@ -102,7 +120,7 @@ export async function startNode(options) {
     fileStats: (reset) => askFs({ stats: true, reset: !!reset }),
     fileTree: async () => (await askFs({ tree: true })).tree,
     state: () => ({ liveThreads: threads.size, threadsStarted, memoryMB: memory.buffer.byteLength / 1048576, sleeps: Atomics.load(counters, 1), net: net.slice(), failed }),
-    stop() { first.terminate(); for (const worker of threads.values()) worker.terminate(); fsWorker.terminate(); },
+    stop,
   };
 }
 

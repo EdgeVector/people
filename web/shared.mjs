@@ -51,12 +51,16 @@ export function readLink(value) {
   return { owner: all.slice(0, 64), database: all.slice(64, 128), secret: all.slice(128) };
 }
 
-/** One node, the app it serves, and the notes kept for sharing. */
+/**
+ * One node, the app it serves, and the notes kept for sharing. This library is the only one
+ * that writes them, so they are read from the node once and a turn asks the node for none.
+ */
 export class Desk {
   constructor(node, app) {
     this.node = node;
     this.app = app;
     this.key = '';
+    this.notes = new Map();
   }
 
   async call(request) {
@@ -65,16 +69,23 @@ export class Desk {
     return reply.ok;
   }
 
-  async read(key) {
-    const body = await this.call({ op: 'get', ns: BOOK, key });
-    return body ? JSON.parse(body) : null;
+  async open() {
+    this.key = await this.call({ op: 'node_key' });
+    const keys = await this.call({ op: 'list', ns: BOOK });
+    const bodies = await Promise.all(keys.map((key) => this.call({ op: 'get', ns: BOOK, key })));
+    keys.forEach((key, i) => { if (bodies[i]) this.notes.set(key, bodies[i]); });
   }
 
-  write(key, value) { return this.call({ op: 'put', ns: BOOK, key, body: JSON.stringify(value) }); }
+  async read(key) { return this.notes.has(key) ? JSON.parse(this.notes.get(key)) : null; }
+
+  async write(key, value) {
+    const body = JSON.stringify(value);
+    await this.call({ op: 'put', ns: BOOK, key, body });
+    this.notes.set(key, body);
+  }
 
   async all(start) {
-    const keys = (await this.call({ op: 'list', ns: BOOK })).filter((key) => key.startsWith(start));
-    return (await Promise.all(keys.map((key) => this.read(key)))).filter(Boolean);
+    return [...this.notes].filter(([key]) => key.startsWith(start)).map(([, body]) => JSON.parse(body));
   }
 
   async holds(database) {

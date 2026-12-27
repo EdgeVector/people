@@ -182,7 +182,10 @@ public final class People: @unchecked Sendable {
             let id = UUID()
             lock.withLock { askers[id] = stream }
             stream.onTermination = { [weak self] _ in _ = self?.lock.withLock { self?.askers.removeValue(forKey: id) } }
-            Task { try? await line.run { [self] in told = []; try tell() } }
+            line.add { [weak self] in
+                self?.told = []
+                try? self?.tell()
+            }
         }
     }
 

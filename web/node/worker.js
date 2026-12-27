@@ -24,7 +24,9 @@ const big = (value) => Number(value);
 function fs(op, ...args) {
   Atomics.store(replyFlags, 0, 0);
   fsPort.postMessage([reply, op, ...args]);
-  Atomics.wait(replyFlags, 0, 0);
+  // Looks again after each wake: the wake-up of the last answer can come after this thread has
+  // read that answer and asked the next thing, and then there is no answer to this one yet.
+  while (Atomics.load(replyFlags, 0) === 0) Atomics.wait(replyFlags, 0, 0);
   return Atomics.load(replyFlags, 1);
 }
 function fsValue(out, op, ...args) {

@@ -59,9 +59,21 @@ jobs:
       timeout-minutes: 20
       required-job-name: web-library-channel-required
 
+  # The same with the Swift library, and an app and a web page that share with each other.
+  swift-library:
+    name: Swift library sync check
+    permissions:
+      contents: read
+    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@fc6a0f1858d73d9c90bfb2f38333714629510855
+    with:
+      stable-refresh: ${{ (github.event_name == 'schedule' && contains(github.workflow_ref, '/.github/workflows/product-gates.yml@')) || (github.event_name == 'workflow_dispatch' && inputs.stable_refresh == true) }}
+      command: ROUNDS=3 bash scripts/swift-sync-check.sh
+      timeout-minutes: 25
+      required-job-name: swift-library-channel-required
+
   gates-required:
     name: people-product-gates-required
-    needs: [sharing, dev-org, web-library]
+    needs: [sharing, dev-org, web-library, swift-library]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -71,12 +83,14 @@ jobs:
           SHARING: ${{ needs.sharing.result }}
           DEV_ORG: ${{ needs.dev-org.result }}
           WEB_LIBRARY: ${{ needs.web-library.result }}
+          SWIFT_LIBRARY: ${{ needs.swift-library.result }}
         run: |
           set -euo pipefail
-          echo "sharing=$SHARING dev-org=$DEV_ORG web-library=$WEB_LIBRARY"
+          echo "sharing=$SHARING dev-org=$DEV_ORG web-library=$WEB_LIBRARY swift-library=$SWIFT_LIBRARY"
           test "$SHARING" = success
           test "$DEV_ORG" = success
           test "$WEB_LIBRARY" = success
+          test "$SWIFT_LIBRARY" = success
 
   # Public stable installation runs at the app, separately from source CI.
   public-install:

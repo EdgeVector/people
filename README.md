@@ -165,6 +165,44 @@ What to know:
 
 `scripts/sync-check.sh` has four people in Chrome ask, sync and leave this way, and CI requires it.
 
+## Let people join from your iPhone or Mac app
+
+It is the same sharing, and the same link works in both: a phone can join what a web page shares.
+In Xcode, add `https://github.com/EdgeVector/people` at a commit and import `LastDBPeople`. It
+brings the LastDB SDK with it.
+
+```swift
+let people = try await People.open(app: "trip-planner")
+```
+
+**The owner**
+
+```swift
+let link = try await people.share(database)
+for await ask in people.asks { requests.append(ask) }   // then ask.allow() or ask.decline()
+```
+
+**The person who joins**
+
+```swift
+let trip = try await people.join(link, name: "Ana").database
+```
+
+**Everyone** reads and writes, and syncing happens by itself:
+
+```swift
+try await people.run { db in try db.putRecord(database: trip, schema: "trip-planner/Day", hash: "day-1", record: day) }
+for await databases in people.changes { reload() }
+```
+
+`people.list(database)` is the owner's list, and `people.remove(database, person: key)` takes
+someone's access away. What to know about plans, links and removal is the same as above. Three
+more things for apps:
+
+- iOS stops an app in the background. It syncs again when it is back in front.
+- If the app has a LastDB open already, pass it: `People.open(db, app: "trip-planner")`.
+- Every library in the app has to pin the same LastDB Swift SDK revision as this one.
+
 ## Single-use invitations
 
 The publisher needs a paid LastDB cloud account; joining does not require one.

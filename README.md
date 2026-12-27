@@ -79,6 +79,92 @@ People applies each database independently and saves unfinished work. An
 unfinished update only blocks new changes to the same database. `db retry`
 resumes it.
 
+## Let people join from your web app
+
+Your app can share a database with other people through one link. Whoever opens the link asks
+to join, the owner says yes or no, and from then on everyone has the same records and can work
+offline. There is no server to run and nothing to install: each person's LastDB runs in the web
+page, with a key of its own.
+
+```sh
+npm install git+https://github.com/EdgeVector/people.git#COMMIT
+```
+
+Both sides start the same way:
+
+```js
+import { openLastDB } from '@lastdb/people-client/web/node';
+import { openPeople } from '@lastdb/people-client/web';
+
+const node = await openLastDB();
+const people = await openPeople(node, { app: 'trip-planner' });
+```
+
+**The owner** makes a database for the app's records, once, and shares it:
+
+```js
+const { ok } = await node.call({ op: 'create_database', name: 'rome', setup: [{
+  app_id: 'trip-planner',
+  schema: {
+    name: 'trip-planner/Day', descriptive_name: 'Day', purpose_statement: 'One day of a trip.',
+    record_keys: { primary: { kind: 'hash' } },
+    fields: { city: { type: 'string', description: 'Where we are.' } },
+  },
+}] });
+const database = ok.id;
+
+const link = await people.share(database, { page: 'https://trips.example/' });
+people.onAsk((ask) => showRequest(ask.name, () => ask.allow(), () => ask.decline()));
+```
+
+**The person who joins**
+
+```js
+const { database } = await people.join(location.href, { name: 'Ana' });
+```
+
+`join` waits for the owner's answer. If the page closes before that, call it again with the same
+link. It carries on and does not ask twice.
+
+**Everyone** reads and writes with the node. Syncing happens by itself:
+
+```js
+const day = { database, schema: 'trip-planner/Day', hash: 'day-1' };
+await node.call({ op: 'put_record', ...day, record: { city: 'Rome' } });
+const { ok } = await node.call({ op: 'get_record', ...day });   // ok.record.city
+people.onChange((databases) => redraw());
+```
+
+**The owner's list** is in the owner's own LastDB:
+
+```js
+const list = await people.people(database);      // name, key, state, role, until
+await people.remove(database, list[0].key);      // resolves to { until }
+```
+
+What to know:
+
+- The owner needs a LastDB Cloud plan. The people who join do not. Without a plan, `share` fails
+  with the code `needs_plan`.
+- LastDB Cloud takes calls only from web addresses it knows. Open an issue here to have yours
+  added.
+- The page needs two response headers: `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp`. If your bundler moves files, serve the
+  package's `web/node` folder and pass its address as `openLastDB({ base })`.
+- Anyone who has the link can ask. The name is what they typed, so allow only people you expect.
+  `share(database, { newLink: true })` replaces the link.
+- The owner sees requests when the owner's app is open. The app of the person who asks can be
+  closed by then. LastDB Cloud keeps a request for two days, and that app sends it again when it
+  is open after that. If the owner's app has been closed for a day or more, a new request waits
+  on the other side until both are open.
+- A removed person gets nothing new once their access ends, which takes 7 days at most, and
+  keeps what they already have. `accessMs` in `share` makes that shorter. The owner's app renews
+  everyone else's access while it runs, so if it stays closed for longer than that, the others
+  stop syncing until it opens again.
+- One browser tab of a site runs the node at a time.
+
+`scripts/sync-check.sh` has four people in Chrome ask, sync and leave this way, and CI requires it.
+
 ## Single-use invitations
 
 The publisher needs a paid LastDB cloud account; joining does not require one.

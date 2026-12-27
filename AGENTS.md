@@ -181,6 +181,12 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   change `client/` in the same commit; `ci/people_sdk.mjs` exercises it.
   Keep both package manifests' versions equal to `lastdb-app.json`'s. The root
   package exposes this client over pinned Git transport; no npm service needed.
+- `web/` is the sharing library for web apps: `index.mjs` is what an app calls,
+  `owner.mjs` and `guest.mjs` are the two sides, `node.mjs` starts LastDB in the page from
+  `web/node/`. It does not run the `people` command. It uses LastDB's own calls (link, grant,
+  mailbox, sync) and keeps its list in the owner's node. Keep it to one link and one yes.
+  `scripts/sync-check.sh` is its check, on real nodes in Chrome, and `ci-required` needs it.
+  When the behaviour changes, change the types, the README guide and that check with it.
 - Preserve whole-database sharing on the signed-history model: publisher-signed
   grant chain entries, signed heads for comparison only, and relay
   bootstrap from a publisher-signed `relays` entry. People must never treat a

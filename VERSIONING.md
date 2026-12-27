@@ -116,3 +116,12 @@ installed app in it, read from that app's signed install. The client method is
 inside People. The `shared-albums` and `last-social-v1` setups keep working
 unchanged. No schema, key or record of People changes; a `people/DatabaseSetup`
 record made by `--app` has a key that starts with `app:`.
+
+## 5.3.0
+
+The web library in `web/` lets a web app share a database through one link that
+people use to ask to join. The package exports it as `./web`, and the browser's
+LastDB node as `./web/node`. Its public contract is the TypeScript interface in
+`web/index.d.mts` and `web/node.d.mts`, the `lastdb-people-v1.` link, and the notes it
+keeps in its own `lastdb-people` namespace. The `people` command, its records and the
+JavaScript client are unchanged.

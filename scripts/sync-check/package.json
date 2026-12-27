@@ -1,0 +1,8 @@
+{
+  "name": "people-sync-check",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

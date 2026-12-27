@@ -1,12 +1,16 @@
 {
   "name": "@lastdb/people-client",
-  "version": "5.2.0",
+  "version": "5.3.0",
   "description": "Use the installed People app from JavaScript or TypeScript.",
   "license": "Apache-2.0",
   "repository": {"type": "git", "url": "https://github.com/EdgeVector/people.git"},
   "type": "module",
-  "exports": {".": {"types": "./client/index.d.ts", "import": "./client/index.mjs"}},
+  "exports": {
+    ".": {"types": "./client/index.d.ts", "import": "./client/index.mjs"},
+    "./web": {"types": "./web/index.d.mts", "import": "./web/index.mjs"},
+    "./web/node": {"types": "./web/node.d.mts", "import": "./web/node.mjs"}
+  },
   "types": "./client/index.d.ts",
-  "files": ["client/index.mjs", "client/invitations.mjs", "client/index.d.ts", "client/README.md"],
+  "files": ["client/index.mjs", "client/invitations.mjs", "client/index.d.ts", "client/README.md", "web"],
   "engines": {"node": ">=18"}
 }

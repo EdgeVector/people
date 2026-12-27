@@ -49,6 +49,7 @@ jobs:
           node --check ci/people_sdk.mjs
           node --check client/index.mjs
           node --check client/invitations.mjs
+          for file in web/*.mjs web/node/*.mjs web/node/*.js scripts/sync-check/*.mjs; do node --check "$file"; done
       - name: Generated LastDB Python client
         run: |
           set -euo pipefail

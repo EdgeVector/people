@@ -155,7 +155,8 @@ What to know:
   `share(database, { newLink: true })` replaces the link.
 - The owner sees requests when the owner's app is open. The app of the person who asks can be
   closed by then. LastDB Cloud keeps a request for two days, and that app sends it again when it
-  is open after that.
+  is open after that. If the owner's app has been closed for a day or more, a new request waits
+  on the other side until both are open.
 - A removed person gets nothing new once their access ends, which takes 7 days at most, and
   keeps what they already have. `accessMs` in `share` makes that shorter. The owner's app renews
   everyone else's access while it runs, so if it stays closed for longer than that, the others

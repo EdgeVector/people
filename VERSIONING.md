@@ -125,3 +125,11 @@ LastDB node as `./web/node`. Its public contract is the TypeScript interface in
 `web/index.d.mts` and `web/node.d.mts`, the `lastdb-people-v1.` link, and the notes it
 keeps in its own `lastdb-people` namespace. The `people` command, its records and the
 JavaScript client are unchanged.
+
+## 5.4.0
+
+The Swift package `LastDBPeople` gives iPhone and Mac apps the same sharing as the web
+library, with the same links and messages, so a phone and a web page can share with each
+other. Its public contract is the public Swift interface in `swift/Sources/LastDBPeople`. An
+app and every library in it must pin the same LastDB Swift SDK revision; this one pins
+`swift-v0.1.8`.

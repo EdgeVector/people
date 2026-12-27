@@ -187,6 +187,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   mailbox, sync) and keeps its list in the owner's node. Keep it to one link and one yes.
   `scripts/sync-check.sh` is its check, on real nodes in Chrome, and `ci-required` needs it.
   When the behaviour changes, change the types, the README guide and that check with it.
+- `swift/Sources/LastDBPeople` is the same library for iPhone and Mac apps. It has the same
+  links, messages and notes as `web/`, so change both together. `scripts/swift-sync-check.sh`
+  checks it on real nodes, and lets an app and a web page share with each other.
 - Preserve whole-database sharing on the signed-history model: publisher-signed
   grant chain entries, signed heads for comparison only, and relay
   bootstrap from a publisher-signed `relays` entry. People must never treat a

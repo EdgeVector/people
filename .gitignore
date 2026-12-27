@@ -21,3 +21,7 @@
 
 # The sharing check installs Playwright here.
 /scripts/sync-check/node_modules/
+
+# The Swift library and its check are built here.
+.build/
+Package.resolved

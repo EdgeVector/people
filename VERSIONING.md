@@ -133,3 +133,10 @@ library, with the same links and messages, so a phone and a web page can share w
 other. Its public contract is the public Swift interface in `swift/Sources/LastDBPeople`. An
 app and every library in it must pin the same LastDB Swift SDK revision; this one pins
 `swift-v0.1.8`.
+
+## 5.4.1
+
+Repairs only; no interface changes. In a web page, a database no longer fails to open after
+the page closed at a bad moment, and a thread no longer takes the answer to its last file
+request for the answer to the next one. In Swift, an app can open its LastDB again right after
+closing it.

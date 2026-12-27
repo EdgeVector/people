@@ -36,10 +36,22 @@ final class CoreThread: @unchecked Sendable {
 
     func run<T>(_ work: @escaping () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
-            queue.condition.lock()
-            queue.jobs.append { continuation.resume(with: Result(catching: work)) }
-            queue.condition.signal()
-            queue.condition.unlock()
+            var held: (() throws -> T)? = work
+            add {
+                let result = Result { try held!() }
+                // Let go of what the work holds before the caller hears of it. A LastDB keeps
+                // its folder locked until nothing holds it, and the caller may open it again.
+                held = nil
+                continuation.resume(with: result)
+            }
         }
+    }
+
+    /// Run this in its turn, with nobody waiting for it.
+    func add(_ job: @escaping () -> Void) {
+        queue.condition.lock()
+        queue.jobs.append(job)
+        queue.condition.signal()
+        queue.condition.unlock()
     }
 }

@@ -17,6 +17,7 @@ export class Person {
     this.server ??= await serve(this.relay);
     this.browser = await chromium.launchPersistentContext(this.folder, { channel: process.env.BROWSER_CHANNEL || 'chrome', headless: true });
     this.page = this.browser.pages()[0] || await this.browser.newPage();
+    this.page.on('console', (line) => { if (line.text().startsWith('file system')) console.error(`${this.name}: ${line.text()}`); });
     this.page.on('pageerror', (error) => console.error(`${this.name}: ${error.message}`));
     await this.page.goto(`${this.server.url}/scripts/sync-check/page.html`);
     await this.page.waitForFunction(() => window.ready);

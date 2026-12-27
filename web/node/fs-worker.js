@@ -212,7 +212,8 @@ const ops = {
         dst.parent.children.delete(dst.name);
       } else {
         if (src.node.kind === DIR) return E.NOTDIR;
-        await removeFile(dst.node);
+        await replaceFile(src.node, dst.node);
+        return 0;
       }
     }
     if (src.node.kind === DIR) await moveDir(src.node, dst.parent, dst.name);
@@ -229,26 +230,19 @@ const ops = {
     if (!src.node) return E.NOENT;
     if (src.node.kind !== FILE) return E.NOTSUP;
     if (dst.node) return E.EXIST;
-    let handle = null;
-    if (mode === 'opfs') handle = await dst.parent.handle.getFileHandle(dst.name, { create: true });
+    // The copy is made out of the way and moved in when it is whole, so a page that closes
+    // meanwhile leaves no half of a file under the new name.
+    const handle = mode === 'opfs' ? await grave.getFileHandle(String(graveCount++), { create: true }) : null;
     const copy = fileNode(dst.name, dst.parent, handle, 0, Date.now());
-    dst.parent.children.set(dst.name, copy);
     await ensureOpen(src.node);
     await ensureOpen(copy);
-    if (mode !== 'opfs') { copy.mem = src.node.mem.slice(0, src.node.size); copy.size = src.node.size; }
-    else {
-      const block = new Uint8Array(1 << 20);
-      for (let at = 0; at < src.node.size;) {
-        const n = src.node.sync.read(block, { at });
-        if (n === 0) break;
-        copy.sync.write(block.subarray(0, n), { at });
-        at += n;
-      }
-      copy.size = src.node.size;
-      copy.sync.flush();
-      if (src.node.opens === 0) release(src.node);
-      release(copy);
+    copyBytes(src.node, copy);
+    if (src.node.opens === 0) release(src.node);
+    if (mode === 'opfs') {
+      closeStore(copy);
+      await handle.move(dst.parent.handle, dst.name);
     }
+    dst.parent.children.set(dst.name, copy);
     return 0;
   },
   readlink(fd, path) {

@@ -152,6 +152,45 @@ async function removeFile(node) {
   node.sync = await node.handle.createSyncAccessHandle();
 }
 
+function copyBytes(from, to) {
+  if (mode !== 'opfs') to.mem = from.mem.slice(0, from.size);
+  else {
+    const block = new Uint8Array(1 << 20);
+    for (let at = 0; at < from.size;) {
+      const n = from.sync.read(block, { at });
+      if (n === 0) break;
+      to.sync.write(block.subarray(0, n), { at });
+      at += n;
+    }
+    to.sync.flush();
+  }
+  to.size = from.size;
+}
+
+/** Put `node` where `old` is. The page can close at any moment, and then the name has to hold
+    either the old file or the new one, never nothing: so the move itself replaces the file. */
+async function replaceFile(node, old) {
+  const dir = old.parent, name = old.name;
+  if (mode === 'opfs' && old.opens > 0) {
+    // Someone still reads the old file. They go on with a copy, which goes at their last close.
+    const parked = String(graveCount++);
+    const copy = { size: 0, sync: await (await grave.getFileHandle(parked, { create: true })).createSyncAccessHandle() };
+    copyBytes(old, copy);
+    closeStore(old);
+    old.sync = copy.sync;
+    old.gone = parked;
+  } else if (mode === 'opfs') closeStore(old);
+  try {
+    await moveFile(node, dir, name);
+  } catch (error) {
+    // A browser that does not replace a file by a move.
+    if (mode !== 'opfs' || !(await dir.handle.getFileHandle(name).catch(() => null))) throw error;
+    await dir.handle.removeEntry(name);
+    await moveFile(node, dir, name);
+    if (node.opens > 0) await ensureOpen(node); // the first try closed it
+  }
+}
+
 async function moveFile(node, toDir, toName) {
   const wasOpen = !!node.sync && node.opens > 0;
   if (mode === 'opfs') {

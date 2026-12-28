@@ -15,8 +15,11 @@ const nap = new Int32Array(new SharedArrayBuffer(4));
 const decoder = new TextDecoder(), encoder = new TextEncoder();
 const lineBuffers = { 1: '', 2: '' };
 
-const dv = () => new DataView(memory.buffer);
-const bytes = (ptr, len) => new Uint8Array(memory.buffer, ptr, len);
+// A thread's view of the shared memory can be shorter than what another thread has grown it
+// to. grow(0) brings this thread's view up to date before a read or a write.
+const held = () => { memory.grow(0); return memory.buffer; };
+const dv = () => new DataView(held());
+const bytes = (ptr, len) => new Uint8Array(held(), ptr, len);
 const text = (ptr, len) => decoder.decode(bytes(ptr, len).slice());
 const big = (value) => Number(value);
 
@@ -193,6 +196,8 @@ const network = {
     try {
       xhr.open(request.method, request.url, false);
       xhr.responseType = 'arraybuffer';
+      // The node's limit for the whole request. A worker may set one on a request it waits for.
+      if (request.timeout_ms) xhr.timeout = request.timeout_ms;
       const refused = [];
       for (const [name, value] of request.headers) {
         // The browser sets these itself, and logs an error when a page tries to.
@@ -205,7 +210,7 @@ const network = {
       self.postMessage({ net: { method: request.method, url: request.url, status: xhr.status, ms: performance.now() - started, sent: bodyLen, got: xhr.response ? xhr.response.byteLength : 0 } });
     } catch (error) {
       self.postMessage({ net: { method: request.method, url: request.url, status: 0, error: String(error) } });
-      return -1;
+      return error.name === 'TimeoutError' ? -2 : -1;
     }
     if (xhr.status === 0) return -1;
     if (trace && xhr.status >= 400) self.postMessage({ log: 'answer ' + xhr.status + ': ' + decoder.decode(new Uint8Array(xhr.response || new ArrayBuffer(0)).slice(0, 300)) });

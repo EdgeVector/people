@@ -140,3 +140,10 @@ Repairs only; no interface changes. In a web page, a database no longer fails to
 the page closed at a bad moment, and a thread no longer takes the answer to its last file
 request for the answer to the next one. In Swift, an app can open its LastDB again right after
 closing it.
+
+## 5.5.0
+
+The web library and the Swift library use a LastDB that syncs through Direct Sync. A home made
+before it moves by itself in a sync turn; the app does nothing. The Swift library pins
+`swift-v0.1.15`, so an app that uses it pins that revision too. No interface, link, message or
+record of People changes.

@@ -14,8 +14,11 @@ const idle = new Set();
 const stats = {};
 let sharedOk = true;
 
-const dv = () => new DataView(memory.buffer);
-const u8 = (ptr, len) => new Uint8Array(memory.buffer, ptr, len);
+// A thread's view of the shared memory can be shorter than what another thread has grown it
+// to. grow(0) brings this thread's view up to date before a read or a write.
+const held = () => { memory.grow(0); return memory.buffer; };
+const dv = () => new DataView(held());
+const u8 = (ptr, len) => new Uint8Array(held(), ptr, len);
 
 function dirNode(name, parent, handle) {
   return { kind: DIR, name, parent, handle, children: new Map(), ino: inoCount++, mtime: Date.now() };

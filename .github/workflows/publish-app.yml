@@ -104,3 +104,35 @@ jobs:
       source-app-id: ${{ secrets.EDGEVECTOR_APP_ID }}
       source-app-private-key: ${{ secrets.EDGEVECTOR_APP_PRIVATE_KEY }}
       source-token: ${{ secrets.APP_SOURCE_TOKEN || secrets.APP_SOURCE_READ_TOKEN || secrets.GH_PAT }}
+
+  version-tag:
+    # Swift Package Manager reads the version of `LastDBPeople` from this tag.
+    name: Tag the version
+    needs: publish
+    # app-ci-rules-ok: the tag marks a main commit that the required checks passed and the registry accepted
+    if: ${{ needs.publish.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - name: Create the tag when the version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(jq -er .version lastdb-app.json)"
+          sha="$(git rev-parse HEAD)"
+          for try in 1 2 3; do
+            if [ -n "$(git ls-remote --tags origin "refs/tags/$version")" ]; then
+              echo "Tag $version exists"
+              exit 0
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$version" -f sha="$sha" > /dev/null || true
+            sleep 5
+          done
+          test -n "$(git ls-remote --tags origin "refs/tags/$version")"

@@ -147,3 +147,9 @@ The web library and the Swift library use a LastDB that syncs through Direct Syn
 before it moves by itself in a sync turn; the app does nothing. The Swift library pins
 `swift-v0.1.15`, so an app that uses it pins that revision too. No interface, link, message or
 record of People changes.
+
+## 5.5.1
+
+An app can depend on the Swift package by version: each release has a tag with its version, and
+the package depends on LastDB by version, from `0.1.18` up to the next minor version. An app
+that pins LastDB or People to a revision still resolves. No code of People changes.

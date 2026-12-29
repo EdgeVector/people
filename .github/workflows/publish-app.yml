@@ -127,7 +127,7 @@ jobs:
           set -euo pipefail
           version="$(jq -er .version lastdb-app.json)"
           sha="$(git rev-parse HEAD)"
-          for try in 1 2 3; do
+          for _ in 1 2 3; do
             if [ -n "$(git ls-remote --tags origin "refs/tags/$version")" ]; then
               echo "Tag $version exists"
               exit 0

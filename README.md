@@ -157,6 +157,9 @@ What to know:
   closed by then. LastDB Cloud keeps a request for two days, and that app sends it again when it
   is open after that. If the owner's app has been closed for a day or more, a new request waits
   on the other side until both are open.
+- While the owner's app is closed, 16 people can ask in each 8-hour period, and a request after
+  that waits in the same way. The app gets those places ready in its first half minute or so after
+  `share`; until then there are 4. With the app open, up to 256 can ask in a period.
 - A removed person gets nothing new once their access ends, which takes 7 days at most, and
   keeps what they already have. `accessMs` in `share` makes that shorter. The owner's app renews
   everyone else's access while it runs, so if it stays closed for longer than that, the others

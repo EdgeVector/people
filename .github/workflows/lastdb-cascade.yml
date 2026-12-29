@@ -85,10 +85,10 @@ jobs:
 
           pkg_path = Path("Package.swift")
           pkg = pkg_path.read_text(encoding="utf-8")
-          m = re.search(r'revision:\s*"(swift-v\d+\.\d+\.\d+)"', pkg)
+          m = re.search(r'\.upToNextMinor\(from:\s*"(\d+\.\d+\.\d+)"\)', pkg)
           if not m:
-              raise RuntimeError("No swift-v* revision found in Package.swift")
-          current = m.group(1)
+              raise RuntimeError("No LastDB version found in Package.swift")
+          current = f"swift-v{m.group(1)}"
           if current == tag:
               print(f"Package.swift is already at {tag}.")
               raise SystemExit(0)
@@ -98,7 +98,7 @@ jobs:
               raise SystemExit(0)
 
           run(["git", "checkout", "-B", BRANCH, "origin/main"])
-          pkg_path.write_text(pkg.replace(f'revision: "{current}"', f'revision: "{tag}"', 1), encoding="utf-8")
+          pkg_path.write_text(pkg[:m.start(1)] + tag.removeprefix("swift-v") + pkg[m.end(1):], encoding="utf-8")
           run(["git", "config", "user.name", "EdgeVector Cascade"])
           run(["git", "config", "user.email", "187236420+edgevector-bot@users.noreply.github.com"])
           run(["git", "add", "Package.swift"])

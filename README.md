@@ -168,7 +168,7 @@ What to know:
 ## Let people join from your iPhone or Mac app
 
 It is the same sharing, and the same link works in both: a phone can join what a web page shares.
-In Xcode, add `https://github.com/EdgeVector/people` at a commit and import `LastDBPeople`. It
+In Xcode, add `https://github.com/EdgeVector/people` at version `5.5.1` or later and import `LastDBPeople`. It
 brings the LastDB SDK with it.
 
 ```swift
@@ -201,7 +201,8 @@ more things for apps:
 
 - iOS stops an app in the background. It syncs again when it is back in front.
 - If the app has a LastDB open already, pass it: `People.open(db, app: "trip-planner")`.
-- Every library in the app has to pin the same LastDB Swift SDK revision as this one.
+- It uses the LastDB Swift SDK by version, so it goes together with every library in the app
+  that accepts the same version.
 
 ## Single-use invitations
 

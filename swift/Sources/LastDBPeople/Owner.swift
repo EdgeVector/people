@@ -35,9 +35,14 @@ final class Owner {
     // A person who asks may have no paid account, so the owner pays for each place with a
     // voucher. LastDB Cloud takes a voucher for a day at most. These places are kept ready for
     // this epoch and the two after it, so a link works for at least 16 hours after the owner's
-    // app last ran.
+    // app last ran, and that many people can ask in an epoch while it is closed.
     private static let ahead: UInt64 = 2
-    private static let free = 4
+    private static let free = 16
+    // Each voucher is a request to the relay. A new link waits for the first places only, and a
+    // turn pays for a few, so the rest do not hold up the person who shares or the requests that
+    // come in.
+    private static let first = 4
+    private static let few = 4
     /// The mailbox keeps an object for two days.
     private static let kept = 2 * dayMs
     private static let sweepMs = hourMs / 6
@@ -63,7 +68,7 @@ final class Owner {
         } catch {
             throw PeopleError.notOwner(error.localizedDescription)
         }
-        try prepare(&share)
+        try prepare(&share, free: Self.first)
         try desk.write(shareNote(database), share)
         return ShareCode(owner: desk.key, database: database, secret: share.secret).text(page: page)
     }
@@ -141,15 +146,18 @@ final class Owner {
     }
 
     /// Pay for the places the next requests will use.
-    private func prepare(_ share: inout Share) throws {
+    private func prepare(_ share: inout Share, free: Int = Owner.free, few: Int = .max) throws {
+        var left = few
         let from = Place.epoch(at: now())
         let oldest = Place.epoch(at: now() - Self.kept)
         share.taken = share.taken.filter { UInt64($0.key)! >= oldest }
         share.paid = share.paid.filter { UInt64($0.key)! >= from }
         for epoch in from...from + Self.ahead {
-            let want = min(Place.most, (share.taken["\(epoch)"] ?? 0) + Self.free)
+            let want = min(Place.most, (share.taken["\(epoch)"] ?? 0) + free)
             var place = share.paid["\(epoch)"] ?? 0
             while place < want {
+                if left == 0 { return }
+                left -= 1
                 do {
                     try desk.db.node.mailboxRegisterVoucher(
                         address: Place.address(share.secret, epoch, place),
@@ -171,15 +179,18 @@ final class Owner {
         var share = saved
         defer { if share != saved { try? desk.write(shareNote(share.database), share) } }
         let current = Place.epoch(at: now())
+        var came = false
         let first = sweep ? Place.epoch(at: now() - Self.kept) : current - 1
         for epoch in first...(sweep ? current + 1 : current) {
             for place in (share.taken["\(epoch)"] ?? 0)..<Place.most {
                 guard let object = try desk.db.node.mailboxGet(address: Place.address(share.secret, epoch, place)) else { break }
                 try take(share, object)
                 share.taken["\(epoch)"] = place + 1
+                came = true
             }
         }
-        try prepare(&share)
+        // The owner sees who asked first. The next turn pays for more places.
+        if !came { try prepare(&share, few: Self.few) }
         return false
     }
 

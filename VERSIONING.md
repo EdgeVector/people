@@ -153,3 +153,11 @@ record of People changes.
 An app can depend on the Swift package by version: each release has a tag with its version, and
 the package depends on LastDB by version, from `0.1.18` up to the next minor version. An app
 that pins LastDB or People to a revision still resolves. No code of People changes.
+
+## 5.5.2
+
+A person who asks to join looks for the first free place before they write to one. Before, they
+tried to write to every place that was taken, about half a second each. The owner's app keeps 16
+places ready, not 4, and an 8-hour period has 256 places, not 64. Older and newer versions work
+together, and links that are already out keep working. No interface, link, message or record of
+People changes.

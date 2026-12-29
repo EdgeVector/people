@@ -1,7 +1,7 @@
 // The side of the person who joins: one request, sent until it is answered.
 import {
   ANSWER, ASK, HOUR, MOST, PeopleError,
-  addressOf, epochAt, freshSlot, noVouchers, short, voucherOf, writeLink,
+  addressOf, epochAt, firstFree, freshSlot, noVouchers, short, voucherOf, writeLink,
 } from './shared.mjs';
 
 // The mailbox drops a request after two days, so one with no answer goes again before that.
@@ -66,7 +66,9 @@ export class Guest {
     const { desk } = this;
     const save = (part) => desk.write(noteOf(join.database), Object.assign(join, part));
     const epoch = epochAt(Date.now());
-    for (let place = join.epoch === epoch ? join.place : 0; place < MOST; place++) {
+    const isTaken = async (place) => !!(await desk.call({ op: 'mailbox_get', address: await addressOf(join.secret, epoch, place) }));
+    // Someone else can take the place in between: then the next one is tried.
+    for (let place = join.epoch === epoch ? join.place : await firstFree(isTaken); place < MOST; place++) {
       const address = await addressOf(join.secret, epoch, place);
       if (!join.sealed || join.epoch !== epoch || join.place !== place) {
         const slot = freshSlot();

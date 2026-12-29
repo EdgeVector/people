@@ -13,7 +13,7 @@ let dayMs: UInt64 = 24 * hourMs
 /// next free place is always near the start.
 enum Place {
     static let epochMs = 8 * hourMs
-    static let most = 64
+    static let most = 256
 
     static func epoch(at time: UInt64) -> UInt64 { time / epochMs }
     static func address(_ secret: String, _ epoch: UInt64, _ place: Int) -> String {
@@ -21,6 +21,23 @@ enum Place {
     }
     static func voucher(_ secret: String, _ epoch: UInt64, _ place: Int) -> String {
         digest("lastdb-people-voucher-v1", secret, epoch, place)
+    }
+
+    /// The first free place. Places fill in order, so a few looks find it: at 0, 3, 15 and so on up
+    /// to a free one, then halving what is left. A look is a public read, and much cheaper than a
+    /// refused write.
+    static func firstFree(_ isTaken: (Int) throws -> Bool) rethrows -> Int {
+        var free = 0 // every place before this one is taken
+        var end = 0
+        while end < most, try isTaken(end) {
+            free = end + 1
+            end = min(most, end * 4 + 3)
+        }
+        while free < end {
+            let middle = (free + end) / 2
+            if try isTaken(middle) { free = middle + 1 } else { end = middle }
+        }
+        return free
     }
 
     private static func digest(_ label: String, _ secret: String, _ epoch: UInt64, _ place: Int) -> String {

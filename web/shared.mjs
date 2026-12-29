@@ -8,7 +8,7 @@ export const ANSWER = 'people-answer-v1';
 // Requests go into numbered places, in order. The numbers start again every EPOCH, so the
 // next free place is always near the start.
 export const EPOCH = 8 * HOUR;
-export const MOST = 64;
+export const MOST = 256;
 export const HEX = /^[0-9a-f]{64}$/;
 const BOOK = 'lastdb-people';
 const MARK = 'lastdb-people-v1.';
@@ -30,6 +30,22 @@ const digest = async (label, secret, epoch, place) =>
 
 export const addressOf = (secret, epoch, place) => digest('lastdb-people-ask-v1', secret, epoch, place);
 export const voucherOf = (secret, epoch, place) => digest('lastdb-people-voucher-v1', secret, epoch, place);
+// The first free place. Places fill in order, so a few looks find it: at 0, 3, 15 and so on up to a
+// free one, then halving what is left. A look is a public read, and much cheaper than a refused write.
+export async function firstFree(isTaken) {
+  let free = 0; // every place before this one is taken
+  let end = 0;
+  while (end < MOST && await isTaken(end)) {
+    free = end + 1;
+    end = Math.min(MOST, end * 4 + 3);
+  }
+  while (free < end) {
+    const middle = Math.floor((free + end) / 2);
+    if (await isTaken(middle)) free = middle + 1;
+    else end = middle;
+  }
+  return free;
+}
 export const epochAt = (time) => Math.floor(time / EPOCH);
 export const freshSecret = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 // Which of two nodes' shared addresses an answer goes to: 48 bits, so it stays a whole number.

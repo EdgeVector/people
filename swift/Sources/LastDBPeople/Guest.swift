@@ -96,7 +96,12 @@ final class Guest {
         if (join.notBefore ?? 0) > now() { return false }
         let node = desk.db.node
         let epoch = Place.epoch(at: now())
-        for place in (join.epoch == epoch ? join.place ?? 0 : 0)..<Place.most {
+        let started = join.epoch == epoch ? join.place : nil
+        // Someone else can take the place in between: then the next one is tried.
+        let start = try started ?? Place.firstFree { place in
+            try node.mailboxGet(address: Place.address(join.secret, epoch, place)) != nil
+        }
+        for place in start..<Place.most {
             let address = Place.address(join.secret, epoch, place)
             if join.sealed == nil || join.epoch != epoch || join.place != place {
                 let slot = freshSlot()

@@ -6,9 +6,14 @@ import {
 
 // A person who asks may have no paid account, so the owner pays for each place with a voucher.
 // LastDB Cloud takes a voucher for a day at most. FREE places are kept ready for this epoch and
-// the two after it, so a link works for at least 16 hours after the owner's app last ran.
+// the two after it, so a link works for at least 16 hours after the owner's app last ran, and
+// that many people can ask in an epoch while it is closed.
 const AHEAD = 2;
-const FREE = 4;
+const FREE = 16;
+// Each voucher is a request to the relay. A new link waits for the FIRST places only, and a turn
+// pays for a FEW, so the rest do not hold up the person who shares or the requests that come in.
+const FIRST = 4;
+const FEW = 4;
 // The mailbox keeps an object for two days.
 const KEPT = 2 * DAY;
 const SWEEP = 10 * 60 * 1000;
@@ -36,7 +41,7 @@ export class Owner {
     } catch (error) {
       throw new PeopleError('not_owner', `this database cannot be shared from here: ${error.message}`);
     }
-    await this.prepare(share);
+    await this.prepare(share, { free: FIRST });
     await desk.write(`share:${database}`, share);
     const code = writeLink({ owner: desk.key, database, secret: share.secret });
     if (!page) return code;
@@ -119,14 +124,15 @@ export class Owner {
   }
 
   // Pay for the places the next requests will use.
-  async prepare(share) {
+  async prepare(share, { free = FREE, few = Infinity } = {}) {
     const from = epochAt(Date.now());
     const keep = (counts, first) => Object.fromEntries(Object.entries(counts).filter(([epoch]) => Number(epoch) >= first));
     share.taken = keep(share.taken, epochAt(Date.now() - KEPT));
     share.paid = keep(share.paid, from);
     for (let epoch = from; epoch <= from + AHEAD; epoch++) {
-      const want = Math.min(MOST, (share.taken[epoch] || 0) + FREE);
+      const want = Math.min(MOST, (share.taken[epoch] || 0) + free);
       for (let place = share.paid[epoch] || 0; place < want; place++) {
+        if (few-- <= 0) return;
         try {
           await this.desk.call({
             op: 'mailbox_register_voucher', address: await addressOf(share.secret, epoch, place),
@@ -148,6 +154,7 @@ export class Owner {
     const first = sweep ? epochAt(Date.now() - KEPT) : now - 1;
     const last = sweep ? now + 1 : now;
     const before = JSON.stringify(share);
+    let came = false;
     try {
       for (let epoch = first; epoch <= last; epoch++) {
         for (let place = share.taken[epoch] || 0; place < MOST; place++) {
@@ -155,9 +162,11 @@ export class Owner {
           if (!object) break;
           await this.take(share, object);
           share.taken[epoch] = place + 1;
+          came = true;
         }
       }
-      await this.prepare(share);
+      // The owner sees who asked first. The next turn pays for more places.
+      if (!came) await this.prepare(share, { few: FEW });
     } finally {
       if (JSON.stringify(share) !== before) await this.desk.write(`share:${share.database}`, share);
     }

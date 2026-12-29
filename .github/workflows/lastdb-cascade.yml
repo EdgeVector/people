@@ -1,0 +1,112 @@
+name: LastDB Swift SDK cascade
+
+# Pulls the latest published `swift-v*` release from EdgeVector/lastdb daily
+# (or on manual dispatch) and opens or updates a single PR (`cascade/lastdb-sync`)
+# bumping Package.swift with auto-merge armed.
+
+on:
+  schedule:
+    - cron: "30 9 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Check whether Package.swift is behind without opening a PR"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: lastdb-cascade
+  cancel-in-progress: false
+
+jobs:
+  cascade:
+    name: Sync Package.swift to latest LastDB swift-v* release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check latest swift-v* release and open/update PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CASCADE_GIT_TOKEN: ${{ secrets.GH_PAT }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess
+          from pathlib import Path
+
+          REPO = os.environ["REPO"]
+          BRANCH = "cascade/lastdb-sync"
+          DRY_RUN = os.environ.get("DRY_RUN", "false").lower() == "true"
+
+          def run(cmd, env=None, check=True):
+              r = subprocess.run(cmd, env=env, text=True, capture_output=True, check=False)
+              if check and r.returncode != 0:
+                  raise RuntimeError(f"failed ({r.returncode}): {' '.join(cmd)}\n{r.stderr}")
+              return r.stdout.strip()
+
+          def push_env():
+              env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG")}
+              tok = os.environ.get("CASCADE_GIT_TOKEN") or os.environ.get("GH_TOKEN") or ""
+              if tok:
+                  cred = base64.b64encode(f"x-access-token:{tok}".encode()).decode()
+                  env.update({
+                      "GIT_CONFIG_COUNT": "1",
+                      "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+                      "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {cred}",
+                      "GIT_TERMINAL_PROMPT": "0",
+                  })
+              return env
+
+          rels = json.loads(run(["gh", "release", "list", "-R", "EdgeVector/lastdb", "--limit", "30", "--json", "tagName,isDraft"]))
+          tag = next((r["tagName"] for r in rels if not r.get("isDraft") and re.fullmatch(r"swift-v\d+\.\d+\.\d+", r.get("tagName") or "")), None)
+          if not tag:
+              print("No published swift-v* release found; skipping.")
+              raise SystemExit(0)
+
+          pkg_path = Path("Package.swift")
+          pkg = pkg_path.read_text(encoding="utf-8")
+          m = re.search(r'revision:\s*"(swift-v\d+\.\d+\.\d+)"', pkg)
+          if not m:
+              raise RuntimeError("No swift-v* revision found in Package.swift")
+          current = m.group(1)
+          if current == tag:
+              print(f"Package.swift is already at {tag}.")
+              raise SystemExit(0)
+          print(f"LastDB Swift SDK bump: {current} -> {tag}")
+          if DRY_RUN:
+              print("DRY_RUN=true: skipping PR.")
+              raise SystemExit(0)
+
+          run(["git", "checkout", "-B", BRANCH, "origin/main"])
+          pkg_path.write_text(pkg.replace(f'revision: "{current}"', f'revision: "{tag}"', 1), encoding="utf-8")
+          run(["git", "config", "user.name", "EdgeVector Cascade"])
+          run(["git", "config", "user.email", "187236420+edgevector-bot@users.noreply.github.com"])
+          run(["git", "add", "Package.swift"])
+          run(["git", "commit", "-m", f"Bump LastDB Swift SDK to {tag}"])
+          run(["git", "push", "--force-with-lease", "origin", f"HEAD:refs/heads/{BRANCH}"], env=push_env())
+
+          existing = json.loads(run(["gh", "pr", "list", "-R", REPO, "--head", BRANCH, "--state", "open", "--json", "number,url"]))
+          body = f"Automated cascade: bumps `Package.swift` from `{current}` to `{tag}`."
+          if existing:
+              url = existing[0]["url"]
+              run(["gh", "pr", "edit", str(existing[0]["number"]), "-R", REPO, "--title", f"Bump LastDB Swift SDK to {tag}", "--body", body])
+          else:
+              url = run(["gh", "pr", "create", "-R", REPO, "--head", BRANCH, "--base", "main",
+                         "--title", f"Bump LastDB Swift SDK to {tag}", "--body", body])
+              run(["git", "commit", "--amend", "--no-edit"])
+              run(["git", "push", "--force-with-lease", "origin", f"HEAD:refs/heads/{BRANCH}"], env=push_env())
+          run(["gh", "pr", "merge", url, "--auto", "--squash"], check=False)
+          print(f"PR ready: {url}")
+          PY

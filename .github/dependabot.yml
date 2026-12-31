@@ -9,3 +9,18 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  - package-ecosystem: cargo
+    directory: /rust/people-core
+    schedule:
+      interval: weekly
+      day: monday
+    allow:
+      - dependency-name: lastdb_app_client
+      - dependency-name: lastdb_api
+    groups:
+      lastdb-sdk:
+        patterns:
+          - lastdb_app_client
+          - lastdb_api
+    open-pull-requests-limit: 1

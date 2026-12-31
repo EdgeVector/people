@@ -1,3 +1,4 @@
+// app-ci-rules-ok: ci/stable-org.sh installs the SHA-256 verified SDK tarball for the signed stable node.
 import * as sdk from '@lastdb/app-sdk';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';

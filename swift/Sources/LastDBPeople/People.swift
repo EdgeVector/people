@@ -235,7 +235,7 @@ public final class People: @unchecked Sendable {
         if code.owner == key { return Joined(database: code.database, role: "owner") }
         try await line.run { [self] in
             try guest.begin(code, name: name, note: note)
-            _ = turn(.zero)
+            if every != nil { _ = turn(.zero) }
         }
         while true {
             let role: String? = try await line.run { [self] in

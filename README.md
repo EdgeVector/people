@@ -136,7 +136,7 @@ people.onChange((databases) => redraw());
 ```
 
 **To choose when to sync**, open with `every: 0`. Then nothing moves until your app calls `sync`,
-which also sends and answers requests to join. Call it when the page opens or comes back, after a
+which also sends and answers requests to join. Only `allow` and `decline` go out at once. Call it when the page opens or comes back, after a
 write, and on a timer while someone is looking:
 
 ```js

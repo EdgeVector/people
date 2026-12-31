@@ -24,7 +24,7 @@ export async function openLastDB({ name = 'lastdb', relay = CLOUD, env, base = n
   // network, and the records on this device do not, so it is done with the first sync.
   let known = !cloud;
   async function call(request) {
-    if (!known && (request.op === 'sync' || request.op === 'sync_changed')) {
+    if (!known && request.op === 'sync') {
       const joined = await host.call({ op: 'connect_cloud' });
       if (joined.error !== undefined) return joined;
       known = true;

@@ -161,3 +161,15 @@ tried to write to every place that was taken, about half a second each. The owne
 places ready, not 4, and an 8-hour period has 256 places, not 64. Older and newer versions work
 together, and links that are already out keep working. No interface, link, message or record of
 People changes.
+
+## 5.6.0
+
+The web and Swift libraries use LastDB's `sync` report, and the Swift package needs LastDB `0.2.0`.
+`sync` returns how each database ended, what is unsent and whether there is more to do. It no
+longer fails when the network is off: the result and `trouble` say so. `changes` and `onChange`
+name only databases with records that are new to the app. `every` can be 0 on the web or nil in
+Swift, so that the app chooses when to sync; the default stays two seconds.
+
+LastDB 0.2.0 has no `sync_changed`, needs `budget_ms` on the op `sync`, and answers `put_record`
+and `delete_record` with what became of the write. An app that calls these itself changes with it.
+Links, messages and records of People do not change.

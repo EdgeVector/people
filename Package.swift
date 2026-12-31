@@ -7,7 +7,7 @@ let package = Package(
     name: "LastDBPeople",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [.library(name: "LastDBPeople", targets: ["LastDBPeople"])],
-    dependencies: [.package(url: "https://github.com/EdgeVector/lastdb", .upToNextMinor(from: "0.1.19"))],
+    dependencies: [.package(url: "https://github.com/EdgeVector/lastdb", .upToNextMinor(from: "0.2.0"))],
     targets: [
         .target(
             name: "LastDBPeople",

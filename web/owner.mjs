@@ -20,7 +20,6 @@ const SWEEP = 10 * 60 * 1000;
 // Access ends by itself this long after the owner's app last renewed it.
 const ACCESS = 7 * DAY;
 const RENEW = 3650 * DAY;
-const BRISK = 20 * 60 * 1000;
 const noteOf = (database, key) => `person:${database}:${key}`;
 
 export class Owner {
@@ -82,9 +81,6 @@ export class Owner {
     }
     return rows.sort((a, b) => b.askedAt - a.askedAt);
   }
-
-  /** Does anyone have access so short that it has to be renewed within minutes? */
-  async brisk() { return (await this.desk.all('person:')).some((p) => p.state === 'allowed' && p.accessMs < BRISK); }
 
   async asking() {
     return (await this.desk.all('person:')).filter((p) => p.state === 'asking' && p.app === this.desk.app);

@@ -48,7 +48,6 @@ final class Owner {
     private static let sweepMs = hourMs / 6
     static let access = 7 * dayMs
     private static let renew = 3650 * dayMs
-    private static let briskMs = hourMs / 3
 
     private let desk: Desk
     private var sweptAt: UInt64 = 0
@@ -103,11 +102,6 @@ final class Owner {
             ))
         }
         return rows.sorted { $0.askedAt > $1.askedAt }
-    }
-
-    /// Does anyone have access so short that it has to be renewed within minutes?
-    func brisk() throws -> Bool {
-        try desk.all("person:", as: Note.self).contains { $0.state == "allowed" && ($0.accessMs ?? Self.access) < Self.briskMs }
     }
 
     func asking() throws -> [Note] {

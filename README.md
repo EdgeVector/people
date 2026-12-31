@@ -126,7 +126,7 @@ const { database } = await people.join(location.href, { name: 'Ana' });
 `join` waits for the owner's answer. If the page closes before that, call it again with the same
 link. It carries on and does not ask twice.
 
-**Everyone** reads and writes with the node. Syncing happens by itself:
+**Everyone** reads and writes with the node. The library syncs every two seconds:
 
 ```js
 const day = { database, schema: 'trip-planner/Day', hash: 'day-1' };
@@ -134,6 +134,23 @@ await node.call({ op: 'put_record', ...day, record: { city: 'Rome' } });
 const { ok } = await node.call({ op: 'get_record', ...day });   // ok.record.city
 people.onChange((databases) => redraw());
 ```
+
+**To choose when to sync**, open with `every: 0`. Then nothing moves until your app calls `sync`,
+which also sends and answers requests to join. Call it when the page opens or comes back, after a
+write, and on a timer while someone is looking:
+
+```js
+const people = await openPeople(node, { app: 'trip-planner', every: 0 });
+
+async function refresh() {
+  const { databases, nextInMs } = await people.sync();
+  const mine = databases.find((one) => one.id === database);
+  showStatus(mine?.outcome, mine?.unsent);          // 'offline' is an answer, not an error
+  if (!document.hidden) setTimeout(refresh, Math.min(nextInMs, 5000));
+}
+```
+
+`join` then resolves after a `sync` that brought the answer.
 
 **The owner's list** is in the owner's own LastDB:
 
@@ -171,7 +188,7 @@ What to know:
 ## Let people join from your iPhone or Mac app
 
 It is the same sharing, and the same link works in both: a phone can join what a web page shares.
-In Xcode, add `https://github.com/EdgeVector/people` at version `5.5.1` or later and import `LastDBPeople`. It
+In Xcode, add `https://github.com/EdgeVector/people` at version `5.6.0` or later and import `LastDBPeople`. It
 brings the LastDB SDK with it.
 
 ```swift
@@ -191,10 +208,12 @@ for await ask in people.asks { requests.append(ask) }   // then ask.allow() or a
 let trip = try await people.join(link, name: "Ana").database
 ```
 
-**Everyone** reads and writes, and syncing happens by itself:
+**Everyone** reads and writes. The library syncs every two seconds, or only when you call `sync`
+if you open it with `every: nil`:
 
 ```swift
 try await people.run { db in try db.putRecord(database: trip, schema: "trip-planner/Day", hash: "day-1", record: day) }
+let synced = await people.sync()                         // each database: outcome, unsent, more
 for await databases in people.changes { reload() }
 ```
 

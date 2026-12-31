@@ -74,6 +74,16 @@ public struct Joined: Sendable, Equatable {
     public let role: String
 }
 
+/// What one `sync` did.
+public struct Synced: Sendable {
+    /// Each database: how it ended, what is still unsent, and whether there is more to do.
+    public let databases: [DatabaseSync]
+    /// When another sync is worth its cost. A hint.
+    public let next: Duration
+    /// The first thing that went wrong, for a log. Nil when nothing did.
+    public let trouble: String?
+}
+
 /// A request of this person with no answer yet.
 public struct Waiting: Sendable, Equatable {
     public let database: String
@@ -89,7 +99,8 @@ public struct Waiting: Sendable, Equatable {
 ///     for await ask in people.asks { try await ask.allow() }            // the owner
 ///     let trip = try await people.join(link, name: "Ana").database      // the other person
 ///
-/// It syncs by itself until `close()`. Everything it remembers is in this person's LastDB.
+/// It syncs by itself until `close()`, or only when the app calls `sync` if `every` is nil.
+/// Everything it remembers is in this person's LastDB.
 public final class People: @unchecked Sendable {
     /// This person's node key.
     public let key: String
@@ -100,10 +111,12 @@ public final class People: @unchecked Sendable {
     private let desk: Desk
     private let owner: Owner
     private let guest: Guest
-    private let every: Duration
+    private let every: Duration?
     /// The next two are used on `line` only.
     private var known: Bool
     private var told: Set<String> = []
+    /// How far this app has heard of the changes of each database. Used on `line` only.
+    private var heard: [String: (id: String, through: UInt64)] = [:]
 
     private let lock = NSLock()
     private var closed = false
@@ -115,10 +128,14 @@ public final class People: @unchecked Sendable {
     /// Start this app's own LastDB, or make a new one the first time, and share from it. The
     /// key is kept in the Keychain of this device.
     ///
+    /// `every` is the time between two syncs that this library starts by itself. With nil,
+    /// nothing syncs until the app calls `sync`, so the app chooses when. `join` then returns
+    /// after a `sync` that brought the answer.
+    ///
     /// `app` is your app's id, the same for everyone and on every platform: lower-case letters,
     /// digits and hyphens. Pass another `relayURL` only to try the app against `lastdb dev`.
     public static func open(
-        app: String, relayURL: String = People.cloud, every: Duration = .seconds(2),
+        app: String, relayURL: String = People.cloud, every: Duration? = .seconds(2),
         directory: URL? = nil, seedStore: (any SeedStore)? = nil
     ) async throws -> People {
         let configuration = Configuration(dataDirectory: directory, appSubdirectory: app, relayURL: relayURL, seedStore: seedStore)
@@ -130,7 +147,7 @@ public final class People: @unchecked Sendable {
 
     /// Share from a LastDB that the app already has open. `cloud` is false for a relay of
     /// `lastdb dev`, which has no accounts.
-    public static func open(_ db: LastDB, app: String, every: Duration = .seconds(2), cloud: Bool = true) async throws -> People {
+    public static func open(_ db: LastDB, app: String, every: Duration? = .seconds(2), cloud: Bool = true) async throws -> People {
         precondition(app.wholeMatch(of: #/[a-z0-9][a-z0-9-]{0,40}/#) != nil, "app is lower-case letters, digits and hyphens")
         let line = CoreThread("lastdb-people")
         let desk = try await line.run { try Desk(db, app: app) }
@@ -139,7 +156,7 @@ public final class People: @unchecked Sendable {
         return people
     }
 
-    private init(_ desk: Desk, line: CoreThread, every: Duration, cloud: Bool) {
+    private init(_ desk: Desk, line: CoreThread, every: Duration?, cloud: Bool) {
         self.desk = desk
         self.line = line
         self.every = every
@@ -150,7 +167,7 @@ public final class People: @unchecked Sendable {
         known = !cloud
     }
 
-    /// The last thing that went wrong in the background. It is tried again.
+    /// What went wrong in the last sync. The next one tries again.
     public var trouble: String? { lock.withLock { problem } }
 
     // MARK: - The owner
@@ -218,7 +235,7 @@ public final class People: @unchecked Sendable {
         if code.owner == key { return Joined(database: code.database, role: "owner") }
         try await line.run { [self] in
             try guest.begin(code, name: name, note: note)
-            try? turn()
+            _ = turn(.zero)
         }
         while true {
             let role: String? = try await line.run { [self] in
@@ -233,7 +250,7 @@ public final class People: @unchecked Sendable {
             }
             if let role { return Joined(database: code.database, role: role) }
             if lock.withLock({ closed }) { throw PeopleError.stopped }
-            try await Task.sleep(for: min(every, .milliseconds(500)))
+            try await Task.sleep(for: min(every ?? .milliseconds(500), .milliseconds(500)))
         }
     }
 
@@ -259,8 +276,13 @@ public final class People: @unchecked Sendable {
         }
     }
 
-    /// Sync and answer now. It also happens by itself.
-    public func sync() async throws { try await line.run { [self] in try turn() } }
+    /// Sync every database for `budget` at most while there is more to do, and send and answer
+    /// requests. Being offline does not throw: the result says how each database ended.
+    @discardableResult
+    public func sync(budget: Duration = .seconds(5)) async -> Synced {
+        let synced = try? await line.run { [self] in turn(budget) }
+        return synced ?? Synced(databases: [], next: .seconds(5), trouble: nil)
+    }
 
     /// Stop the background work. The node stays open.
     public func close() async {
@@ -278,14 +300,10 @@ public final class People: @unchecked Sendable {
     deinit { loop?.cancel() }
 
     private func start() {
-        loop = Task { [weak self, every] in
+        guard let every else { return }
+        loop = Task { [weak self] in
             while !Task.isCancelled {
-                do {
-                    try await self?.sync()
-                    self?.report(nil)
-                } catch {
-                    self?.report(error.localizedDescription)
-                }
+                await self?.sync()
                 try? await Task.sleep(for: every)
             }
         }
@@ -299,7 +317,7 @@ public final class People: @unchecked Sendable {
             do {
                 _ = try owner.answer(person)
                 try connect()
-                try desk.db.syncTick()
+                _ = try desk.db.sync(budget: .zero)
             } catch {
                 report(error.localizedDescription) // the next turn sends it
             }
@@ -315,10 +333,11 @@ public final class People: @unchecked Sendable {
         known = true
     }
 
-    private func turn() throws {
+    private func turn(_ budget: Duration) -> Synced {
         var failed: Error?
         var wrote = false
-        var changed: Set<String> = []
+        var last: SyncReport?
+        var changed: [String] = []
         // One thing that cannot be done now does not hold up the others.
         let attempt: (() throws -> Bool) -> Bool = { work in
             do {
@@ -329,24 +348,40 @@ public final class People: @unchecked Sendable {
                 return false
             }
         }
-        let sync = { _ = attempt { try self.connect(); changed.formUnion(try self.exchange()); return false } }
-        sync()
-        try owner.turn(attempt)
-        try guest.turn(attempt)
-        if wrote { sync() }
-        try tell()
-        if !changed.isEmpty {
-            for stream in lock.withLock({ Array(changers.values) }) { stream.yield(Array(changed)) }
+        let sync: (Duration) -> Void = { budget in
+            _ = attempt {
+                try self.connect()
+                last = try self.desk.db.sync(budget: budget)
+                return false
+            }
         }
-        if let failed { throw failed }
+        sync(budget)
+        _ = attempt { try self.owner.turn(attempt); return false }
+        _ = attempt { try self.guest.turn(attempt); return false }
+        if wrote { sync(.zero) }
+        _ = attempt { changed = try self.news(); try self.tell(); return false }
+        if !changed.isEmpty {
+            for stream in lock.withLock({ Array(changers.values) }) { stream.yield(changed) }
+        }
+        let databases = last?.databases ?? []
+        // A database whose account has to pay is the owner's to settle. It is in the result.
+        let held = databases.first { $0.outcome != .ok && $0.outcome != .paymentRequired }
+        let trouble = failed?.localizedDescription ?? held.map { $0.reason ?? "\($0.outcome)" }
+        report(trouble)
+        return Synced(
+            databases: databases, next: .milliseconds(Int64(clamping: last?.nextInMs ?? 5000)),
+            trouble: trouble
+        )
     }
 
-    /// The quick kind of sync passes over what did not change for up to five minutes, renewals
-    /// of access too. That is too long for access that is itself that short.
-    private func exchange() throws -> [String] {
-        guard try owner.brisk() else { return try desk.db.syncChanged() }
-        try desk.db.syncTick()
-        return try desk.db.listDatabases().map(\.id)
+    /// The databases with records this app has not heard of.
+    private func news() throws -> [String] {
+        try desk.db.listDatabases().map(\.id).filter { id in
+            let before = heard[id]
+            guard let page = try? desk.db.changes(database: id, after: before?.through ?? 0) else { return false }
+            heard[id] = (page.id, page.head)
+            return before?.id != page.id || page.gap || !page.changes.isEmpty
+        }
     }
 
     private func tell() throws {

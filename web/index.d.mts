@@ -65,11 +65,31 @@ export class PeopleError extends Error {
   code: 'needs_plan' | 'declined' | 'bad_link' | 'not_owner' | 'no_request' | 'stopped' | string;
 }
 
+/** How the sync of one database ended. */
+export interface DatabaseSync {
+  id: string;
+  outcome: 'ok' | 'offline' | 'no_access' | 'payment_required' | 'link_outdated' | 'failed';
+  /** Why the outcome is not `ok`, for a log. Decide by `outcome`. */
+  reason: string | null;
+  /** Entries of this device that the cloud does not have yet. */
+  unsent: number;
+  /** The time ran out before the work did. */
+  more: boolean;
+}
+
+export interface Synced {
+  databases: DatabaseSync[];
+  /** When another sync is worth its cost, in milliseconds. A hint. */
+  nextInMs: number;
+  /** The first thing that went wrong, for a log, or an empty string. */
+  trouble: string;
+}
+
 export class People {
   private constructor();
   /** This person's node key. */
   readonly key: string;
-  /** The last thing that went wrong in the background, or an empty string. It is tried again. */
+  /** What went wrong in the last sync, or an empty string. The next one tries again. */
   trouble: string;
 
   /** The share link of a database this node made. It is the same link each time. */
@@ -97,15 +117,20 @@ export class People {
 
   /** Hear which databases may have new records. */
   onChange(listener: (databases: string[]) => void): () => void;
-  /** Sync and answer now. It also happens by itself. */
-  sync(): Promise<void>;
+  /**
+   * Sync every database, and send and answer requests. The library also does it by itself unless
+   * `every` is 0. A database that has more to do goes on for up to `budgetMs`, by default 5000. Being offline
+   * does not reject: the result says how each database ended.
+   */
+  sync(options?: { budgetMs?: number }): Promise<Synced>;
   /** Stop the background work. The node stays open. */
   close(): Promise<void>;
 }
 
 /**
  * Start sharing for one app. `app` is your app's id, the same for everyone. `every` is the
- * time between two turns in milliseconds; 0 means only when you call `sync`.
+ * time between two syncs in milliseconds, by default 2000. With 0, nothing syncs until you call
+ * `sync`, so your app chooses when, and `join` resolves after a `sync` that brought the answer.
  */
 export function openPeople(node: LastDBNode, options: { app: string; every?: number }): Promise<People>;
 

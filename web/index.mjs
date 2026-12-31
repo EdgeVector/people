@@ -11,7 +11,9 @@ import { Desk, PeopleError, readLink } from './shared.mjs';
 
 export { PeopleError, readLink };
 
-/** Start sharing for one app on one LastDB node. It syncs and answers until `close()`. */
+const BUDGET = 5000;
+
+/** Start sharing for one app on one LastDB node. It syncs every `every` ms; with 0, only `sync` does. */
 export async function openPeople(node, options) {
   const people = new People(node, options);
   await people.start();
@@ -22,7 +24,9 @@ export class People {
   #desk; #owner; #guest; #every;
   #line = Promise.resolve(); #timer = 0; #closed = false;
   #told = new Set(); #askers = new Set(); #changers = new Set(); #wakes = new Set();
-  /** The last thing that went wrong in the background, or an empty string. */
+  // How far this app has heard of the changes of each database.
+  #heard = new Map();
+  /** What went wrong in the last sync, or an empty string. The next one tries again. */
   trouble = '';
 
   constructor(node, { app, every = 2000 } = {}) {
@@ -101,7 +105,11 @@ export class People {
     return () => this.#changers.delete(fn);
   }
 
-  sync() { return this.#alone(() => this.#turn()); }
+  /**
+   * Sync every database, for `budgetMs` at most while there is more to do, and send and answer
+   * requests. Being offline does not reject: the result says how each database ended.
+   */
+  sync({ budgetMs = BUDGET } = {}) { return this.#alone(() => this.#turn(budgetMs)); }
 
   close() {
     this.#closed = true;
@@ -114,54 +122,55 @@ export class People {
     clearTimeout(this.#timer);
     if (this.#closed || !this.#every) return;
     this.#timer = setTimeout(async () => {
-      try {
-        await this.sync();
-        this.trouble = '';
-      } catch (error) {
-        this.trouble = String(error.message);
-      }
+      await this.sync().catch((error) => { this.trouble = String(error.message); });
       this.#next(globalThis.document?.hidden ? Math.max(this.#every, 30000) : this.#every);
     }, ms);
   }
 
-  async #turn() {
-    let failed = null;
+  async #turn(budgetMs) {
+    let trouble = '';
     let wrote = false;
-    const changed = new Set();
-    // A database that does not sync (access to it ended, say) does not hold up the requests.
-    const sync = async () => {
-      try {
-        for (const id of await this.#sync()) changed.add(id);
-      } catch (error) {
-        failed = error;
-      }
-    };
-    await sync();
+    let report = { databases: [], next_in_ms: BUDGET };
     // One thing that cannot be done now does not hold up the others.
     const attempt = async (work) => {
       try {
         wrote = await work() || wrote;
         return true;
       } catch (error) {
-        failed = error;
+        trouble = String(error.message);
         return false;
       }
     };
-    await this.#owner.turn(attempt);
-    await this.#guest.turn(attempt);
-    if (wrote) await sync();
-    await this.#tell();
-    if (changed.size) for (const fn of this.#changers) this.#safely(fn, [...changed]);
+    const sync = (budget) => attempt(async () => {
+      report = await this.#desk.call({ op: 'sync', budget_ms: budget });
+      return false;
+    });
+    await sync(budgetMs);
+    await attempt(() => this.#owner.turn(attempt));
+    await attempt(() => this.#guest.turn(attempt));
+    if (wrote) await sync(0);
+    let changed = [];
+    await attempt(async () => { changed = await this.#news(); });
+    await attempt(() => this.#tell());
+    if (changed.length) for (const fn of this.#changers) this.#safely(fn, changed);
+    // A database whose account has to pay is the owner's to settle. It is in the result.
+    const held = report.databases.find((one) => one.outcome !== 'ok' && one.outcome !== 'payment_required');
+    this.trouble = trouble || (held ? held.reason || held.outcome : '');
     this.#wake();
-    if (failed) throw failed;
+    return { databases: report.databases, nextInMs: report.next_in_ms, trouble: this.trouble };
   }
 
-  // The quick kind of sync passes over what did not change for up to five minutes, renewals of
-  // access too. That is too long for access that is itself that short.
-  async #sync() {
-    if (!(await this.#owner.brisk())) return this.#desk.call({ op: 'sync_changed' });
-    await this.#desk.call({ op: 'sync' });
-    return (await this.#desk.call({ op: 'databases' })).map((held) => held.id);
+  // The databases with records this app has not heard of.
+  async #news() {
+    const found = [];
+    for (const { id } of await this.#desk.call({ op: 'databases' })) {
+      const before = this.#heard.get(id);
+      const page = await this.#desk.call({ op: 'changes', database: id, after: before?.through ?? 0 }).catch(() => null);
+      if (!page) continue;
+      this.#heard.set(id, { id: page.id, through: page.head });
+      if (before?.id !== page.id || page.gap || page.changes.length) found.push(id);
+    }
+    return found;
   }
 
   async #decide(database, key, state, role) {
@@ -169,7 +178,7 @@ export class People {
       const person = await this.#owner.decide(database, key, state, role);
       try {
         await this.#owner.answer(person);
-        await this.#desk.call({ op: 'sync' });
+        await this.#desk.call({ op: 'sync', budget_ms: 0 });
       } catch (error) {
         this.trouble = String(error.message); // the next turn sends it
       }

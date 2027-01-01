@@ -65,7 +65,8 @@ def grant_403_for_node(node, database=None):
 
 def grant_403_line(last_error):
     """Full redacted relay grant 403 JSON on one line, or None."""
-    if not isinstance(last_error, str) or '"field":"grant"' not in last_error:
+    if not isinstance(last_error, str) or (
+            '"field":"grant"' not in last_error and '"field":"role"' not in last_error):
         return None
     text = redact_secrets(last_error.replace("\n", " ").strip())
     if not text:
@@ -76,12 +77,13 @@ def grant_403_line(last_error):
 
 
 def upload_error_line(node):
-    """Publisher last_error when it is a log/append failure (upload, not pull)."""
+    """Publisher last_error when Direct Sync upload failed."""
     cloud = cloud_sync(owner_status(node))
     if not isinstance(cloud, dict):
         return None
     err = cloud.get("last_error")
-    if not isinstance(err, str) or "/relay/v1/log/append" not in err:
+    if not isinstance(err, str) or not any(
+            token in err for token in ("/relay/v5/cloud-log", "/relay/v5/direct-r2", "Direct Sync")):
         return None
     text = redact_secrets(err.replace("\n", " ").strip())
     return "upload-error %s" % text if text else None

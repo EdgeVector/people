@@ -62,7 +62,7 @@ def sync_text(node, database):
     # Grant 403 bodies are printed in full on a separate grant-403 line;
     # do not clip them into the compact sync= err= field (120 chars hid
     # caller / has_publisher / subjects).
-    if isinstance(raw_err, str) and '"field":"grant"' in raw_err:
+    if isinstance(raw_err, str) and ('"field":"grant"' in raw_err or '"field":"role"' in raw_err):
         err = "grant-403"
     elif isinstance(raw_err, str):
         err = clip_public(raw_err, 120)

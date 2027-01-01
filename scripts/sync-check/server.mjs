@@ -12,7 +12,7 @@ export async function serve(relay) {
   const person = { online: true };
   const server = createServer((from, to) => {
     const { pathname } = new URL(from.url, 'http://localhost');
-    if (pathname.startsWith('/relay/') || pathname.startsWith('/m/')) {
+    if (pathname.startsWith('/relay/') || pathname.startsWith('/m/') || pathname.startsWith('/r2-sync/')) {
       if (!person.online) return from.socket.destroy();
       // The Host header stays: a request to a relay is signed for the host it was sent to.
       const on = request(new URL(from.url, relay), { method: from.method, headers: from.headers }, (answer) => {

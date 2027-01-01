@@ -13,23 +13,23 @@ This recipe follows one org database through that life:
    publishes directly.
 3. `people grant remove` stops renewal for Dan. After his grant end the relay refuses
    him, he receives nothing new, and every other member stays active.
-4. The owner takes the snapshot of the org database and sweeps the relay
-   (`lastdb cloud snapshot|sweep --database`, the personal commands). Cam is
-   stopped before it.
+4. The owner takes the snapshot of the org database (`lastdb cloud snapshot --database`,
+   the personal command). Direct Sync then drops the snapshots that snapshot replaced.
+   Cam is stopped before it.
 5. Cam restarts behind what the relay kept, restores from the snapshot and converges.
    A new member (Eve) is granted `write` after the cleanup, restores from the snapshot
    and publishes. Ana, who never stopped, publishes again.
-6. The run ends with one more snapshot and sweep, so the relay holds the newest
-   snapshot of the run's database and what follows it.
+6. The run ends with one more snapshot, so the relay holds the newest snapshot of the
+   run's database and what follows it.
 7. The recipe counts how often each node restarted itself in place, and how many of
-   those it did not plan: a connected node that a sweep pushed behind.
+   those it did not plan: a connected node that a later snapshot pushed behind.
 
 The role rules at org size are people-org.
 
 Two legs run this life cycle side by side, each from its own fresh identities and each short
 enough for the CI gate (`LIFECYCLE_PART`, set by `dev-sharing.yml`):
 
-- `people-org-lifecycle` (part `renewal`): steps 1 to 3, then one last snapshot and sweep of
+- `people-org-lifecycle` (part `renewal`): steps 1 to 3, then one last snapshot of
   its own database so the relay holds only the newest snapshot of it, and step 7.
 - `people-org-restore` (part `restore`): step 1, the writer's first direct write, then steps
   4 to 7. Nobody is removed here, so the owner's node keeps renewing every grant through
@@ -146,13 +146,21 @@ def still_served(publisher, ana, cam, database, keys, first_ends):
            "and the writer's direct write reached everyone: the relay serves renewed members.")
 
 
+def refused_access(error):
+    """True when Direct Sync or the relay refused this node the database."""
+    if not isinstance(error, str):
+        return False
+    return ("HTTP 403" in error or '"field":"grant"' in error or '"field":"role"' in error
+            or "Direct Sync admission refused" in error)
+
+
 def relay_refusal(node, database):
     """The relay's refusal of this node's sync of the database, from its own status."""
     cloud = cloud_sync(owner_status(node)) or {}
     item = (cloud.get("databases") or {}).get(database) or {}
     errors = [(item.get(side) or {}).get("last_error") for side in ("download", "upload")]
-    return [clip_public(error, 300) for error in errors
-            if isinstance(error, str) and ("HTTP 403" in error or '"field":"grant"' in error)]
+    errors.extend((item.get("last_turn_error"), cloud.get("last_error")))
+    return [clip_public(error, 300) for error in errors if refused_access(error)]
 
 
 def member_ended(publisher, ana, cam, dan, database, expected, keys, end):
@@ -201,8 +209,8 @@ def installed(node, name, database, seq):
     return found["seq"]
 
 
-def snapshot_and_sweep(programs, publisher, database, floor=0):
-    """The owner's snapshot and the sweep, with the personal database's commands."""
+def take_snapshot(programs, publisher, database, floor=0):
+    """The owner's snapshot. Direct Sync drops the snapshots this one replaced."""
     started = time.monotonic()
     programs.command(publisher.home, ["cloud", "snapshot", "--database", database, "--wait"], timeout=300)
     taken = known(publisher, database) or {}
@@ -211,25 +219,17 @@ def snapshot_and_sweep(programs, publisher, database, floor=0):
             or type(taken.get("streams")) is not int or taken["streams"] < 2:
         fail("lifecycle_snapshot_record", "state=%s seq=%s streams=%s floor=%s" % (
             taken.get("state"), seq, taken.get("streams"), floor))
-    swept = programs.command(publisher.home, ["cloud", "sweep", "--database", database, "--wait"], timeout=300)
-    swept = swept if isinstance(swept, dict) else {}
-    if swept.get("seq") != seq or swept.get("missing_files") != 0 \
-            or type(swept.get("entries")) is not int:
-        fail("lifecycle_sweep_report", "seq=%s expected=%s missing_files=%s entries=%s" % (
-            swept.get("seq"), seq, swept.get("missing_files"), swept.get("entries")))
-    text = ("snapshot %d over %d streams (%s files); after the sweep the relay holds that snapshot, what "
-            "follows it (entries read: %s) and %s stored files, with %s files dropped, in %.0fs"
-            % (seq, taken["streams"], taken.get("files"), swept.get("entries"), swept.get("cloud_files"),
-               swept.get("dropped_files"), time.monotonic() - started))
+    text = ("snapshot %d over %d streams (%s files) in %.0fs"
+            % (seq, taken["streams"], taken.get("files"), time.monotonic() - started))
     return seq, text
 
 
 def cleanup(programs, publisher, ana, cam, database):
-    """Step 4. Cam stops, the owner writes, takes the snapshot and sweeps the relay."""
+    """Step 4. Cam stops, the owner writes and takes the snapshot."""
     cam.stop()
     owner_note(publisher, (("publisher", publisher), ("Ana", ana)), database, "before-snapshot",
                "Before the snapshot", "lifecycle_before_snapshot")
-    seq, text = snapshot_and_sweep(programs, publisher, database)
+    seq, text = take_snapshot(programs, publisher, database)
     report("4. The reader stopped. The owner took %s." % text)
     return seq
 
@@ -242,7 +242,7 @@ def returning_member(publisher, ana, cam, database, seq):
     held = installed(cam, "Cam", database, seq)
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
     owner_note(publisher, everyone, database, "after-cleanup", "After the cleanup", "lifecycle_after_cleanup")
-    report("5a. The reader restarted behind the sweep, installed the owner's snapshot %d, holds the "
+    report("5a. The reader restarted behind the snapshot, installed the owner's snapshot %d, holds the "
            "record written while it was stopped, and received the next one." % held)
 
 
@@ -274,8 +274,8 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
 
 # Restarts in place the recipe plans. A running node restarts once when it reads behind what
 # the relay kept; a start catches up with none; a join never restarts. Eve, granted after the
-# sweep, never: her database waits with its store closed until the grant, and then opens on the
-# owner's snapshot (lastdb #2037). Cam, stopped over the sweep, never.
+# snapshot, never: her database waits with its store closed until the grant, and then opens on the
+# owner's snapshot (lastdb #2037). Cam, stopped over the snapshot, never.
 PLANNED_RESTARTS = 0
 # app-ci-rules-ok: Count unexpected self-restarts in each participant's log.
 RESTARTING = b"lastdbd: restarting in place"
@@ -311,7 +311,7 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
         still_served(publisher, ana, cam, database, keys, first_ends)
         member_ended(publisher, ana, cam, dan, database, expected, keys, end)
         # This leg's own cleanup: the relay keeps only the newest snapshot of its database.
-        _last, text = snapshot_and_sweep(programs, publisher, database)
+        _last, text = take_snapshot(programs, publisher, database)
         report("4. The renewal leg ended with %s. The life cycle took %.0fs." % (text, time.monotonic() - started))
         self_restarts((("publisher", publisher), ("Ana", ana), ("Cam", cam), ("Dan", dan)))
         return
@@ -326,9 +326,9 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
         everyone = new_member(programs, root, publisher, ana, cam, eve, database, publisher_key, keys, seq)
         remaining[keys["Eve"]] = "write"
         counts = expect_roster(publisher, database, remaining, "lifecycle_roster_final")
-        _last, text = snapshot_and_sweep(programs, publisher, database, floor=seq)
-        owner_note(publisher, everyone, database, "after-last-sweep", "After the last sweep",
-                   "lifecycle_after_last_sweep")
+        _last, text = take_snapshot(programs, publisher, database, floor=seq)
+        owner_note(publisher, everyone, database, "after-last-snapshot", "After the last snapshot",
+                   "lifecycle_after_last_snapshot")
     report("6. The run ended with %s. Every running member still received the next record. The org has "
            "%d members (%d read, %d submit, %d write). The life cycle took %.0fs."
            % (text, len(remaining), counts["read"], counts["submit"], counts["write"],

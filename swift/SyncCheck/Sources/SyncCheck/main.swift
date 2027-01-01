@@ -8,12 +8,15 @@ import LastDBPeople
 setvbuf(stdout, nil, _IONBF, 0)
 let relay = CommandLine.arguments[1]
 let scratch = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+if CommandLine.arguments.count == 5, CommandLine.arguments[3] == "offline" {
+    try await writeOffline(relay: relay, scratch: scratch, database: CommandLine.arguments[4])
+    exit(0)
+}
 if CommandLine.arguments.count > 3 {
     try await shareWithWebPage(relay: relay, scratch: scratch, webLink: CommandLine.arguments[3])
     exit(0)
 }
 
-let nowhere = "http://127.0.0.1:9"
 /// Access lasts this long and is renewed at half of it, so a round sees both.
 let shortAccess = Duration.seconds(12)
 
@@ -127,11 +130,10 @@ try await step("two go on without the third", [owner, ana]) {
 try await step("someone who was closed opens and catches up", all) { try await ben.open(relay) }
 
 try await ana.close()
-try await ana.open(nowhere)
-try await write(ana, ["on-a-train": "one", "owner-2": "changed on a train"])
-try await drop(ana, "owner-3")
+try await writeElsewhere(as: ana, scratch: scratch, database: database)
+wanted.merge(writtenOffline) { $1 }
+wanted[droppedOffline] = nil
 try await write(ben, ["meanwhile": "by Ben"])
-try await ana.close()
 try await step("someone who wrote with no network is back", all) { try await ana.open(relay) }
 
 // Cara asks while the owner's app is closed, closes hers too, and is told no.

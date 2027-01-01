@@ -190,16 +190,18 @@ def known(node, database):
     return snapshot if isinstance(snapshot, dict) else None
 
 
-def take_snapshot(programs, publisher, database, floor=0):
-    """The owner's snapshot. Direct Sync drops the snapshots this one replaced."""
+def take_snapshot(programs, publisher, database):
+    """A new snapshot of the owner. Direct Sync drops the ones it replaced, and numbers the
+    snapshots of each place from 1, so its manifest tells it from the last one."""
     started = time.monotonic()
+    before = (known(publisher, database) or {}).get("manifest_blob_id")
     programs.command(publisher.home, ["cloud", "snapshot", "--database", database, "--wait"], timeout=300)
     taken = known(publisher, database) or {}
     seq = taken.get("seq")
-    if taken.get("state") != "published" or type(seq) is not int or seq <= floor \
+    if taken.get("state") != "published" or type(seq) is not int or taken.get("manifest_blob_id") in (None, before) \
             or type(taken.get("streams")) is not int or taken["streams"] < 2:
-        fail("lifecycle_snapshot_record", "state=%s seq=%s streams=%s floor=%s" % (
-            taken.get("state"), seq, taken.get("streams"), floor))
+        fail("lifecycle_snapshot_record", "state=%s seq=%s streams=%s new=%s" % (
+            taken.get("state"), seq, taken.get("streams"), taken.get("manifest_blob_id") not in (None, before)))
     text = ("snapshot %d over %d streams (%s files) in %.0fs"
             % (seq, taken["streams"], taken.get("files"), time.monotonic() - started))
     return seq, text
@@ -215,10 +217,10 @@ def cleanup(programs, publisher, ana, cam, database):
     running_nodes = (("publisher", publisher), ("Ana", ana))
     owner_note(publisher, running_nodes, database, "before-first", "Before the first snapshot",
                "lifecycle_before_first_snapshot")
-    first, _text = take_snapshot(programs, publisher, database)
+    take_snapshot(programs, publisher, database)
     owner_note(publisher, running_nodes, database, "before-snapshot", "Before the snapshot",
                "lifecycle_before_snapshot")
-    seq, text = take_snapshot(programs, publisher, database, floor=first)
+    seq, text = take_snapshot(programs, publisher, database)
     report("4. The reader stopped. The owner took two snapshots, the last one %s." % text)
     return seq
 
@@ -315,7 +317,7 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
         everyone = new_member(programs, root, publisher, ana, cam, eve, database, publisher_key, keys, seq)
         remaining[keys["Eve"]] = "write"
         counts = expect_roster(publisher, database, remaining, "lifecycle_roster_final")
-        _last, text = take_snapshot(programs, publisher, database, floor=seq)
+        _last, text = take_snapshot(programs, publisher, database)
         owner_note(publisher, everyone, database, "after-last-snapshot", "After the last snapshot",
                    "lifecycle_after_last_snapshot")
     report("6. The run ended with %s. Every running member still received the next record. The org has "

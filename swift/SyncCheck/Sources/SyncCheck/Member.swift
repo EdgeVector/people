@@ -15,19 +15,23 @@ struct Entry: Codable { var text: String }
 final class Member: @unchecked Sendable {
     let name: String
     private let folder: URL
-    private let seeds = MemorySeedStore()
+    private let seeds: MemorySeedStore
     private(set) var people: People!
     private var listening: Task<Void, Never>?
     private let lock = NSLock()
     private var asked: [Ask] = []
     var asks: [Ask] { lock.withLock { asked } }
 
-    init(_ name: String, in scratch: URL) {
+    init(_ name: String, in scratch: URL, seed: Data? = nil) {
         self.name = name
+        seeds = MemorySeedStore(seed: seed)
         folder = scratch.appendingPathComponent(name, isDirectory: true)
     }
 
-    /// Start the app. Without a network, the relay is an address that nobody answers.
+    /// What opens this person's node again in another process.
+    func seed() throws -> Data? { try seeds.load() }
+
+    /// Start the app.
     @discardableResult
     func open(_ relay: String) async throws -> Member {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

@@ -43,6 +43,8 @@ export class People {
   async start() {
     await this.#desk.open();
     if (this.#checks && globalThis.document) document.addEventListener('visibilitychange', this.#onVisible);
+    // A join that is still waiting after a reload keeps looking often, as it did before the page closed.
+    if (this.#checks && (await this.#guest.waiting()).length) this.#checks.expect();
     this.#next(0);
   }
 
@@ -189,13 +191,26 @@ export class People {
     const plan = this.#mail(mailbox);
     if (plan) {
       const before = (await this.#owner.asking()).length + (await this.#guest.waiting()).length;
-      await attempt(() => this.#owner.turn(attempt, this.#checks ? plan : undefined));
-      await attempt(() => this.#guest.turn(attempt, this.#checks ? plan : undefined));
-      this.#checks?.did(plan);
+      let mailOk = true;
+      const mark = async (work) => {
+        try {
+          await work();
+          return true;
+        } catch (error) {
+          trouble = String(error.message);
+          mailOk = false;
+          return false;
+        }
+      };
+      if (await this.#owner.turn(mark, this.#checks ? plan : undefined) === false) mailOk = false;
+      if (await this.#guest.turn(mark, this.#checks ? plan : undefined) === false) mailOk = false;
+      // A failed read stays due, so a blip on page open does not wait out the idle interval.
+      if (mailOk) this.#checks?.did(plan);
+      else this.#checks?.seen();
       const after = (await this.#owner.asking()).length + (await this.#guest.waiting()).length;
       // A request that arrived is work for the owner, not a reason to keep looking every second.
-      // An answer that arrived ends the guest's wait.
-      if (after < before) this.#checks?.rest();
+      // An answer that arrived ends that guest's wait. Other waits keep the fast window.
+      if (before > 0 && after === 0) this.#checks?.rest();
       if (after > before) this.#checks?.seen();
     } else {
       // Answers already decided still go out, even when this turn does not read the mailbox.

@@ -108,9 +108,9 @@ export class Owner {
    * `plan` is set when adaptive checks are on: then this turn reads only what the plan names. */
   async turn(attempt, plan) {
     const { desk } = this;
+    let well = true;
     if (!plan?.sendOnly) {
       const sweep = plan ? plan.sweep : Date.now() - this.sweptAt > SWEEP;
-      let well = true;
       for (const share of await desk.all('share:')) {
         if (share.on && share.app === desk.app) well = await attempt(() => this.collect(share, sweep, plan)) && well;
       }
@@ -118,8 +118,9 @@ export class Owner {
     }
     for (const person of await desk.all('person:')) {
       const decided = person.state === 'allowing' || person.state === 'declining';
-      if (decided && person.app === desk.app) await attempt(() => this.answer(person));
+      if (decided && person.app === desk.app) well = await attempt(() => this.answer(person)) && well;
     }
+    return well;
   }
 
   // Pay for the places the next requests will use.

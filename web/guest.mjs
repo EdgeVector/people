@@ -53,11 +53,14 @@ export class Guest {
   }
 
   async turn(attempt, plan) {
+    let well = true;
     for (const join of await this.desk.all('join:')) {
       if (join.app !== this.desk.app) continue;
-      if (join.state === 'asking') await attempt(() => this.ask(join));
-      if (join.state === 'waiting') await attempt(() => this.hear(join, plan));
+      // hear() returns false when the answer is not there yet: that is a finished look, not a failed one.
+      if (join.state === 'asking') well = await attempt(() => this.ask(join)) && well;
+      if (join.state === 'waiting') well = await attempt(async () => { await this.hear(join, plan); }) && well;
     }
+    return well;
   }
 
   // Leave the request in the first free place.

@@ -201,11 +201,34 @@ async function one(number) {
     rmSync(folder, { recursive: true, force: true });
   }
 }
+/** One join with adaptive checks on. Fast delivery only: no idle wait. */
+async function adaptiveJoin() {
+  const folder = mkdtempSync(join(tmpdir(), 'people-sync-check-adaptive-'));
+  const owner = await new Person('owner', folder, relay, { adaptiveChecks: true }).open();
+  const guest = await new Person('guest', folder, relay, { adaptiveChecks: true }).open();
+  try {
+    const database = await owner.create('adaptive-list');
+    await owner.put(database, { start: 'ready' });
+    const link = await owner.share(database, {});
+    const from = Date.now();
+    await guest.join(link, 'Guest');
+    await until('adaptive: the owner sees the request', async () => (await owner.asks()).some((one) => one.name === 'Guest'));
+    await owner.allow('Guest');
+    await until('adaptive: the guest joined', async () => (await guest.joining()).state === 'joined');
+    console.log(`adaptive checks: join in ${Date.now() - from} ms`);
+  } finally {
+    await owner.end().catch(() => {});
+    await guest.end().catch(() => {});
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 const ends = [];
 for (let next = 1; next <= Number(rounds); next += Number(atOnce)) {
   const group = Array.from({ length: Math.min(Number(atOnce), Number(rounds) - next + 1) }, (_, i) => one(next + i));
   ends.push(...await Promise.allSettled(group));
 }
+ends.push(...await Promise.allSettled([adaptiveJoin()]));
 const failed = ends.flatMap((end, i) => (end.status === 'rejected' ? [`round ${i + 1}: ${end.reason.stack}`] : []));
 if (failed.length) {
   console.error(failed.join('\n'));

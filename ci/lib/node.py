@@ -218,6 +218,13 @@ class OwnedNode:
             headers={"X-LastDB-Client": "cloud-backup-ci"}, timeout=30,
         )
 
+    def wake(self):
+        """Ask Direct Sync to look now. LastDB proofs POST /api/v2/cloud/wake."""
+        return call_path(
+            self.socket, "POST", "/api/v2/cloud/wake", None,
+            headers={"X-LastDB-Client": "cloud-backup-ci"}, timeout=30,
+        )
+
     def offline(self):
         if not self.keep_saved_credentials:
             require(not os.path.lexists(self.home / CREDENTIALS_FILE), "restored_home_cloud_off")

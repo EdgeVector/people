@@ -11,8 +11,9 @@ This recipe follows one org database through that life:
 2. The owner's node renews every grant before it ends, with no People command. After
    the first grant end has passed, the members still receive records and the writer
    publishes directly.
-3. `people grant remove` stops renewal for Dan. After his grant end the relay refuses
-   him, he receives nothing new, and every other member stays active.
+3. `people grant remove` stops renewal for Dan. After his grant end he leaves the
+   grants. The owner snapshots, Direct Sync moves the database, and Dan receives
+   nothing new. Every other member stays active.
 4. The owner takes the snapshot of the org database (`lastdb cloud snapshot --database`,
    the personal command). Direct Sync then drops the snapshots that snapshot replaced.
    Cam is stopped before it.
@@ -40,7 +41,7 @@ import json
 import os
 import time
 
-from direct_nodes import clip_public, cloud_sync, owner_status
+from direct_nodes import cloud_sync, owner_status
 from direct_report import attach, watch_rows
 from org_members import (
     apply_presets, expect_roster, expected_roles, grant_role, key_only, roster, save_contacts,
@@ -54,7 +55,7 @@ from share_node import (
     await_empty_grants, connect, declare, ensure_relay, keyed, local_node, no_cloud_account, node_key, note,
     report,
 )
-from support import OperationError, retry, run_operation, running
+from support import OperationError, retry, run_operation, running, wake_running
 
 # Short, so the run sees two renewals and one grant end. The owner's node renews a
 # grant when it ends within half a period.
@@ -146,25 +147,8 @@ def still_served(publisher, ana, cam, database, keys, first_ends):
            "and the writer's direct write reached everyone: the relay serves renewed members.")
 
 
-def refused_access(error):
-    """True when Direct Sync or the relay refused this node the database."""
-    if not isinstance(error, str):
-        return False
-    return ("HTTP 403" in error or '"field":"grant"' in error or '"field":"role"' in error
-            or "Direct Sync admission refused" in error)
-
-
-def relay_refusal(node, database):
-    """The relay's refusal of this node's sync of the database, from its own status."""
-    cloud = cloud_sync(owner_status(node)) or {}
-    item = (cloud.get("databases") or {}).get(database) or {}
-    errors = [(item.get(side) or {}).get("last_error") for side in ("download", "upload")]
-    errors.extend((item.get("last_turn_error"), cloud.get("last_error")))
-    return [clip_public(error, 300) for error in errors if refused_access(error)]
-
-
-def member_ended(publisher, ana, cam, dan, database, expected, keys, end):
-    """Step 3b. After Dan's grant end the relay refuses him and the others continue."""
+def member_ended(programs, publisher, ana, cam, dan, database, expected, keys, end):
+    """Step 3b. After Dan's grant end the owner snapshots, Dan is cut off, and the others continue."""
     sleep_until(end)
     remaining = {key: role for key, role in expected.items() if key != keys["Dan"]}
     retry("lifecycle_member_left", lambda: roster(publisher, database),
@@ -173,18 +157,23 @@ def member_ended(publisher, ana, cam, dan, database, expected, keys, end):
     ends = sharing_view(publisher, database).get("grantEnds") or {}
     if any(ends.get(key, 0) <= end for key in remaining):
         fail("lifecycle_others_not_renewed", "a remaining member's grant ends no later than the removed one's")
+    # Direct Sync keeps serving the current place until a snapshot moves the database.
+    take_snapshot(programs, publisher, database)
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
     owner_note(publisher, everyone, database, "after-removal", "After the removal", "lifecycle_after_removal")
-    refusal = retry("lifecycle_relay_refusal", lambda: relay_refusal(dan, database), bool, seconds=60)
-    if keyed(dan, database, ["after-removal"])[0] is not None:
-        fail("lifecycle_removed_member_received", "a record written after the grant end reached Dan")
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        wake_running()
+        if keyed(dan, database, ["after-removal"])[0] is not None:
+            fail("lifecycle_removed_member_received", "a record written after the snapshot reached Dan")
+        time.sleep(2)
     role = self_role(dan, database)
     if role:
         fail("lifecycle_removed_member_role", "role=%s" % role)
-    report("3b. After Dan's grant end the relay refused his node (%s), he did not receive the next "
+    report("3b. After Dan's grant end the owner snapshotted, Dan did not receive the next "
            "record and holds no role. The other %d members stayed active (%d read, %d submit, %d write) "
            "and the reader and the writer received that record."
-           % (refusal[0][:80], len(remaining), counts["read"], counts["submit"], counts["write"]))
+           % (len(remaining), counts["read"], counts["submit"], counts["write"]))
     return remaining
 
 
@@ -309,7 +298,7 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
         renewed(publisher, database, expected, first_ends)
         end = remove_member(publisher, database, keys["Dan"])
         still_served(publisher, ana, cam, database, keys, first_ends)
-        member_ended(publisher, ana, cam, dan, database, expected, keys, end)
+        member_ended(programs, publisher, ana, cam, dan, database, expected, keys, end)
         # This leg's own cleanup: the relay keeps only the newest snapshot of its database.
         _last, text = take_snapshot(programs, publisher, database)
         report("4. The renewal leg ended with %s. The life cycle took %.0fs." % (text, time.monotonic() - started))

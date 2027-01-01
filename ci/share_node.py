@@ -18,7 +18,7 @@ from lib.app_api import exchange as generated_exchange
 from node import OwnedNode
 from owner_api import exchange_path
 from people_app import own_contact, owned_item, record_key
-from support import CREDENTIALS_FILE, OperationError, decode_json, require, summary, timeout_detail
+from support import CREDENTIALS_FILE, OperationError, decode_json, require, summary, timeout_detail, wake_running
 
 
 SCHEMA = "dev-notes/Note"
@@ -84,6 +84,7 @@ def until(stage, read, done):
     last = None
     last_value = None
     while time.monotonic() < deadline:
+        wake_running()
         try:
             value = read()
         except OperationError as error:

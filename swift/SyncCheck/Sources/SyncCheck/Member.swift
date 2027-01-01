@@ -92,6 +92,22 @@ final class Member: @unchecked Sendable {
 let limit = Duration.seconds(30)
 let clock = ContinuousClock()
 
+/// Ends the whole check when `what` is not done in time. `until` cannot: a join, or a call into
+/// the library, that never comes back gives it no chance to look at the clock.
+final class Watch: Sendable {
+    private let timer: Task<Void, Error>
+
+    init(_ what: String, limit: Duration = .seconds(90)) {
+        timer = Task.detached {
+            try await Task.sleep(for: limit)
+            print("FAILED \(what): not done after \(limit)")
+            exit(1)
+        }
+    }
+
+    func done() { timer.cancel() }
+}
+
 @discardableResult
 func until<T>(_ what: String, _ look: () async throws -> T?) async throws -> T {
     let start = clock.now

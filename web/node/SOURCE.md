@@ -1,10 +1,10 @@
 # The browser build of LastDB
 
 `lastdb.wasm` is LastDB's embedded node, `EdgeVector/lastdb` at commit
-`24497f0ebb93f565fb177e48ef8649ed090b3fe5`, built for `wasm32-wasip1-threads` from its
+`05b522f951f31377b1ebc6ae7e03bd5a5958dc9b`, built for `wasm32-wasip1-threads` from its
 `lastdb_wasm` folder. GitHub Actions builds it (`Browser build`).
 The scripts beside it start it in a page: `host.mjs` runs in the page,
 `worker.js` in each of its threads, and `fs-worker.js`, with `fs-files.js`, keeps its files. They
 belong together: replace all of them or none.
 
-SHA-256 of `lastdb.wasm`: `ceffeccb1128ce94a3368fe50ab8fc1d3cd79bfb94c8519dcd3932b74b77a11a`
+SHA-256 of `lastdb.wasm`: `53ceb517847a40540e4853d12a435654b0eb015741a7b5d198a8fbb36c2faf87`

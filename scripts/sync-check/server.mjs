@@ -20,6 +20,8 @@ export async function serve(relay) {
         answer.pipe(to);
       });
       on.on('error', () => to.destroy());
+      // Direct Sync keeps a request open to hear of changes. It ends with the page that made it.
+      to.on('close', () => on.destroy());
       return from.pipe(on);
     }
     const file = join(root, normalize(pathname));

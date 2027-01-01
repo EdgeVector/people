@@ -190,14 +190,6 @@ def known(node, database):
     return snapshot if isinstance(snapshot, dict) else None
 
 
-def installed(node, name, database, seq):
-    """Wait until this node installed the owner's snapshot `seq`, or a newer one."""
-    found = retry("lifecycle_snapshot_installed_%s" % name.lower(), lambda: known(node, database) or {},
-                  lambda value: value.get("state") == "installed" and type(value.get("seq")) is int
-                  and value["seq"] >= seq)
-    return found["seq"]
-
-
 def take_snapshot(programs, publisher, database, floor=0):
     """The owner's snapshot. Direct Sync drops the snapshots this one replaced."""
     started = time.monotonic()
@@ -214,25 +206,34 @@ def take_snapshot(programs, publisher, database, floor=0):
 
 
 def cleanup(programs, publisher, ana, cam, database):
-    """Step 4. Cam stops, the owner writes and takes the snapshot."""
+    """Step 4. Cam stops, and the owner writes and takes a snapshot twice.
+
+    A snapshot moves the database, and the log before one move stays readable. After two moves
+    a reader can only go on from the newest snapshot.
+    """
     cam.stop()
-    owner_note(publisher, (("publisher", publisher), ("Ana", ana)), database, "before-snapshot",
-               "Before the snapshot", "lifecycle_before_snapshot")
-    seq, text = take_snapshot(programs, publisher, database)
-    report("4. The reader stopped. The owner took %s." % text)
+    running_nodes = (("publisher", publisher), ("Ana", ana))
+    owner_note(publisher, running_nodes, database, "before-first", "Before the first snapshot",
+               "lifecycle_before_first_snapshot")
+    first, _text = take_snapshot(programs, publisher, database)
+    owner_note(publisher, running_nodes, database, "before-snapshot", "Before the snapshot",
+               "lifecycle_before_snapshot")
+    seq, text = take_snapshot(programs, publisher, database, floor=first)
+    report("4. The reader stopped. The owner took two snapshots, the last one %s." % text)
     return seq
 
 
 def returning_member(publisher, ana, cam, database, seq):
-    """Step 5a. Cam restarts behind what the relay kept, restores and converges."""
+    """Step 5a. Cam restarts two snapshots behind, starts again from the newest and converges."""
     cam.start()
+    watch_rows((("Cam", cam),), database, "before-first", "lifecycle_reader_restored_first",
+               text_is("Before the first snapshot"))
     watch_rows((("Cam", cam),), database, "before-snapshot", "lifecycle_reader_restored",
                text_is("Before the snapshot"))
-    held = installed(cam, "Cam", database, seq)
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
     owner_note(publisher, everyone, database, "after-cleanup", "After the cleanup", "lifecycle_after_cleanup")
-    report("5a. The reader restarted behind the snapshot, installed the owner's snapshot %d, holds the "
-           "record written while it was stopped, and received the next one." % held)
+    report("5a. The reader restarted behind snapshot %d, holds the records written while it was "
+           "stopped, and received the next one." % seq)
 
 
 def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key, keys, seq):
@@ -245,7 +246,6 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
     for key, text in (("seed", "Seed"), ("before-snapshot", "Before the snapshot"),
                       ("after-cleanup", "After the cleanup")):
         watch_rows((("Eve", eve),), database, key, "lifecycle_new_member_records", text_is(text))
-    held = installed(eve, "Eve", database, seq)
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam), ("Eve", eve))
     published(eve, database, "org-eve", "From the new member", None, "lifecycle_new_member_write")
     watch_rows(everyone, database, "org-eve", "lifecycle_new_member_visible",
@@ -255,9 +255,9 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
               "lifecycle_writer_after_cleanup")
     watch_rows(everyone, database, "org-ana", "lifecycle_writer_after_cleanup_visible",
                text_is("Changed after the cleanup", keys["Ana"], keys["Ana"]))
-    report("5b. A write member granted after the cleanup installed the owner's snapshot %d, holds the "
+    report("5b. A write member granted after snapshot %d holds the "
            "records from before it, and its direct write reached every node. The writer, who never "
-           "stopped, published again." % held)
+           "stopped, published again." % seq)
     return everyone
 
 

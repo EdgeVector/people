@@ -23,7 +23,7 @@ export async function serve(relay) {
       return from.pipe(on);
     }
     const file = join(root, normalize(pathname));
-    const allowed = ['/web/', '/scripts/sync-check/'].some((folder) => pathname.startsWith(folder));
+    const allowed = ['/web/', '/scripts/sync-check/', '/scripts/mailbox-check/'].some((folder) => pathname.startsWith(folder));
     if (!allowed || !statSync(file, { throwIfNoEntry: false })?.isFile()) return to.writeHead(404).end();
     // These two headers let the node's threads share memory. An app has to send them too.
     to.writeHead(200, {

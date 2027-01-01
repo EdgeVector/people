@@ -173,3 +173,11 @@ Swift, so that the app chooses when to sync; the default stays two seconds.
 LastDB 0.2.0 has no `sync_changed`, needs `budget_ms` on the op `sync`, and answers `put_record`
 and `delete_record` with what became of the write. An app that calls these itself changes with it.
 Links, messages and records of People do not change.
+
+## 5.7.0
+
+The web library can check the mailbox often only while a reply is expected, and rarely when
+idle. Open with `adaptiveChecks: true`. The default stays off, so an app that does not pass it
+keeps today's timing. `sync` then takes `mailbox`: `auto`, `none`, `normal` or `sweep`, and
+returns `waiting` and `nextCheckMs`. `wake()` reads the mailbox now. Links, messages and records
+of People do not change. The Swift library is unchanged.

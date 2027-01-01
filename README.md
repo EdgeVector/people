@@ -100,6 +100,15 @@ const node = await openLastDB();
 const people = await openPeople(node, { app: 'trip-planner' });
 ```
 
+To look in the mailbox often only while a reply is expected, and rarely when idle, open with
+`adaptiveChecks: true`. The default stays off, so an app that does not pass it keeps today's
+timing. With `every: 0`, `sync({ mailbox: 'none' })` syncs databases and does not read the
+mailbox; `wake()` reads it now.
+
+```js
+const people = await openPeople(node, { app: 'trip-planner', adaptiveChecks: true });
+```
+
 **The owner** makes a database for the app's records, once, and shares it:
 
 ```js
@@ -188,7 +197,7 @@ What to know:
 ## Let people join from your iPhone or Mac app
 
 It is the same sharing, and the same link works in both: a phone can join what a web page shares.
-In Xcode, add `https://github.com/EdgeVector/people` at version `5.6.0` or later and import `LastDBPeople`. It
+In Xcode, add `https://github.com/EdgeVector/people` at version `5.7.0` or later and import `LastDBPeople`. It
 brings the LastDB SDK with it.
 
 ```swift

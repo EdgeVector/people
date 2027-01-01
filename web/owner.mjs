@@ -104,15 +104,18 @@ export class Owner {
     return { until: ended.until_ms };
   }
 
-  /** One turn. `attempt` runs a piece of work and says whether it went well. */
-  async turn(attempt) {
+  /** One turn. `attempt` runs a piece of work and says whether it went well.
+   * `plan` is set when adaptive checks are on: then this turn reads only what the plan names. */
+  async turn(attempt, plan) {
     const { desk } = this;
-    const sweep = Date.now() - this.sweptAt > SWEEP;
-    let well = true;
-    for (const share of await desk.all('share:')) {
-      if (share.on && share.app === desk.app) well = await attempt(() => this.collect(share, sweep)) && well;
+    if (!plan?.sendOnly) {
+      const sweep = plan ? plan.sweep : Date.now() - this.sweptAt > SWEEP;
+      let well = true;
+      for (const share of await desk.all('share:')) {
+        if (share.on && share.app === desk.app) well = await attempt(() => this.collect(share, sweep, plan)) && well;
+      }
+      if (sweep && well) this.sweptAt = Date.now();
     }
-    if (sweep && well) this.sweptAt = Date.now();
     for (const person of await desk.all('person:')) {
       const decided = person.state === 'allowing' || person.state === 'declining';
       if (decided && person.app === desk.app) await attempt(() => this.answer(person));
@@ -145,9 +148,9 @@ export class Owner {
   }
 
   // Take in the requests that arrived.
-  async collect(share, sweep) {
+  async collect(share, sweep, plan) {
     const now = epochAt(Date.now());
-    const first = sweep ? epochAt(Date.now() - KEPT) : now - 1;
+    const first = sweep ? epochAt(Date.now() - KEPT) : (plan && !plan.previous ? now : now - 1);
     const last = sweep ? now + 1 : now;
     const before = JSON.stringify(share);
     let came = false;

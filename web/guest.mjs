@@ -52,11 +52,11 @@ export class Guest {
     if (open(join)) await this.desk.write(noteOf(database), { ...join, state: 'stopped' });
   }
 
-  async turn(attempt) {
+  async turn(attempt, plan) {
     for (const join of await this.desk.all('join:')) {
       if (join.app !== this.desk.app) continue;
       if (join.state === 'asking') await attempt(() => this.ask(join));
-      if (join.state === 'waiting') await attempt(() => this.hear(join));
+      if (join.state === 'waiting') await attempt(() => this.hear(join, plan));
     }
   }
 
@@ -107,12 +107,14 @@ export class Guest {
   }
 
   // Look for the owner's answer. True when this node now has the database.
-  async hear(join) {
+  async hear(join, plan) {
     const { desk } = this;
     const waited = Date.now() - join.sentAt;
-    if (waited > EAGER && Date.now() - (join.lookedAt || 0) < 30000) return false;
+    // Adaptive checks already decide how often this runs, so the old 30 s pause stays off.
+    if (!plan && waited > EAGER && Date.now() - (join.lookedAt || 0) < 30000) return false;
     let answer = null;
-    for (const slot of join.slots) {
+    const slots = plan && !plan.older ? join.slots.slice(-1) : join.slots;
+    for (const slot of slots) {
       const address = await desk.call({ op: 'contact_address', contact: join.owner, slot });
       const object = await desk.call({ op: 'mailbox_get', address });
       if (!object) continue;

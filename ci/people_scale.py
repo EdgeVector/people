@@ -122,4 +122,5 @@ def scale(programs, root, publisher, recipient):
 
 
 if __name__ == "__main__":
+    os.environ.setdefault("PEOPLE_DIRECT_DAEMON_LOG", "daemon.log")
     run_operation(scale)

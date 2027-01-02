@@ -188,7 +188,7 @@ What to know:
 ## Let people join from your iPhone or Mac app
 
 It is the same sharing, and the same link works in both: a phone can join what a web page shares.
-In Xcode, add `https://github.com/EdgeVector/people` at version `5.6.0` or later and import `LastDBPeople`. It
+In Xcode, add `https://github.com/EdgeVector/people` at version `5.6.1` or later and import `LastDBPeople`. It
 brings the LastDB SDK with it.
 
 ```swift

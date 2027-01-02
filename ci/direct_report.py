@@ -21,7 +21,7 @@ import time
 from direct_nodes import clip_public, failure_evidence, node_dump
 from direct_publish import member_publish
 from share_node import keyed
-from support import OperationError, redact_command_text
+from support import OperationError, redact_command_text, wake_running
 
 
 MARKER = " | nodes="
@@ -51,6 +51,7 @@ def watch(stage, read, done, describe, observe=None):
     last_error = None
     seen = None
     while time.monotonic() < deadline:
+        wake_running()
         safe_observe(observe)
         try:
             value = read()

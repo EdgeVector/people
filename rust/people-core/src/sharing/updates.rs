@@ -22,7 +22,7 @@ fn receipt(id: &str, ack: &Value, action: &str) -> Result<Value> {
 }
 
 impl Node {
-    fn sign_grant(&self, id: &str, key: &str, role: &str) -> Result<Value> {
+    pub(crate) fn sign_grant(&self, id: &str, key: &str, role: &str) -> Result<Value> {
         ensure!(valid_role(role), "choose read, submit, or write");
         let renew = now_ms() + RENEW_FOR_MS;
         let ack = self.chain_call(
@@ -42,7 +42,7 @@ impl Node {
         Ok(row)
     }
 
-    fn stop_renewal(&self, id: &str, key: &str) -> Result<Value> {
+    pub(crate) fn stop_renewal(&self, id: &str, key: &str) -> Result<Value> {
         let ack = self.chain_call("remove_member", json!({"database":id,"grantee":key}))?;
         ensure!(
             ack["renew_until_ms"].is_i64(),

@@ -129,6 +129,20 @@ impl Node {
     }
 
     pub(super) fn owner_grant(&self, cmd: &str, a: &Value) -> Result<Value> {
+        let person = string(a, "person")?;
+        if person == "any" {
+            // Refuse if a saved contact uses this name, so the old person grant
+            // cannot silently become public read.
+            let named = self
+                .people_list()?
+                .iter()
+                .any(|row| row["name"].as_str().is_some_and(|n| fold(n) == "any"));
+            ensure!(
+                !named,
+                "a saved contact is named any; use that person's node key, or rename the contact to grant public read"
+            );
+            return self.owner_grant_any(cmd, a);
+        }
         let review = self.review(a)?;
         let selector = string(a, "database")?;
         let database = self.selected(selector)?;
@@ -136,7 +150,7 @@ impl Node {
             can_manage(&database),
             "{selector} needs an owned whole-database share"
         );
-        let people = self.resolve_people(&[string(a, "person")?.to_owned()], true)?;
+        let people = self.resolve_people(&[person.to_owned()], true)?;
         let key = people.first().context("choose a verified person")?;
         let mut change =
             json!({"operation":"removePersonGrant","databaseId":database["id"],"nodeKey":key});
@@ -165,4 +179,141 @@ impl Node {
         result["applied"] = json!(apply);
         Ok(result)
     }
+
+    fn owner_grant_any(&self, cmd: &str, a: &Value) -> Result<Value> {
+        let remove = cmd == "grant remove";
+        if !remove {
+            ensure!(
+                circles::role_named(string(a, "role")?)? == "read",
+                "public read (any) allows only --role read"
+            );
+        }
+        let selector = string(a, "database")?;
+        let database = self.selected(selector)?;
+        ensure!(
+            can_manage(&database),
+            "{selector} needs an owned whole-database share"
+        );
+        let id = string(&database, "id")?;
+        let mut change = json!({"operation":"removePersonGrant","databaseId":id,"nodeKey":"any"});
+        if !remove {
+            change["operation"] = json!("setPersonGrant");
+            change["role"] = json!("read");
+        }
+        let _lock = self.circle_lock()?;
+        ensure!(
+            self.pending_edit(id)?.is_null(),
+            "finish the pending sharing update for the affected database before changing it again"
+        );
+        let config = self.configuration(id)?;
+        let (preview, ops, until_ms) = any_preview(&database, &change, &config, remove)?;
+        if a["apply"] != true {
+            let mut result = preview;
+            result["applied"] = json!(false);
+            return Ok(result);
+        }
+        ensure!(
+            a["token"].is_null() || a["token"] == preview["token"],
+            "sharing changed since the preview; review the changes again"
+        );
+        any_apply(self, &database, preview, &ops, until_ms, remove)
+    }
+}
+
+fn any_preview(
+    database: &Value,
+    change: &Value,
+    config: &Value,
+    remove: bool,
+) -> Result<(Value, Vec<Value>, Option<i64>)> {
+    let id = string(database, "id")?;
+    let members = array(config, "members")?;
+    let has_any = config["any"] == "read";
+    let now = now_ms();
+    let renewing = config["renewUntil"]["any"].as_i64().unwrap_or_default() > now;
+    let until_ms = config["grantEnds"]["any"].as_i64();
+    let tip = json!({"entryHash":config["entryHash"],"writerSeq":config["writerSeq"]});
+    let (ops, changes) = if remove {
+        ensure!(has_any, "this database has no public read grant");
+        let before = members
+            .iter()
+            .find(|m| m["nodeKey"] == "any")
+            .context("this database has no public read grant")?;
+        let ops = if renewing {
+            vec![json!({"op":"remove","nodeKey":"any"})]
+        } else {
+            vec![]
+        };
+        (
+            ops,
+            vec![json!({"nodeKey":"any","before":before,"after":Value::Null})],
+        )
+    } else {
+        let active = json!({"nodeKey":"any","role":"read","state":"active"});
+        let ops = if has_any && renewing {
+            vec![]
+        } else {
+            vec![json!({"op":"grant","nodeKey":"any","role":"read"})]
+        };
+        // Roster unchanged when public read is already active; a grant only restarts renewal.
+        let changes = if has_any {
+            vec![]
+        } else {
+            vec![json!({"nodeKey":"any","before":Value::Null,"after":active})]
+        };
+        (ops, changes)
+    };
+    let token = sha(&circles::encoded(&json!([change, tip, ops])));
+    let mut preview = json!({
+        "token":token,"subjectName":"any","change":change,
+        "contactNames":{"any":"any"},
+        "databases":[{"databaseId":id,"name":database["name"],
+            "entryHash":config["entryHash"],"writerSeq":config["writerSeq"],"changes":changes}]
+    });
+    if remove {
+        if let Some(end) = until_ms {
+            preview["untilMs"] = json!(end);
+        }
+    }
+    Ok((preview, ops, until_ms))
+}
+
+fn any_apply(
+    node: &Node,
+    database: &Value,
+    mut preview: Value,
+    ops: &[Value],
+    until_ms: Option<i64>,
+    remove: bool,
+) -> Result<Value> {
+    let id = string(database, "id")?;
+    if ops.is_empty() {
+        preview["applied"] = json!(true);
+        preview["databases"][0]["status"] = json!("confirmed");
+        if remove {
+            if let Some(end) = until_ms {
+                preview["untilMs"] = json!(end);
+                preview["databases"][0]["untilMs"] = json!(end);
+            }
+        }
+        return Ok(preview);
+    }
+    let receipt = if remove {
+        node.stop_renewal(id, "any")?
+    } else {
+        node.sign_grant(id, "any", "read")?
+    };
+    preview["applied"] = json!(true);
+    let mut row = json!({
+        "databaseId":id,"name":database["name"],"status":"confirmed",
+        "entryHash":receipt["entryHash"],"writerSeq":receipt["writerSeq"]
+    });
+    if remove {
+        row["untilMs"] = receipt["untilMs"].clone();
+        row["renewUntilMs"] = receipt["renewUntilMs"].clone();
+        preview["untilMs"] = receipt["untilMs"].clone();
+        preview["renewUntilMs"] = receipt["renewUntilMs"].clone();
+    }
+    preview["databases"] = json!([row]);
+    Ok(preview)
 }

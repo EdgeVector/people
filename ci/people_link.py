@@ -1,17 +1,19 @@
-"""Prove Deliver (grant#any read) with a People consent-code hand-off.
+"""Prove Deliver (grant#any read) through People CLI grant set/remove.
 
-People creates the database. The owner grants public read on the chain, mints
-a consent code (no LastDB Cloud share_link), and the reader accepts by pasting it.
-No snapshots. Grants only add, so this recipe proves the open path only.
+People creates the database. The owner grants public read with
+`people grant set DB any --role read`, mints a consent code (no LastDB Cloud
+share_link), and the reader accepts by pasting it. Then
+`people grant remove DB any` stops renewal and reports the grant end.
+No snapshots. No real-time wait for expiry.
 """
 
 import os
+import time
 
 from people_app import install, own_contact, people, write_owned
 from share_node import (
-    await_empty_grants, connect, declare, ensure_relay, grant_public_read,
-    hex32_id, keyed, no_cloud_account, note, proposal, refuse_proposal, report,
-    until, write_member,
+    await_empty_grants, connect, declare, ensure_relay, hex32_id, keyed,
+    no_cloud_account, note, proposal, refuse_proposal, report, until, write_member,
 )
 from support import require, run_operation
 
@@ -50,6 +52,60 @@ def prove_reader(reader, database, definition):
     report("The reader's writes were refused by the one write call.")
 
 
+def grant_any(publisher, database, contact):
+    """`people grant set DB any --role read`: public read. Only role read is allowed."""
+    people(publisher, "grant", "set", database, "any", "--role", "submit",
+           refusal=b"public read (any) allows only --role read")
+    saved = people(publisher, "person", "add", "any", "--node-key", contact["nodeKey"],
+                   "--contact", contact["path"])
+    require(saved.get("name") == "any", "link_any_contact_named")
+    people(publisher, "grant", "set", database, "any", "--role", "read",
+           refusal=b"a saved contact is named any")
+    removed = people(publisher, "person", "remove", contact["nodeKey"])
+    require(removed.get("removed") is True, "link_any_contact_removed")
+    preview = people(publisher, "grant", "set", database, "any", "--role", "read")
+    require(preview.get("applied") is False and isinstance(preview.get("token"), str)
+            and preview.get("change", {}).get("nodeKey") == "any", "link_any_grant_preview")
+    first = people(publisher, "grant", "set", database, "any", "--role", "read",
+                   "--apply", "--token", preview["token"])
+    require(first.get("applied") is True, "link_any_grant_apply")
+    # Idempotent: a second set while renewing leaves access the same.
+    again = people(publisher, "grant", "set", database, "any", "--role", "read")
+    require(again.get("applied") is False and again.get("databases", [{}])[0].get("changes") == [],
+            "link_any_grant_idempotent_preview")
+    second = people(publisher, "grant", "set", database, "any", "--role", "read",
+                    "--apply", "--token", again["token"])
+    require(second.get("applied") is True, "link_any_grant_idempotent_apply")
+    shown = people(publisher, "db", "show", database)["sharing"]
+    require(shown.get("any") == "read"
+            and any(row.get("nodeKey") == "any" and row.get("role") == "read"
+                    for row in shown.get("members") or []), "link_any_roster")
+    report("Granted public read with `people grant set %s any --role read` (idempotent)." % database)
+
+
+def remove_any(publisher, database):
+    """`people grant remove DB any`: renewal stops; print the observed grant end."""
+    preview = people(publisher, "grant", "remove", database, "any")
+    require(preview.get("applied") is False and isinstance(preview.get("token"), str)
+            and type(preview.get("untilMs")) is int, "link_any_remove_preview")
+    result = people(publisher, "grant", "remove", database, "any",
+                    "--apply", "--token", preview["token"])
+    at = int(time.time() * 1000)
+    require(result.get("applied") is True and type(result.get("untilMs")) is int
+            and type(result.get("renewUntilMs")) is int and result["renewUntilMs"] <= at,
+            "link_any_remove_apply")
+    view = people(publisher, "db", "show", database)["sharing"]
+    end = (view.get("grantEnds") or {}).get("any")
+    renew_until = (view.get("renewUntil") or {}).get("any")
+    # The fold keeps public read until the grant end; renewal is already stopped.
+    if type(end) is int:
+        require(end == result["untilMs"], "link_any_end_matches")
+    if type(renew_until) is int:
+        require(renew_until <= at, "link_any_renewal_stopped")
+    report("Stopped renewing public read; grant ends at %s (renewal stopped)." % result["untilMs"])
+    return result["untilMs"]
+
+
 def operation(programs, root, publisher, recipient):
     if revision := os.environ.get("PEOPLE_INSTALL_REVISION"):
         install(publisher, root, revision)
@@ -60,7 +116,9 @@ def operation(programs, root, publisher, recipient):
     connect(programs, publisher)
     await_empty_grants(publisher, database)
     ensure_relay(publisher, database)
-    grant_public_read(publisher, database)
+    reader_contact = root / "reader.contact"
+    grant_any(publisher, database, {"nodeKey": own_contact(recipient, reader_contact),
+                                   "path": str(reader_contact)})
     write_owned(publisher, database, note(AFTER, "after"))
     no_cloud_account(recipient)
     publisher_key = own_contact(publisher, root / "publisher.contact")
@@ -72,6 +130,7 @@ def operation(programs, root, publisher, recipient):
                       stdin=receipt["consent"])
     require(accepted.get("id") == database, "link_accept_database")
     prove_reader(recipient, database, definition)
+    remove_any(publisher, database)
 
 
 if __name__ == "__main__":

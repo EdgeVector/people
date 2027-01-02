@@ -42,7 +42,9 @@ error prints one `people:` line on standard error and exits non-zero.
 | `db retry [DB]` | Resume unfinished sharing updates |
 | `grant list [DB]` | Active grants |
 | `grant set DB PERSON --role ROLE` | Give one person their own grant on a whole-database share |
+| `grant set DB any --role read` | Grant public read (`grant#any`). Only `--role read` is allowed |
 | `grant remove DB PERSON` | Remove one person's own grant: renewal stops, access ends at its grant end |
+| `grant remove DB any` | Stop renewing public read; access lasts until the current grant end |
 | `invite DB PERSON [--out FILE]` | Mint a hand-off consent code after a chain grant |
 | `invite DB --open [--out FILE]` | Mint a Deliver consent code after `grant#any` |
 | `request submit`, `request status ID` | For apps: propose a sharing change, read its outcome |
@@ -50,9 +52,11 @@ error prints one `people:` line on standard error and exits non-zero.
 | `pick-database --intent read\|write [--database ID]` | List the databases an app can use, or select one. `write` lists received databases where the member may propose (`submit`) or publish directly (`write`) |
 | `check` | Check that the selected node speaks the exact LastDB API and app API versions before installation |
 
-`PERSON` is a saved contact's name (any case), or a node key. `person add` and
-`person rename` refuse a name that another contact has. `DB` is a database name or
-ID. `CIRCLE` is a circle name or ID.
+`PERSON` is a saved contact's name (any case), a node key, or the literal `any`
+for public read. If a saved contact is named `any`, grant that person by node
+key, or rename the contact, before using `any` for public read. `person add`
+and `person rename` refuse a name that another contact has. `DB` is a database
+name or ID. `CIRCLE` is a circle name or ID.
 
 ## Preview, then apply
 
@@ -197,7 +201,7 @@ What to know:
 ## Let people join from your iPhone or Mac app
 
 It is the same sharing, and the same link works in both: a phone can join what a web page shares.
-In Xcode, add `https://github.com/EdgeVector/people` at version `5.7.0` or later and import `LastDBPeople`. It
+In Xcode, add `https://github.com/EdgeVector/people` at version `5.7.1` or later and import `LastDBPeople`. It
 brings the LastDB SDK with it.
 
 ```swift

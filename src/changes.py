@@ -2,15 +2,20 @@
 
 import json
 import os
+import time
+from hashlib import sha256
 from uuid import NAMESPACE_URL, uuid5
 
+from circle_store import encoded
 from circles import role_named
 from lastdb import PeopleError
+from sharing import member_row
 
 
 # A new circle's ID comes from its name, so a preview and its apply agree.
 CIRCLE_IDS = uuid5(NAMESPACE_URL, "people/circle")
 RESOLUTIONS = {"keep": "keepDirect", "people": "usePeople"}
+PUBLIC_READ = "any"
 
 
 def same_circle(row, selector):
@@ -81,6 +86,8 @@ def circle_remove(app, selector, *, review=None, apply=False, token=None, defer=
 
 def grant_direct(app, operation, database, person, role, *, review=None, apply=False, token=None):
     """Give one person their own grant on an owned whole-database share. Grants only add."""
+    if public_read_selector(app, person):
+        return grant_any(app, database, role, remove=False, apply=apply, token=token)
     change = {"operation": operation, "databaseId": app.owned_whole(database)["id"],
               "nodeKey": app.resolve_people([person])[0], "role": role_named(role)}
     return app.sharing_requests.owner_change(change, review, apply=apply, token=token)
@@ -88,9 +95,98 @@ def grant_direct(app, operation, database, person, role, *, review=None, apply=F
 
 def grant_remove(app, database, person, *, review=None, apply=False, token=None):
     """Remove one person's own grant: LastDB stops renewal, and access ends at the current grant end."""
+    if public_read_selector(app, person):
+        return grant_any(app, database, None, remove=True, apply=apply, token=token)
     change = {"operation": "removePersonGrant", "databaseId": app.owned_whole(database)["id"],
               "nodeKey": app.resolve_people([person])[0]}
     return app.sharing_requests.owner_change(change, review, apply=apply, token=token)
+
+
+def public_read_selector(app, person):
+    """Literal `any` is public read, unless a saved contact already uses that name."""
+    if person != PUBLIC_READ:
+        return False
+    named = [row for row in app.people.address_book()
+             if row["display_name"].casefold() == PUBLIC_READ]
+    if named:
+        raise PeopleError("a saved contact is named any; use that person's node key, "
+                          "or rename the contact to grant public read")
+    return True
+
+
+def grant_any(app, database, role, *, remove, apply=False, token=None):
+    """Public read on grant#any through the People CLI (same LastDB grant path as person grants)."""
+    if not remove and role_named(role) != "read":
+        raise PeopleError("public read (any) allows only --role read")
+    row = app.owned_whole(database)
+    database_id = row["id"]
+    change = {"operation": "removePersonGrant", "databaseId": database_id, "nodeKey": PUBLIC_READ}
+    if not remove:
+        change = {**change, "operation": "setPersonGrant", "role": "read"}
+    with app.circles.lock():
+        if app.sharing.pending_edit(database_id):
+            raise PeopleError("finish the pending sharing update for the affected database before changing it again")
+        config = app.sharing.configuration(database_id)
+        preview, ops, until_ms = any_preview(row, change, config, remove=remove)
+        if not apply:
+            return {**preview, "applied": False}
+        if token not in (None, preview["token"]):
+            raise PeopleError("sharing changed since the preview; review the changes again")
+        return any_apply(app, row, preview, ops, until_ms, remove=remove)
+
+
+def any_preview(row, change, config, *, remove):
+    database_id = row["id"]
+    members = list(config["members"])
+    has_any = config.get("any") == "read"
+    now = int(time.time() * 1000)
+    renewing = (config.get("renewUntil") or {}).get(PUBLIC_READ, 0) > now
+    ends = config.get("grantEnds") or {}
+    tip = {key: config[key] for key in ("entryHash", "writerSeq") if key in config}
+    until_ms = ends.get(PUBLIC_READ) if type(ends.get(PUBLIC_READ)) is int else None
+    if remove:
+        if not has_any:
+            raise PeopleError("this database has no public read grant")
+        ops = [] if not renewing else [{"op": "remove", "nodeKey": PUBLIC_READ}]
+        before = next(member for member in members if member["nodeKey"] == PUBLIC_READ)
+        changes = [{"nodeKey": PUBLIC_READ, "before": before, "after": None}]
+    else:
+        ops = [] if has_any and renewing else [{"op": "grant", "nodeKey": PUBLIC_READ, "role": "read"}]
+        active = member_row(PUBLIC_READ, "read")
+        # Roster unchanged when public read is already active; a grant only restarts renewal.
+        changes = ([] if has_any else
+                   [{"nodeKey": PUBLIC_READ, "before": None, "after": active}])
+    fingerprint = sha256(encoded([change, tip, ops]).encode()).hexdigest()
+    preview = {
+        "token": fingerprint, "subjectName": PUBLIC_READ, "change": change,
+        "contactNames": {PUBLIC_READ: PUBLIC_READ},
+        "databases": [{"databaseId": database_id, "name": row.get("name"), **tip, "changes": changes}],
+    }
+    if until_ms is not None and remove:
+        preview["untilMs"] = until_ms
+    return preview, ops, until_ms
+
+
+def any_apply(app, row, preview, ops, until_ms, *, remove):
+    database_id = row["id"]
+    if not ops:
+        result = {**preview, "applied": True,
+                  "databases": [{**preview["databases"][0], "status": "confirmed"}]}
+        if remove and until_ms is not None:
+            result["untilMs"] = until_ms
+            result["databases"][0]["untilMs"] = until_ms
+        return result
+    if remove:
+        receipt = app.sharing.remove_member(database_id, PUBLIC_READ)
+        tip = {key: receipt[key] for key in ("entryHash", "writerSeq", "untilMs", "renewUntilMs")}
+        return {**preview, "applied": True, "untilMs": tip["untilMs"], "renewUntilMs": tip["renewUntilMs"],
+                "databases": [{"databaseId": database_id, "name": row.get("name"),
+                               "status": "confirmed", **tip}]}
+    receipt = app.sharing.grant(database_id, PUBLIC_READ, "read")
+    tip = {key: receipt[key] for key in ("entryHash", "writerSeq") if key in receipt}
+    return {**preview, "applied": True,
+            "databases": [{"databaseId": database_id, "name": row.get("name"),
+                           "status": "confirmed", **tip}]}
 
 
 def retry(app, database=None, review=None):

@@ -189,3 +189,9 @@ idle. Open with `adaptiveChecks: true`. The default stays off, so an app that do
 keeps today's timing. `sync` then takes `mailbox`: `auto`, `none`, `normal` or `sweep`, and
 returns `waiting` and `nextCheckMs`. `wake()` reads the mailbox now. Links, messages and records
 of People do not change. The Swift library is unchanged.
+
+## 5.7.1
+
+`people grant set DB any --role read` grants public read on an owned database, and
+`people grant remove DB any` stops renewing that grant. Only `--role read` is allowed for `any`.
+`invite --open` still only mints a Deliver consent code after `grant#any`. No LastDB change.

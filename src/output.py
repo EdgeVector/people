@@ -102,4 +102,6 @@ def change(value):
                                                 if "requestId" in value else "Rerun with --apply to make this change."))
         if "token" in value:
             lines.append(f"token: {value['token']}")
+    if type(value.get("untilMs")) is int:
+        lines.append(f"grant ends: {value['untilMs']}")
     return "\n".join(lines)

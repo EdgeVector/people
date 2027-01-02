@@ -85,6 +85,12 @@ impl Node {
         }
         if grants["any"] == "read" {
             members.push(json!({"nodeKey":"any","role":"read","state":"active"}));
+            if let Some(end) = grants["any_until_ms"].as_i64() {
+                ends["any"] = json!(end)
+            }
+            if let Some(end) = grants["any_renew_until_ms"].as_i64() {
+                renew["any"] = json!(end)
+            }
         }
         let mut row = json!({"databaseId":id,"members":members,"grantEnds":ends,
             "renewUntil":renew,"heads":heads,"relays":self.history(id,"relays")?["urls"]});

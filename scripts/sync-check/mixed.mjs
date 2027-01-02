@@ -27,7 +27,7 @@ await until(async () => (await web.asks()).some((one) => one.name === 'phone'));
 await web.allow('phone');
 await until(() => link);
 await web.join(link, 'web');
-await until(async () => (await web.joining()).state === 'joined');
+await until(async () => (await web.joining()).database);
 const theirs = (await web.joining()).database;
 await web.put(theirs, { web: 'from the page' });
 for (const database of [mine, theirs]) await until(async () => JSON.stringify(await web.list(database).catch(() => null)) === both);

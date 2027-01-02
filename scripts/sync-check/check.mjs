@@ -71,7 +71,7 @@ async function round(number, folder) {
       delete wanted[key];
     };
     const asked = (name) => until(`the owner sees ${name}`, async () => (await owner.asks()).some((one) => one.name === name));
-    const joined = (person) => until(`${person.name} is in`, async () => (await person.joining()).state === 'joined');
+    const joined = (person) => until(`${person.name} is in`, async () => (await person.joining()).database);
 
     // One link, two people at the same moment.
     const link = await owner.share(database, { accessMs: SHORT, page: 'https://app.example/list' });
@@ -201,11 +201,41 @@ async function one(number) {
     rmSync(folder, { recursive: true, force: true });
   }
 }
+/** Flag-on pass through the same page: request, yes, join, and both sides write. No idle wait. */
+async function adaptivePass() {
+  const folder = mkdtempSync(join(tmpdir(), 'people-sync-check-adaptive-'));
+  const times = { fast: 200, idle: 2000, hiddenIdle: 3000 };
+  const owner = await new Person('owner', folder, relay, { adaptiveChecks: true, checkTimes: times }).open();
+  const guest = await new Person('guest', folder, relay, { adaptiveChecks: true, checkTimes: times }).open();
+  try {
+    const database = await owner.create('adaptive-list');
+    await owner.put(database, { start: 'ready' });
+    const link = await owner.share(database, {});
+    const from = Date.now();
+    await guest.join(link, 'Guest');
+    await until('adaptive: the owner sees the request', async () => (await owner.asks()).some((one) => one.name === 'Guest'));
+    console.log(`adaptive checks: request in ${Date.now() - from} ms`);
+    await owner.allow('Guest');
+    await until('adaptive: the guest joined', async () => (await guest.joining()).database);
+    console.log(`adaptive checks: join in ${Date.now() - from} ms`);
+    await owner.put(database, { 'from-owner': 'one' });
+    await until('adaptive: the guest sees the owner’s move', async () => (await guest.list(database))['from-owner'] === 'one');
+    await guest.put(database, { 'from-guest': 'two' });
+    await until('adaptive: the owner sees the guest’s move', async () => (await owner.list(database))['from-guest'] === 'two');
+    console.log(`adaptive checks: both moves in ${Date.now() - from} ms`);
+  } finally {
+    await owner.end().catch(() => {});
+    await guest.end().catch(() => {});
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 const ends = [];
 for (let next = 1; next <= Number(rounds); next += Number(atOnce)) {
   const group = Array.from({ length: Math.min(Number(atOnce), Number(rounds) - next + 1) }, (_, i) => one(next + i));
   ends.push(...await Promise.allSettled(group));
 }
+ends.push(...await Promise.allSettled([adaptivePass()]));
 const failed = ends.flatMap((end, i) => (end.status === 'rejected' ? [`round ${i + 1}: ${end.reason.stack}`] : []));
 if (failed.length) {
   console.error(failed.join('\n'));

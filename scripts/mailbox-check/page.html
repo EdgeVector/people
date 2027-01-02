@@ -1,0 +1,65 @@
+<!doctype html>
+<title>One person of the mailbox check</title>
+<script type="module">
+  import { openPeople } from '/web/index.mjs';
+  import { openLastDB } from '/web/node.mjs';
+
+  const SCHEMA = 'people-check/Entry';
+  const setup = [{ app_id: 'people-check', schema: {
+    name: SCHEMA, descriptive_name: 'Entry', purpose_statement: 'One entry of the mailbox check.',
+    record_keys: { primary: { kind: 'hash' } }, fields: { text: { type: 'string', description: 'What the entry says.' } },
+  } }];
+  const ask = async (request) => {
+    const reply = await node.call(request);
+    if (reply.error !== undefined) throw new Error(reply.error);
+    return reply.ok;
+  };
+  const at = (database, hash) => ({ database, schema: SCHEMA, hash });
+  let node, people, joining = { state: 'none' };
+  const asks = [];
+
+  window.app = {
+    async start(where) {
+      node = await openLastDB({ relay: location.origin, ...where });
+      people = await openPeople(node, {
+        app: 'people-check',
+        every: where.every ?? 250,
+        adaptiveChecks: !!where.adaptiveChecks,
+        checkTimes: where.checkTimes,
+      });
+      people.onAsk((one) => asks.push(one));
+    },
+    share: (database, options) => people.share(database, options),
+    asks: () => asks.map(({ name, note, key }) => ({ name, note, key })),
+    allow: (name) => asks.findLast((one) => one.name === name).allow(),
+    create: async (name) => (await ask({ op: 'create_database', name, setup })).id,
+    key: () => people.key,
+    join(link, name) {
+      joining = { state: 'asking' };
+      people.join(link, { name, note: `from ${name}`, onState: (state) => { if (joining.state !== 'joined') joining = { state }; } })
+        .then((done) => { joining = { state: 'joined', ...done }; }, (error) => { joining = { state: error.code || 'failed', error: error.message }; });
+    },
+    joining: () => joining,
+    holds: async (database) => (await ask({ op: 'databases' })).some((held) => held.id === database),
+    put: (database, entries) => Promise.all(Object.entries(entries).map(([hash, text]) => ask({ op: 'put_record', ...at(database, hash), record: { text } }))),
+    async list(database) {
+      const keys = await ask({ op: 'list_records', database, schema: SCHEMA });
+      const rows = await Promise.all(keys.map(async ({ hash }) => [hash, (await ask({ op: 'get_record', ...at(database, hash) }))?.record.text]));
+      return Object.fromEntries(rows.filter(([, text]) => text !== undefined).sort());
+    },
+    sync: (options) => people.sync(options),
+    wake: () => people.wake(),
+    hide() {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    },
+    show() {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+    },
+    trouble: () => people.trouble,
+  };
+  window.ready = true;
+</script>

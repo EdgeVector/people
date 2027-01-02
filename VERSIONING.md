@@ -181,3 +181,11 @@ build of 5.6.0 cannot register a new database there. The Swift library needs Las
 0.2.3 for the same reason. Somebody who is removed gets nothing that is written after their access
 ends, and a device that was away for long keeps what was written on it. No interface, link, message
 or record of People changes.
+
+## 5.7.0
+
+The web library can check the mailbox often only while a reply is expected, and rarely when
+idle. Open with `adaptiveChecks: true`. The default stays off, so an app that does not pass it
+keeps today's timing. `sync` then takes `mailbox`: `auto`, `none`, `normal` or `sweep`, and
+returns `waiting` and `nextCheckMs`. `wake()` reads the mailbox now. Links, messages and records
+of People do not change. The Swift library is unchanged.

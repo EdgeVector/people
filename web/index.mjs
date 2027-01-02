@@ -5,6 +5,7 @@
 // asks leaves a sealed request in the relay's mailbox, at an address made from that secret.
 // The owner's yes is a grant to that person's node and a sealed answer with the read link.
 // Everything this library remembers is in the LastDB of the person it belongs to.
+import { Checks } from './checks.mjs';
 import { Guest } from './guest.mjs';
 import { Owner } from './owner.mjs';
 import { Desk, PeopleError, readLink } from './shared.mjs';
@@ -21,24 +22,29 @@ export async function openPeople(node, options) {
 }
 
 export class People {
-  #desk; #owner; #guest; #every;
+  #desk; #owner; #guest; #every; #checks;
   #line = Promise.resolve(); #timer = 0; #closed = false;
   #told = new Set(); #askers = new Set(); #changers = new Set(); #wakes = new Set();
   // How far this app has heard of the changes of each database.
   #heard = new Map();
+  #onVisible = () => this.#visible();
   /** What went wrong in the last sync, or an empty string. The next one tries again. */
   trouble = '';
 
-  constructor(node, { app, every = 2000 } = {}) {
+  constructor(node, { app, every = 2000, adaptiveChecks = false, checkTimes } = {}) {
     if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(app ?? '')) throw new TypeError('app is lower-case letters, digits and hyphens');
     this.#desk = new Desk(node, app);
     this.#owner = new Owner(this.#desk);
     this.#guest = new Guest(this.#desk);
     this.#every = every;
+    this.#checks = adaptiveChecks ? new Checks(checkTimes) : null;
   }
 
   async start() {
     await this.#desk.open();
+    if (this.#checks && globalThis.document) document.addEventListener('visibilitychange', this.#onVisible);
+    // A join that is still waiting after a reload keeps looking from when that request was sent.
+    if (this.#checks) this.#checks.restore(await this.#guest.pendingSince());
     this.#next(0);
   }
 
@@ -46,7 +52,13 @@ export class People {
 
   // ---------------- the owner ----------------
 
-  share(database, options) { return this.#alone(() => this.#owner.share(database, options)); }
+  share(database, options) {
+    return this.#alone(async () => {
+      const link = await this.#owner.share(database, options);
+      this.#expect();
+      return link;
+    });
+  }
   stopSharing(database) { return this.#alone(() => this.#owner.stop(database)); }
   people(database) { return this.#owner.people(database); }
 
@@ -74,6 +86,7 @@ export class People {
     const { database } = parts;
     if (parts.owner === this.key) return { database, role: 'owner' };
     await this.#alone(() => this.#guest.begin(parts, name, note));
+    this.#expect();
     this.#next(0);
     for (let said = ''; ;) {
       if (this.#closed) throw new PeopleError('stopped', 'sharing was closed');
@@ -108,12 +121,21 @@ export class People {
   /**
    * Sync every database, for `budgetMs` at most while there is more to do, and send and answer
    * requests. Being offline does not reject: the result says how each database ended.
+   * With adaptive checks, `mailbox` is `auto` (the default), `none`, `normal` or `sweep`.
    */
-  sync({ budgetMs = BUDGET } = {}) { return this.#alone(() => this.#turn(budgetMs)); }
+  sync({ budgetMs = BUDGET, mailbox } = {}) { return this.#alone(() => this.#turn(budgetMs, mailbox)); }
+
+  /** Read the mailbox now. With adaptive checks off, this is the same as `sync`. */
+  wake() {
+    this.#checks?.seen();
+    this.#next(0);
+    return this.sync({ mailbox: this.#checks ? 'normal' : undefined });
+  }
 
   close() {
     this.#closed = true;
     clearTimeout(this.#timer);
+    if (this.#checks && globalThis.document) document.removeEventListener('visibilitychange', this.#onVisible);
     this.#wake();
     return this.#line;
   }
@@ -123,11 +145,31 @@ export class People {
     if (this.#closed || !this.#every) return;
     this.#timer = setTimeout(async () => {
       await this.sync().catch((error) => { this.trouble = String(error.message); });
-      this.#next(globalThis.document?.hidden ? Math.max(this.#every, 30000) : this.#every);
+      this.#next(this.#wait());
     }, ms);
   }
 
-  async #turn(budgetMs) {
+  #wait() {
+    const hidden = globalThis.document?.hidden;
+    const sync = hidden ? Math.max(this.#every, 30000) : this.#every;
+    if (!this.#checks) return sync;
+    return Math.min(sync, this.#checks.wait());
+  }
+
+  #expect() {
+    this.#checks?.expect();
+    this.#next(0);
+  }
+
+  #visible() {
+    if (!this.#checks) return;
+    this.#checks.hidden = document.visibilityState === 'hidden';
+    if (this.#checks.hidden) return;
+    this.#checks.seen();
+    this.#next(0);
+  }
+
+  async #turn(budgetMs, mailbox) {
     let trouble = '';
     let wrote = false;
     let report = { databases: [], next_in_ms: BUDGET };
@@ -146,8 +188,34 @@ export class People {
       return false;
     });
     await sync(budgetMs);
-    await attempt(() => this.#owner.turn(attempt));
-    await attempt(() => this.#guest.turn(attempt));
+    const plan = this.#mail(mailbox);
+    if (plan) {
+      const before = (await this.#owner.asking()).length + (await this.#guest.waiting()).length;
+      let mailOk = true;
+      const mark = async (work) => {
+        try {
+          await work();
+          return true;
+        } catch (error) {
+          trouble = String(error.message);
+          mailOk = false;
+          return false;
+        }
+      };
+      if (await this.#owner.turn(mark, this.#checks ? plan : undefined) === false) mailOk = false;
+      if (await this.#guest.turn(mark, this.#checks ? plan : undefined) === false) mailOk = false;
+      // A failed read stays due, so a blip on page open does not wait out the idle interval.
+      if (mailOk) this.#checks?.did(plan);
+      else this.#checks?.seen();
+      const after = (await this.#owner.asking()).length + (await this.#guest.waiting()).length;
+      // A request that arrived is work for the owner, not a reason to keep looking every second.
+      // An answer that arrived ends that guest's wait. Other waits keep the fast window.
+      if (before > 0 && after === 0) this.#checks?.rest();
+      if (after > before) this.#checks?.seen();
+    } else {
+      // Answers already decided still go out, even when this turn does not read the mailbox.
+      await attempt(() => this.#owner.turn(attempt, { sweep: false, previous: false, sendOnly: true }));
+    }
     if (wrote) await sync(0);
     let changed = [];
     await attempt(async () => { changed = await this.#news(); });
@@ -157,7 +225,24 @@ export class People {
     const held = report.databases.find((one) => one.outcome !== 'ok' && one.outcome !== 'payment_required');
     this.trouble = trouble || (held ? held.reason || held.outcome : '');
     this.#wake();
-    return { databases: report.databases, nextInMs: report.next_in_ms, trouble: this.trouble };
+    const result = { databases: report.databases, nextInMs: report.next_in_ms, trouble: this.trouble };
+    if (this.#checks) {
+      result.waiting = await this.#guest.waiting();
+      result.nextCheckMs = this.#checks.wait();
+    }
+    return result;
+  }
+
+  #mail(mailbox) {
+    if (!this.#checks) return { sweep: Date.now() - this.#owner.sweptAt > 10 * 60 * 1000, previous: true, older: true };
+    if (mailbox === 'none') return null;
+    if (mailbox === 'sweep') {
+      this.#checks.seen();
+      return { ...this.#checks.plan(), sweep: true, previous: true, older: true };
+    }
+    if (mailbox === 'normal') this.#checks.seen();
+    if (mailbox !== 'normal' && mailbox !== 'sweep' && !this.#checks.due()) return null;
+    return this.#checks.plan();
   }
 
   // The databases with records this app has not heard of.

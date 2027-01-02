@@ -83,7 +83,14 @@ export interface Synced {
   nextInMs: number;
   /** The first thing that went wrong, for a log, or an empty string. */
   trouble: string;
+  /** With `adaptiveChecks`, requests of this person that still have no answer. */
+  waiting?: { database: string; link: string; name: string; state: string }[];
+  /** With `adaptiveChecks`, when the next mailbox read is due, in milliseconds. */
+  nextCheckMs?: number;
 }
+
+/** What a `sync` does with the mailbox when `adaptiveChecks` is on. Default `auto`. */
+export type MailboxCheck = 'auto' | 'none' | 'normal' | 'sweep';
 
 export class People {
   private constructor();
@@ -122,7 +129,9 @@ export class People {
    * `every` is 0. A database that has more to do goes on for up to `budgetMs`, by default 5000. Being offline
    * does not reject: the result says how each database ended.
    */
-  sync(options?: { budgetMs?: number }): Promise<Synced>;
+  sync(options?: { budgetMs?: number; mailbox?: MailboxCheck }): Promise<Synced>;
+  /** Read the mailbox now. With `adaptiveChecks` off, this is the same as `sync`. */
+  wake(): Promise<Synced>;
   /** Stop the background work. The node stays open. */
   close(): Promise<void>;
 }
@@ -132,7 +141,14 @@ export class People {
  * time between two syncs in milliseconds, by default 2000. With 0, nothing syncs until you call
  * `sync`, so your app chooses when, and `join` resolves after a `sync` that brought the answer.
  */
-export function openPeople(node: LastDBNode, options: { app: string; every?: number }): Promise<People>;
+export function openPeople(node: LastDBNode, options: {
+  app: string;
+  every?: number;
+  /** Off by default. When on, mailbox reads are frequent only while a reply is expected. */
+  adaptiveChecks?: boolean;
+  /** Shorter waits for a proof. Leave this out in an app. */
+  checkTimes?: Record<string, number>;
+}): Promise<People>;
 
 /** The parts of a share link, found in any text that has one, or null. */
 export function readLink(text: string): { owner: string; database: string; secret: string } | null;

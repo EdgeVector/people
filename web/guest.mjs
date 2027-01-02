@@ -47,17 +47,27 @@ export class Guest {
       .map((join) => ({ database: join.database, link: writeLink(join), name: join.name, state: join.state }));
   }
 
+  /** When the oldest waiting join of this app was sent, or 0 if none is waiting. */
+  async pendingSince() {
+    const joins = (await this.desk.all('join:')).filter((join) => open(join) && join.app === this.desk.app);
+    if (!joins.length) return 0;
+    return Math.min(...joins.map((join) => join.sentAt || Date.now()));
+  }
+
   async stop(database) {
     const join = await this.desk.read(noteOf(database));
     if (open(join)) await this.desk.write(noteOf(database), { ...join, state: 'stopped' });
   }
 
-  async turn(attempt) {
+  async turn(attempt, plan) {
+    let well = true;
     for (const join of await this.desk.all('join:')) {
       if (join.app !== this.desk.app) continue;
-      if (join.state === 'asking') await attempt(() => this.ask(join));
-      if (join.state === 'waiting') await attempt(() => this.hear(join));
+      // hear() returns false when the answer is not there yet: that is a finished look, not a failed one.
+      if (join.state === 'asking') well = await attempt(() => this.ask(join)) && well;
+      if (join.state === 'waiting') well = await attempt(async () => { await this.hear(join, plan); }) && well;
     }
+    return well;
   }
 
   // Leave the request in the first free place.
@@ -107,12 +117,14 @@ export class Guest {
   }
 
   // Look for the owner's answer. True when this node now has the database.
-  async hear(join) {
+  async hear(join, plan) {
     const { desk } = this;
     const waited = Date.now() - join.sentAt;
-    if (waited > EAGER && Date.now() - (join.lookedAt || 0) < 30000) return false;
+    // Adaptive checks already decide how often this runs, so the old 30 s pause stays off.
+    if (!plan && waited > EAGER && Date.now() - (join.lookedAt || 0) < 30000) return false;
     let answer = null;
-    for (const slot of join.slots) {
+    const slots = plan && !plan.older ? join.slots.slice(-1) : join.slots;
+    for (const slot of slots) {
       const address = await desk.call({ op: 'contact_address', contact: join.owner, slot });
       const object = await desk.call({ op: 'mailbox_get', address });
       if (!object) continue;

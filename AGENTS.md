@@ -12,31 +12,20 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   The daemon does not run a People invitation worker. VectorPlace owns a
   foreground worker process group for its server lifetime; CLI callers run
   `people invitation process --watch`. Keep legacy consent commands for existing installs.
-- The private LastDB Cloud main-only mailbox proof runs `ci/people_invitations.py`
-  at an exact reviewed People source. It uses three fresh
-  synthetic identities: one enrolled publisher and two accountless recipients.
-  It proves private request/reply, ordinary submit writes and a later replace,
-  creator/extension refusals, single use, cancellation and worker recovery.
-  The private workflow supplies `LASTDB_CI_PUBLISHER_PROVISION`; the shared
-  `ci/lib/people_paid_publisher.py` context calls `provision ACCOUNT` after
-  enrollment and always `cleanup ACCOUNT` in finally. No paid credential or
-  role belongs in public People CI. Keep it bounded and opt-in; reference_relay
-  gains no billing/cloud service code. Never retain invitation or join material.
-  Its CI-only `LASTDB_CI_APP_ENVIRONMENT` target defaults to `dev`; `prod`
-  requires that trusted private main context and `RELAY_URL` exactly equal to
-  the selected native source's compiled PROD origin. The shared
-  `ci/lib/people_app_environment.py` validates a complete mailbox profile and
-  forbids ambient native routing overrides. Publisher enrollment uses normal
-  native self-serve connect for that target; recipients stay accountless.
-  This target never changes the legacy DEV-only sharing entry points.
-  The trusted private main context requires a non-People `EdgeVector/` workflow on `refs/heads/main`.
-  The existing AWS role remains the authority; target/origin checks still apply.
-  Selected-source endpoint profiles use `cloud_api`; there is no alias and
-  no URL fallback.
-  Post-cleanup signed runtime qualification sets
-  `LASTDB_CI_REQUIRE_PAID_TARGET_GUARD=1` to require the real opposite-target
-  paid voucher/upload refusals. Foundation source-handoff runs leave it off
-  and explicitly report that qualification as deferred, not passed.
+- LastDB Cloud retired its private People invitation proof workflow in
+  [lastdb-infra#1231](https://github.com/EdgeVector/lastdb-infra/pull/1231)
+  at Tom's direction. Historical
+  [run 48837439832](https://github.com/EdgeVector/lastdb-infra/actions/runs/48837439832)
+  passed, but does not establish current invitation behavior. The retained
+  `ci/people_invitations.py` and helpers do not imply that a private Cloud
+  workflow currently runs them. No paid credential or role belongs in public
+  People CI; keep `reference_relay` free of billing/cloud service code and
+  never retain invitation or join material.
+  If the retained helpers are used, keep paid provisioning bounded and opt-in,
+  with cleanup even after failure. Preserve their trusted private main,
+  target/origin and native routing checks; the AWS role is the authorization
+  boundary. A run without the paid target guard must report that qualification
+  as deferred, not passed.
 
 - People 2.0 makes and checks contacts itself (`src/contact.py`, command
   `people contact [--out FILE]`). The contact text is `people-contact-v1.` plus

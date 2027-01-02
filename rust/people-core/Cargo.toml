@@ -1,6 +1,6 @@
 [package]
 name = "people-core"
-version = "5.7.0"
+version = "5.7.1"
 edition = "2021"
 license = "Apache-2.0"
 description = "Rust People domain core with the existing LastDB schema contract."

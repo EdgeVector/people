@@ -225,7 +225,8 @@ provisioning by the original local name. An owner can choose an existing
 incomplete setup by its ID and pass `finishExisting: true` to install missing
 schemas after checking compatibility.
 
-Grant access with a circle or `people grant set` before sealing. Then
+Grant access with a circle, `people grant set`, or `people grant set DB any --role read`
+for public read before sealing. Then
 `people.inviteReader(database, { name, nodeKey, contactPath })` or
 `people.sealInvitation(databaseId, nodeKey)` returns a People consent code.
 `contactPath` is a contact file the recipient made with `people contact --out PATH`.

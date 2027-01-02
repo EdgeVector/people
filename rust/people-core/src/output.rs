@@ -195,5 +195,8 @@ fn change(v: &Value) -> String {
             lines.push(format!("token: {}", cell("", token)))
         }
     }
+    if let Some(end) = v.get("untilMs").filter(|n| n.is_i64() || n.is_u64()) {
+        lines.push(format!("grant ends: {}", cell("", end)));
+    }
     lines.join("\n")
 }

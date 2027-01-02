@@ -17,7 +17,7 @@ APPLY = (
 )
 RESOLVE = flag("--resolve", action="append", metavar="DATABASE:PERSON=keep|people",
                help="Keep a grant made outside People as a direct grant, or apply People's grant")
-PERSON = flag("person", help="Saved contact name, or node key")
+PERSON = flag("person", help="Saved contact name, node key, or `any` for public read")
 DEFER = flag("--defer-conflicts", action="store_true",
              help="With --apply, leave a database with an unresolved outside grant pending for `db retry`")
 DATABASE = flag("database", help="Database name or ID")
@@ -75,11 +75,11 @@ COMMANDS = {
         "retry": ("Resume unfinished sharing updates", (
             flag("database", nargs="?", help="Database name or ID. Default: all"), RESOLVE)),
     }),
-    "grant": ("Access for one person on one database", {
+    "grant": ("Access for one person on one database, or public read with `any`", {
         "list": ("List active grants", (flag("database", nargs="?", help="Database name or ID. Default: all"),)),
-        "set": ("Give one person their own grant on a whole-database share", (
+        "set": ("Give one person their own grant, or public read with `any --role read`", (
             DATABASE, PERSON, ROLE, RESOLVE, *APPLY)),
-        "remove": ("Remove one person's own grant: renewal stops and access ends at its grant end", (
+        "remove": ("Stop renewing one person's grant or public read (`any`); access ends at its grant end", (
             DATABASE, PERSON, RESOLVE, *APPLY)),
     }),
     "invite": ("Mint a hand-off consent code after a chain grant", (

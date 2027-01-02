@@ -144,7 +144,11 @@ def owner_grant(node, database, grantee, role, length_ms=OUTSIDE_GRANT_LENGTH_MS
 
 
 def grant_public_read(node, database):
-    """Deliver mode: grant#any read on the signed chain."""
+    """Deliver mode: grant#any read on the signed chain (owner socket).
+
+    Prefer `people grant set DB any --role read` from recipes; this helper remains
+    for owner-socket probes that are not going through the People CLI.
+    """
     return owner_grant(node, database, "any", "read")
 
 

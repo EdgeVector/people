@@ -79,14 +79,20 @@ def member_row(node_key, role):
 
 def grant_ends(reply):
     """Each member's grant end (`until_ms`) from the folded chain grants."""
-    return {row["signer"]: row["until_ms"] for row in reply["members"]
+    ends = {row["signer"]: row["until_ms"] for row in reply["members"]
             if isinstance(row.get("signer"), str) and type(row.get("until_ms")) is int}
+    if reply.get("any") == "read" and type(reply.get("any_until_ms")) is int:
+        ends["any"] = reply["any_until_ms"]
+    return ends
 
 
 def renewing(reply):
     """Each member's renew-until (`renew_until_ms`) from the folded chain grants."""
-    return {row["signer"]: row["renew_until_ms"] for row in reply["members"]
+    ends = {row["signer"]: row["renew_until_ms"] for row in reply["members"]
             if isinstance(row.get("signer"), str) and type(row.get("renew_until_ms")) is int}
+    if reply.get("any") == "read" and type(reply.get("any_renew_until_ms")) is int:
+        ends["any"] = reply["any_renew_until_ms"]
+    return ends
 
 
 def members_from_grants(reply):

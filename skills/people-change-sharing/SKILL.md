@@ -6,9 +6,9 @@ description: "Create or inspect a share and change People circle or direct grant
 # Change sharing
 
 1. Resolve the database ID and each contact's node key. If the user asks to create a database, `people db create "$name" --org` creates an empty organization database, and `people db create "$name" --app "$app_id"` creates a share with an installed app's schemas in place. Otherwise a content app's setup must declare its schemas before inviting members.
-2. For existing grants, preview `people grant set "$database_id" "$person" --role "$role"` or a `people circle set` with the requested members and links. Read the whole preview, including the stronger roles from other grant sources.
+2. For existing grants, preview `people grant set "$database_id" "$person" --role "$role"` or a `people circle set` with the requested members and links. Read the whole preview, including the stronger roles from other grant sources. For public read, preview `people grant set "$database_id" any --role read` (only `read` is allowed for `any`).
 3. Apply the authorized preview with the same arguments plus `--apply --token "$token"`. Use `read` for viewing, `submit` for proposals or eligible own-record changes, and `write` for direct writes. A grant applies to the whole database. For an unfinished update, inspect the state and use `people db retry "$database_id"` to resume it.
-4. Verify the result with `people db show "$database_id"` and `people grant list "$database_id"`. Grant removal stops renewal. Report the observed access end rather than claiming immediate removal.
+4. Verify the result with `people db show "$database_id"` and `people grant list "$database_id"`. Grant removal stops renewal (`people grant remove "$database_id" any` for public read). Report the observed access end (`untilMs`) rather than claiming immediate removal.
 
 ## App requests
 

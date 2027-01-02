@@ -47,6 +47,13 @@ export class Guest {
       .map((join) => ({ database: join.database, link: writeLink(join), name: join.name, state: join.state }));
   }
 
+  /** When the oldest waiting join of this app was sent, or 0 if none is waiting. */
+  async pendingSince() {
+    const joins = (await this.desk.all('join:')).filter((join) => open(join) && join.app === this.desk.app);
+    if (!joins.length) return 0;
+    return Math.min(...joins.map((join) => join.sentAt || Date.now()));
+  }
+
   async stop(database) {
     const join = await this.desk.read(noteOf(database));
     if (open(join)) await this.desk.write(noteOf(database), { ...join, state: 'stopped' });

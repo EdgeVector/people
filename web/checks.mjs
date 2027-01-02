@@ -37,6 +37,13 @@ export class Checks {
     this.wake = true;
   }
 
+  /** A join restored after a reload: keep the wait from when that request was sent. */
+  restore(at) {
+    if (!(at > 0)) return;
+    this.expectedAt = this.expectedAt ? Math.min(this.expectedAt, at) : at;
+    this.wake = true;
+  }
+
   /** Page open, tab visible, or the app asked: the next turn reads the mailbox. */
   seen() { this.wake = true; }
 

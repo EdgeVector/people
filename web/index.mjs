@@ -43,8 +43,8 @@ export class People {
   async start() {
     await this.#desk.open();
     if (this.#checks && globalThis.document) document.addEventListener('visibilitychange', this.#onVisible);
-    // A join that is still waiting after a reload keeps looking often, as it did before the page closed.
-    if (this.#checks && (await this.#guest.waiting()).length) this.#checks.expect();
+    // A join that is still waiting after a reload keeps looking from when that request was sent.
+    if (this.#checks) this.#checks.restore(await this.#guest.pendingSince());
     this.#next(0);
   }
 

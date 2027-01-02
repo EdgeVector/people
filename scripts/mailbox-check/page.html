@@ -36,7 +36,7 @@
     key: () => people.key,
     join(link, name) {
       joining = { state: 'asking' };
-      people.join(link, { name, note: `from ${name}`, onState: (state) => { joining = { state }; } })
+      people.join(link, { name, note: `from ${name}`, onState: (state) => { if (joining.state !== 'joined') joining = { state }; } })
         .then((done) => { joining = { state: 'joined', ...done }; }, (error) => { joining = { state: error.code || 'failed', error: error.message }; });
     },
     joining: () => joining,

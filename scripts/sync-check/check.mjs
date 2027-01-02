@@ -71,7 +71,7 @@ async function round(number, folder) {
       delete wanted[key];
     };
     const asked = (name) => until(`the owner sees ${name}`, async () => (await owner.asks()).some((one) => one.name === name));
-    const joined = (person) => until(`${person.name} is in`, async () => (await person.joining()).state === 'joined');
+    const joined = (person) => until(`${person.name} is in`, async () => (await person.joining()).database);
 
     // One link, two people at the same moment.
     const link = await owner.share(database, { accessMs: SHORT, page: 'https://app.example/list' });
@@ -214,7 +214,7 @@ async function adaptiveJoin() {
     await guest.join(link, 'Guest');
     await until('adaptive: the owner sees the request', async () => (await owner.asks()).some((one) => one.name === 'Guest'));
     await owner.allow('Guest');
-    await until('adaptive: the guest joined', async () => (await guest.joining()).state === 'joined');
+    await until('adaptive: the guest joined', async () => (await guest.joining()).database);
     console.log(`adaptive checks: join in ${Date.now() - from} ms`);
   } finally {
     await owner.end().catch(() => {});

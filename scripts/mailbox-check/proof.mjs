@@ -76,7 +76,7 @@ async function joinGame(owner, guest, label) {
   const sawAsk = Date.now() - askedAt;
   const allowedAt = Date.now();
   await owner.call('allow', 'Guest');
-  await until(`${label}: guest joined`, async () => (await guest.call('joining')).state === 'joined');
+  await until(`${label}: guest joined`, async () => (await guest.call('joining')).database);
   const joined = Date.now() - allowedAt;
   await owner.call('put', database, { move: 'owner-1' });
   const moveAt = Date.now();
@@ -147,7 +147,7 @@ try {
     await until('owner sees the late request', async () => (await owner.call('asks')).some((one) => one.name === 'Late'), 15000);
     report.lateAskMs = Date.now() - lateAt;
     await owner.call('allow', 'Late');
-    await until('late guest joined', async () => (await guest.call('joining')).state === 'joined');
+    await until('late guest joined', async () => (await guest.call('joining')).database);
 
     await owner.call('hide');
     await guest.call('hide');

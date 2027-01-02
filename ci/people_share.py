@@ -9,24 +9,23 @@ short grant period (`SHORT_GRANT`) is a fixed wait. The albums leg also proves
 import fcntl
 import json
 import os
-import uuid
 
+from direct_nodes import database_text, node_evidence, sync_text
+from grant_probe import grant_403_for_node
 from last_social import prove_last_social
 from people_app import (SETUP, expect_setup_offline, install, observe_access,
                         open_content_apps, own_contact, pick, read_album, read_records, report_content_flow, sdk,
                         people, write_owned)
 from share_node import connect, ensure_relay, hex32_id, refuse_proposal, write_member
 from share_photo import prove_shared_photo
-from support import OperationError, require, retry, run_operation, summary
+from support import OperationError, failure, require, retry, run_operation, summary
 
 
 SCHEMA = "social/Album"
 ALBUMS = ("Before sharing", "While shared")
-# Per-run name: People refuses a second contact with one name, and the personal
-# database can sync contacts that an earlier run saved.
+# Per-run name: People refuses duplicate contact names after personal-DB sync.
 READER_NAME = "Ana-%s-%s" % (os.environ.get("GITHUB_RUN_ID", "local"), os.environ.get("GITHUB_RUN_ATTEMPT", "0"))
-# The role-check grant period is short so the run can watch the grant end after
-# `grant remove`. The owner's node renews it until then.
+# Short role-check grant period so the run can observe expiry after `grant remove`.
 PART = os.environ.get("SHARE_PART", "albums")
 SHORT_GRANT = "4m"
 SHORT_GRANT_S = 240
@@ -54,32 +53,39 @@ def wait_for_album(node, database, index, *, seconds=150):
     stage = f"people_album_{index}"
 
     def load():
-        sample = {}
+        sample, state = {}, None
         try:
-            rows = album(node, database, index)
-            sample["rows"] = rows
-            sample["count"] = len(rows) if isinstance(rows, list) else None
+            listed = (node.call("/api/v2/databases") or {}).get("databases") or []
+            row = next((r for r in listed if isinstance(r, dict) and r.get("id") == database), None)
+            state = row.get("state") if isinstance(row, dict) else "absent"
+            sample["state"] = state
         except Exception as error:
-            sample["read"] = "%s:%s" % (type(error).__name__, error)
+            sample["databases"] = f"{type(error).__name__}:{error}"
+        if state == "ready":
+            try:
+                rows = album(node, database, index)
+                sample["rows"] = rows
+                sample["count"] = len(rows) if isinstance(rows, list) else None
+            except OperationError as error:
+                detail = failure(error).get("detail")
+                sample["read"] = f"OperationError:{error}:{detail}" if detail else f"OperationError:{error}"
+            except Exception as error:
+                sample["read"] = f"{type(error).__name__}:{error}"
         try:
             sharing = people(node, "db", "show", database).get("sharing")
             if isinstance(sharing, dict):
-                sample["members"] = sharing.get("members")
-                sample["writerSeq"] = sharing.get("writerSeq")
-                sample["entryHash"] = sharing.get("entryHash")
+                for key in ("members", "writerSeq", "entryHash"):
+                    sample[key] = sharing.get(key)
         except Exception as error:
-            sample["show"] = "%s:%s" % (type(error).__name__, error)
+            sample["show"] = f"{type(error).__name__}:{error}"
         try:
-            from direct_nodes import database_text, sync_text
-            from grant_probe import grant_403_for_node
             sample["cloud"] = sync_text(node, database)
             sample["db"] = database_text(node, database)
             # Last so timeout_detail's tail clip keeps the full grant JSON.
-            grant_line = grant_403_for_node(node, database)
-            if grant_line:
+            if grant_line := grant_403_for_node(node, database):
                 sample["grant_403"] = grant_line
         except Exception as error:
-            sample["cloud"] = "%s:%s" % (type(error).__name__, error)
+            sample["cloud"] = f"{type(error).__name__}:{error}"
         return sample
 
     def matches(sample):
@@ -88,7 +94,17 @@ def wait_for_album(node, database, index, *, seconds=150):
                 and isinstance(rows[0].get("fields"), dict)
                 and rows[0]["fields"].get("title") == ALBUMS[index])
 
-    retry(stage, load, matches, seconds=seconds)
+    try:
+        retry(stage, load, matches, seconds=seconds)
+    except OperationError as error:
+        try:
+            evidence = node_evidence("recipient", node, database)
+        except Exception as err:
+            evidence = f"recipient evidence={type(err).__name__}:{err}"
+        out = error.command_output
+        existing = (out[0] or out[1]) if isinstance(out, tuple) and len(out) == 2 else ""
+        error.command_output = (f"{existing or stage}\ndirect-logs\n{evidence}".lstrip(), "")
+        raise
 
 
 def roster(node, database):
@@ -103,27 +119,16 @@ def roster(node, database):
 
 def expect_roster(node, database, member=None):
     expected = [member] if member else []
-
-    def load():
-        return roster(node, database)
-
-    def matches(config):
-        return config.get("members") == expected
-
     try:
-        return retry("people_applied_grants", load, matches)
+        return retry("people_applied_grants", lambda: roster(node, database),
+                     lambda config: config.get("members") == expected)
     except OperationError as error:
         config = roster(node, database)
-        actual = config.get("members")
         tip = {k: config.get(k) for k in ("entryHash", "writerSeq", "status", "httpStatus")}
-        detail = "expected=%s actual=%s tip=%s" % (expected, actual, tip)
+        detail = "expected=%s actual=%s tip=%s" % (expected, config.get("members"), tip)
         summary("people_applied_grants %s" % detail)
-        raise OperationError(
-            "people_applied_grants",
-            cli_refusal=error.cli_refusal,
-            socket_refusal=error.socket_refusal,
-            command_output=(detail, ""),
-        ) from error
+        raise OperationError("people_applied_grants", cli_refusal=error.cli_refusal,
+                             socket_refusal=error.socket_refusal, command_output=(detail, "")) from error
 
 
 def grant_reader(publisher, database, person, reader_key):
@@ -389,4 +394,5 @@ def check_overview(publisher, busy_database, confirmed_database, reader_key):
 
 
 if __name__ == "__main__":
+    os.environ.setdefault("PEOPLE_DIRECT_DAEMON_LOG", "daemon.log")
     run_operation(transfer, allow_reference_relay=True)

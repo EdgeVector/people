@@ -192,7 +192,7 @@ What to know:
   stop syncing until it opens again.
 - One browser tab of a site runs the node at a time.
 
-`scripts/sync-check.sh` has four people in Chrome ask, sync and leave this way, and CI requires it.
+`scripts/sync-check.sh` has four people in Chrome ask, sync and leave this way, and CI requires it. The same check also runs one pass with `adaptiveChecks` on: the request, the yes, the join, and a write from each side.
 
 ## Let people join from your iPhone or Mac app
 

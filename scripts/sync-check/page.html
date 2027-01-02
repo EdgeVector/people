@@ -22,7 +22,9 @@
   window.app = {
     async start(where = {}) {
       node = await openLastDB({ relay: location.origin, ...where });
-      people = await openPeople(node, { app: 'people-check', every: 250, adaptiveChecks: !!where.adaptiveChecks });
+      people = await openPeople(node, {
+        app: 'people-check', every: 250, adaptiveChecks: !!where.adaptiveChecks, checkTimes: where.checkTimes,
+      });
       people.onAsk((one) => asks.push(one));
     },
     async stop() { await people.close(); await node.close(); },

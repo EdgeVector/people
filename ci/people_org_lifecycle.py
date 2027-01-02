@@ -11,25 +11,26 @@ This recipe follows one org database through that life:
 2. The owner's node renews every grant before it ends, with no People command. After
    the first grant end has passed, the members still receive records and the writer
    publishes directly.
-3. `people grant remove` stops renewal for Dan. After his grant end the relay refuses
-   him, he receives nothing new, and every other member stays active.
-4. The owner takes the snapshot of the org database and sweeps the relay
-   (`lastdb cloud snapshot|sweep --database`, the personal commands). Cam is
-   stopped before it.
+3. `people grant remove` stops renewal for Dan. After his grant end he leaves the
+   grants. The owner snapshots, Direct Sync moves the database, and Dan receives
+   nothing new. Every other member stays active.
+4. The owner takes the snapshot of the org database (`lastdb cloud snapshot --database`,
+   the personal command). Direct Sync then drops the snapshots that snapshot replaced.
+   Cam is stopped before it.
 5. Cam restarts behind what the relay kept, restores from the snapshot and converges.
    A new member (Eve) is granted `write` after the cleanup, restores from the snapshot
    and publishes. Ana, who never stopped, publishes again.
-6. The run ends with one more snapshot and sweep, so the relay holds the newest
-   snapshot of the run's database and what follows it.
+6. The run ends with one more snapshot, so the relay holds the newest snapshot of the
+   run's database and what follows it.
 7. The recipe counts how often each node restarted itself in place, and how many of
-   those it did not plan: a connected node that a sweep pushed behind.
+   those it did not plan: a connected node that a later snapshot pushed behind.
 
 The role rules at org size are people-org.
 
 Two legs run this life cycle side by side, each from its own fresh identities and each short
 enough for the CI gate (`LIFECYCLE_PART`, set by `dev-sharing.yml`):
 
-- `people-org-lifecycle` (part `renewal`): steps 1 to 3, then one last snapshot and sweep of
+- `people-org-lifecycle` (part `renewal`): steps 1 to 3, then one last snapshot of
   its own database so the relay holds only the newest snapshot of it, and step 7.
 - `people-org-restore` (part `restore`): step 1, the writer's first direct write, then steps
   4 to 7. Nobody is removed here, so the owner's node keeps renewing every grant through
@@ -40,7 +41,7 @@ import json
 import os
 import time
 
-from direct_nodes import clip_public, cloud_sync, owner_status
+from direct_nodes import cloud_sync, owner_status
 from direct_report import attach, watch_rows
 from org_members import (
     apply_presets, expect_roster, expected_roles, grant_role, key_only, roster, save_contacts,
@@ -54,7 +55,7 @@ from share_node import (
     await_empty_grants, connect, declare, ensure_relay, keyed, local_node, no_cloud_account, node_key, note,
     report,
 )
-from support import OperationError, retry, run_operation, running
+from support import OperationError, retry, run_operation, running, wake_running
 
 # Short, so the run sees two renewals and one grant end. The owner's node renews a
 # grant when it ends within half a period.
@@ -146,17 +147,8 @@ def still_served(publisher, ana, cam, database, keys, first_ends):
            "and the writer's direct write reached everyone: the relay serves renewed members.")
 
 
-def relay_refusal(node, database):
-    """The relay's refusal of this node's sync of the database, from its own status."""
-    cloud = cloud_sync(owner_status(node)) or {}
-    item = (cloud.get("databases") or {}).get(database) or {}
-    errors = [(item.get(side) or {}).get("last_error") for side in ("download", "upload")]
-    return [clip_public(error, 300) for error in errors
-            if isinstance(error, str) and ("HTTP 403" in error or '"field":"grant"' in error)]
-
-
-def member_ended(publisher, ana, cam, dan, database, expected, keys, end):
-    """Step 3b. After Dan's grant end the relay refuses him and the others continue."""
+def member_ended(programs, publisher, ana, cam, dan, database, expected, keys, end):
+    """Step 3b. After Dan's grant end the owner snapshots, Dan is cut off, and the others continue."""
     sleep_until(end)
     remaining = {key: role for key, role in expected.items() if key != keys["Dan"]}
     retry("lifecycle_member_left", lambda: roster(publisher, database),
@@ -165,18 +157,23 @@ def member_ended(publisher, ana, cam, dan, database, expected, keys, end):
     ends = sharing_view(publisher, database).get("grantEnds") or {}
     if any(ends.get(key, 0) <= end for key in remaining):
         fail("lifecycle_others_not_renewed", "a remaining member's grant ends no later than the removed one's")
+    # Direct Sync keeps serving the current place until a snapshot moves the database.
+    take_snapshot(programs, publisher, database)
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
     owner_note(publisher, everyone, database, "after-removal", "After the removal", "lifecycle_after_removal")
-    refusal = retry("lifecycle_relay_refusal", lambda: relay_refusal(dan, database), bool, seconds=60)
-    if keyed(dan, database, ["after-removal"])[0] is not None:
-        fail("lifecycle_removed_member_received", "a record written after the grant end reached Dan")
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        wake_running()
+        if keyed(dan, database, ["after-removal"])[0] is not None:
+            fail("lifecycle_removed_member_received", "a record written after the snapshot reached Dan")
+        time.sleep(2)
     role = self_role(dan, database)
     if role:
         fail("lifecycle_removed_member_role", "role=%s" % role)
-    report("3b. After Dan's grant end the relay refused his node (%s), he did not receive the next "
+    report("3b. After Dan's grant end the owner snapshotted, Dan did not receive the next "
            "record and holds no role. The other %d members stayed active (%d read, %d submit, %d write) "
            "and the reader and the writer received that record."
-           % (refusal[0][:80], len(remaining), counts["read"], counts["submit"], counts["write"]))
+           % (len(remaining), counts["read"], counts["submit"], counts["write"]))
     return remaining
 
 
@@ -193,57 +190,52 @@ def known(node, database):
     return snapshot if isinstance(snapshot, dict) else None
 
 
-def installed(node, name, database, seq):
-    """Wait until this node installed the owner's snapshot `seq`, or a newer one."""
-    found = retry("lifecycle_snapshot_installed_%s" % name.lower(), lambda: known(node, database) or {},
-                  lambda value: value.get("state") == "installed" and type(value.get("seq")) is int
-                  and value["seq"] >= seq)
-    return found["seq"]
-
-
-def snapshot_and_sweep(programs, publisher, database, floor=0):
-    """The owner's snapshot and the sweep, with the personal database's commands."""
+def take_snapshot(programs, publisher, database):
+    """A new snapshot of the owner. Direct Sync drops the ones it replaced, and numbers the
+    snapshots of each place from 1, so its manifest tells it from the last one."""
     started = time.monotonic()
+    before = (known(publisher, database) or {}).get("manifest_blob_id")
     programs.command(publisher.home, ["cloud", "snapshot", "--database", database, "--wait"], timeout=300)
     taken = known(publisher, database) or {}
     seq = taken.get("seq")
-    if taken.get("state") != "published" or type(seq) is not int or seq <= floor \
+    if taken.get("state") != "published" or type(seq) is not int or taken.get("manifest_blob_id") in (None, before) \
             or type(taken.get("streams")) is not int or taken["streams"] < 2:
-        fail("lifecycle_snapshot_record", "state=%s seq=%s streams=%s floor=%s" % (
-            taken.get("state"), seq, taken.get("streams"), floor))
-    swept = programs.command(publisher.home, ["cloud", "sweep", "--database", database, "--wait"], timeout=300)
-    swept = swept if isinstance(swept, dict) else {}
-    if swept.get("seq") != seq or swept.get("missing_files") != 0 \
-            or type(swept.get("entries")) is not int:
-        fail("lifecycle_sweep_report", "seq=%s expected=%s missing_files=%s entries=%s" % (
-            swept.get("seq"), seq, swept.get("missing_files"), swept.get("entries")))
-    text = ("snapshot %d over %d streams (%s files); after the sweep the relay holds that snapshot, what "
-            "follows it (entries read: %s) and %s stored files, with %s files dropped, in %.0fs"
-            % (seq, taken["streams"], taken.get("files"), swept.get("entries"), swept.get("cloud_files"),
-               swept.get("dropped_files"), time.monotonic() - started))
+        fail("lifecycle_snapshot_record", "state=%s seq=%s streams=%s new=%s" % (
+            taken.get("state"), seq, taken.get("streams"), taken.get("manifest_blob_id") not in (None, before)))
+    text = ("snapshot %d over %d streams (%s files) in %.0fs"
+            % (seq, taken["streams"], taken.get("files"), time.monotonic() - started))
     return seq, text
 
 
 def cleanup(programs, publisher, ana, cam, database):
-    """Step 4. Cam stops, the owner writes, takes the snapshot and sweeps the relay."""
+    """Step 4. Cam stops, and the owner writes and takes a snapshot twice.
+
+    A snapshot moves the database, and the log before one move stays readable. After two moves
+    a reader can only go on from the newest snapshot.
+    """
     cam.stop()
-    owner_note(publisher, (("publisher", publisher), ("Ana", ana)), database, "before-snapshot",
-               "Before the snapshot", "lifecycle_before_snapshot")
-    seq, text = snapshot_and_sweep(programs, publisher, database)
-    report("4. The reader stopped. The owner took %s." % text)
+    running_nodes = (("publisher", publisher), ("Ana", ana))
+    owner_note(publisher, running_nodes, database, "before-first", "Before the first snapshot",
+               "lifecycle_before_first_snapshot")
+    take_snapshot(programs, publisher, database)
+    owner_note(publisher, running_nodes, database, "before-snapshot", "Before the snapshot",
+               "lifecycle_before_snapshot")
+    seq, text = take_snapshot(programs, publisher, database)
+    report("4. The reader stopped. The owner took two snapshots, the last one %s." % text)
     return seq
 
 
 def returning_member(publisher, ana, cam, database, seq):
-    """Step 5a. Cam restarts behind what the relay kept, restores and converges."""
+    """Step 5a. Cam restarts two snapshots behind, starts again from the newest and converges."""
     cam.start()
+    watch_rows((("Cam", cam),), database, "before-first", "lifecycle_reader_restored_first",
+               text_is("Before the first snapshot"))
     watch_rows((("Cam", cam),), database, "before-snapshot", "lifecycle_reader_restored",
                text_is("Before the snapshot"))
-    held = installed(cam, "Cam", database, seq)
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam))
     owner_note(publisher, everyone, database, "after-cleanup", "After the cleanup", "lifecycle_after_cleanup")
-    report("5a. The reader restarted behind the sweep, installed the owner's snapshot %d, holds the "
-           "record written while it was stopped, and received the next one." % held)
+    report("5a. The reader restarted behind snapshot %d, holds the records written while it was "
+           "stopped, and received the next one." % seq)
 
 
 def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key, keys, seq):
@@ -256,7 +248,6 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
     for key, text in (("seed", "Seed"), ("before-snapshot", "Before the snapshot"),
                       ("after-cleanup", "After the cleanup")):
         watch_rows((("Eve", eve),), database, key, "lifecycle_new_member_records", text_is(text))
-    held = installed(eve, "Eve", database, seq)
     everyone = (("publisher", publisher), ("Ana", ana), ("Cam", cam), ("Eve", eve))
     published(eve, database, "org-eve", "From the new member", None, "lifecycle_new_member_write")
     watch_rows(everyone, database, "org-eve", "lifecycle_new_member_visible",
@@ -266,16 +257,16 @@ def new_member(programs, root, publisher, ana, cam, eve, database, publisher_key
               "lifecycle_writer_after_cleanup")
     watch_rows(everyone, database, "org-ana", "lifecycle_writer_after_cleanup_visible",
                text_is("Changed after the cleanup", keys["Ana"], keys["Ana"]))
-    report("5b. A write member granted after the cleanup installed the owner's snapshot %d, holds the "
+    report("5b. A write member granted after snapshot %d holds the "
            "records from before it, and its direct write reached every node. The writer, who never "
-           "stopped, published again." % held)
+           "stopped, published again." % seq)
     return everyone
 
 
 # Restarts in place the recipe plans. A running node restarts once when it reads behind what
 # the relay kept; a start catches up with none; a join never restarts. Eve, granted after the
-# sweep, never: her database waits with its store closed until the grant, and then opens on the
-# owner's snapshot (lastdb #2037). Cam, stopped over the sweep, never.
+# snapshot, never: her database waits with its store closed until the grant, and then opens on the
+# owner's snapshot (lastdb #2037). Cam, stopped over the snapshot, never.
 PLANNED_RESTARTS = 0
 # app-ci-rules-ok: Count unexpected self-restarts in each participant's log.
 RESTARTING = b"lastdbd: restarting in place"
@@ -309,9 +300,9 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
         renewed(publisher, database, expected, first_ends)
         end = remove_member(publisher, database, keys["Dan"])
         still_served(publisher, ana, cam, database, keys, first_ends)
-        member_ended(publisher, ana, cam, dan, database, expected, keys, end)
+        member_ended(programs, publisher, ana, cam, dan, database, expected, keys, end)
         # This leg's own cleanup: the relay keeps only the newest snapshot of its database.
-        _last, text = snapshot_and_sweep(programs, publisher, database)
+        _last, text = take_snapshot(programs, publisher, database)
         report("4. The renewal leg ended with %s. The life cycle took %.0fs." % (text, time.monotonic() - started))
         self_restarts((("publisher", publisher), ("Ana", ana), ("Cam", cam), ("Dan", dan)))
         return
@@ -326,9 +317,9 @@ def lifecycle(programs, root, publisher, ana, cam, dan, eve, database):
         everyone = new_member(programs, root, publisher, ana, cam, eve, database, publisher_key, keys, seq)
         remaining[keys["Eve"]] = "write"
         counts = expect_roster(publisher, database, remaining, "lifecycle_roster_final")
-        _last, text = snapshot_and_sweep(programs, publisher, database, floor=seq)
-        owner_note(publisher, everyone, database, "after-last-sweep", "After the last sweep",
-                   "lifecycle_after_last_sweep")
+        _last, text = take_snapshot(programs, publisher, database)
+        owner_note(publisher, everyone, database, "after-last-snapshot", "After the last snapshot",
+                   "lifecycle_after_last_snapshot")
     report("6. The run ended with %s. Every running member still received the next record. The org has "
            "%d members (%d read, %d submit, %d write). The life cycle took %.0fs."
            % (text, len(remaining), counts["read"], counts["submit"], counts["write"],

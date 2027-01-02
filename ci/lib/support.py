@@ -16,6 +16,8 @@ import stat
 import tempfile
 import time
 
+import http.client
+
 from harness import summary_line
 
 
@@ -200,13 +202,32 @@ def dev_endpoint():
     return endpoint
 
 
+RUNNING = []
+
+
+def wake_running():
+    """Ask every running sharing node to look at Direct Sync now.
+
+    Direct Sync waits up to ten minutes between idle looks. LastDB proofs
+    POST /api/v2/cloud/wake on each poll. App reads do not do that.
+    """
+    for node in list(RUNNING):
+        try:
+            node.wake()
+        except (OperationError, OSError, http.client.HTTPException):
+            pass
+
+
 @contextmanager
 def running(node, *, remove_saved=False):
     try:
         node.start()
+        RUNNING.append(node)
         yield
         node.stop(remove_saved=remove_saved)
     finally:
+        if node in RUNNING:
+            RUNNING.remove(node)
         node.cleanup_stop()
 
 
@@ -215,6 +236,7 @@ def retry(stage, command, complete, *, seconds=150):
     last_error = None
     last_value = None
     while time.monotonic() < deadline:
+        wake_running()
         try:
             result = command()
         except OperationError as error:

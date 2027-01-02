@@ -174,6 +174,14 @@ LastDB 0.2.0 has no `sync_changed`, needs `budget_ms` on the op `sync`, and answ
 and `delete_record` with what became of the write. An app that calls these itself changes with it.
 Links, messages and records of People do not change.
 
+## 5.6.1
+
+The web library's LastDB uses Direct Sync. LastDB Cloud no longer serves the old sync, so the browser
+build of 5.6.0 cannot register a new database there. The Swift library needs LastDB
+0.2.3 for the same reason. Somebody who is removed gets nothing that is written after their access
+ends, and a device that was away for long keeps what was written on it. No interface, link, message
+or record of People changes.
+
 ## 5.7.0
 
 The web library can check the mailbox often only while a reply is expected, and rarely when

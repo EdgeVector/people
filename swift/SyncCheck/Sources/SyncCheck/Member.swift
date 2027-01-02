@@ -15,19 +15,23 @@ struct Entry: Codable { var text: String }
 final class Member: @unchecked Sendable {
     let name: String
     private let folder: URL
-    private let seeds = MemorySeedStore()
+    private let seeds: MemorySeedStore
     private(set) var people: People!
     private var listening: Task<Void, Never>?
     private let lock = NSLock()
     private var asked: [Ask] = []
     var asks: [Ask] { lock.withLock { asked } }
 
-    init(_ name: String, in scratch: URL) {
+    init(_ name: String, in scratch: URL, seed: Data? = nil) {
         self.name = name
+        seeds = MemorySeedStore(seed: seed)
         folder = scratch.appendingPathComponent(name, isDirectory: true)
     }
 
-    /// Start the app. Without a network, the relay is an address that nobody answers.
+    /// What opens this person's node again in another process.
+    func seed() throws -> Data? { try seeds.load() }
+
+    /// Start the app.
     @discardableResult
     func open(_ relay: String) async throws -> Member {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -91,6 +95,22 @@ final class Member: @unchecked Sendable {
 /// How long a step may take until everyone agrees.
 let limit = Duration.seconds(30)
 let clock = ContinuousClock()
+
+/// Ends the whole check when `what` is not done in time. `until` cannot: a join, or a call into
+/// the library, that never comes back gives it no chance to look at the clock.
+final class Watch: Sendable {
+    private let timer: Task<Void, Error>
+
+    init(_ what: String, limit: Duration = .seconds(90)) {
+        timer = Task.detached {
+            try await Task.sleep(for: limit)
+            print("FAILED \(what): not done after \(limit)")
+            exit(1)
+        }
+    }
+
+    func done() { timer.cancel() }
+}
 
 @discardableResult
 func until<T>(_ what: String, _ look: () async throws -> T?) async throws -> T {

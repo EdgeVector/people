@@ -57,6 +57,7 @@ if [[ ! "$addr" =~ ^127\.0\.0\.1:[1-9][0-9]{0,4}$ ]]; then
     exit 1
 fi
 export RELAY_URL="http://$addr" LASTDB_RELAY_URL="http://$addr"
+export LASTDB_ENV=dev LASTDB_TELEMETRY=off LASTDB_DEV_LOCAL_RELAY=1
 # Verify the actual CLI policy in the same environment as the sharing recipe.
 "$LASTDB_BIN/lastdb" --data-dir "$work" telemetry status --json | python3 -c '
 import json, sys

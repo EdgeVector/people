@@ -8,15 +8,19 @@ import LastDBPeople
 setvbuf(stdout, nil, _IONBF, 0)
 let relay = CommandLine.arguments[1]
 let scratch = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+if CommandLine.arguments.count == 5, CommandLine.arguments[3] == "offline" {
+    try await writeOffline(relay: relay, scratch: scratch, database: CommandLine.arguments[4])
+    exit(0)
+}
 if CommandLine.arguments.count > 3 {
     try await shareWithWebPage(relay: relay, scratch: scratch, webLink: CommandLine.arguments[3])
     exit(0)
 }
 
-let nowhere = "http://127.0.0.1:9"
 /// Access lasts this long and is renewed at half of it, so a round sees both.
 let shortAccess = Duration.seconds(12)
 
+let starting = Watch("everyone opens, and the owner shares")
 let owner = try await Member("owner", in: scratch).open(relay)
 let ana = try await Member("Ana", in: scratch).open(relay)
 let ben = try await Member("Ben", in: scratch).open(relay)
@@ -29,6 +33,8 @@ func must(_ value: Bool, _ what: String) throws { if !value { throw Failed(what)
 
 /// Do `work`, then wait until everyone named holds `wanted`, with nothing extra.
 @MainActor func step(_ title: String, _ who: [Member], _ work: @MainActor () async throws -> Void) async throws {
+    let watch = Watch(title)
+    defer { watch.done() }
     let start = clock.now
     try await work()
     do {
@@ -61,6 +67,7 @@ func must(_ value: Bool, _ what: String) throws { if !value { throw Failed(what)
 let link = try await owner.people.share(database, page: URL(string: "https://app.example/list"), access: shortAccess)
 let again = try await owner.people.share(database, page: URL(string: "https://app.example/list"), access: shortAccess)
 try must(link == again, "the link changed")
+starting.done()
 
 let anaJoins = Task { try await ana.people.join(link, name: "Ana") }
 let benJoins = Task { try await ben.people.join(link, name: "Ben") }
@@ -123,14 +130,14 @@ try await step("two go on without the third", [owner, ana]) {
 try await step("someone who was closed opens and catches up", all) { try await ben.open(relay) }
 
 try await ana.close()
-try await ana.open(nowhere)
-try await write(ana, ["on-a-train": "one", "owner-2": "changed on a train"])
-try await drop(ana, "owner-3")
+try await writeElsewhere(as: ana, scratch: scratch, database: database)
+wanted.merge(writtenOffline) { $1 }
+wanted[droppedOffline] = nil
 try await write(ben, ["meanwhile": "by Ben"])
-try await ana.close()
 try await step("someone who wrote with no network is back", all) { try await ana.open(relay) }
 
 // Cara asks while the owner's app is closed, closes hers too, and is told no.
+let refusal = Watch("Cara asks, and hears no")
 let cara = try await Member("Cara", in: scratch).open(relay)
 try await owner.close()
 let unheard = Task { [people = cara.people!] in try await people.join(link, name: "Cara") }
@@ -149,6 +156,7 @@ do {
     throw Failed("Cara got in after a no")
 } catch PeopleError.declined {}
 try must(try await !cara.holds(database), "Cara holds the database after a no")
+refusal.done()
 
 // Ben is removed. Their access ends, and what happens after that does not reach them.
 let row = try await owner.people.list(database).first { $0.name == "Ben" }!

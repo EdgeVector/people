@@ -8,7 +8,10 @@ const CLOUD = 'https://api.lastdb.com';
 export async function openLastDB({ name = 'lastdb', relay = CLOUD, env, base = new URL('./node/', import.meta.url).href } = {}) {
   const release = await onlyTab(`lastdb-node:${name}`);
   const cloud = relay === CLOUD || !!env?.LASTDB_DEV_ENVIRONMENTS_JSON;
-  const local = cloud ? {} : { LASTDB_DEV_LOCAL_RELAY: '1', LASTDB_RELAY_URL: relay };
+  const local = cloud ? {} : {
+    LASTDB_ENV: 'dev', LASTDB_TELEMETRY: 'off',
+    LASTDB_DEV_LOCAL_RELAY: '1', LASTDB_RELAY_URL: relay,
+  };
   let host;
   try {
     host = await startNode({ wasmUrl: `${base}lastdb.wasm`, base, home: name, env: { ...local, ...env } });

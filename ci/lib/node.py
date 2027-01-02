@@ -218,6 +218,13 @@ class OwnedNode:
             headers={"X-LastDB-Client": "cloud-backup-ci"}, timeout=30,
         )
 
+    def wake(self):
+        """Ask Direct Sync to look now. LastDB proofs POST /api/v2/cloud/wake."""
+        return call_path(
+            self.socket, "POST", "/api/v2/cloud/wake", None,
+            headers={"X-LastDB-Client": "cloud-backup-ci"}, timeout=30,
+        )
+
     def offline(self):
         if not self.keep_saved_credentials:
             require(not os.path.lexists(self.home / CREDENTIALS_FILE), "restored_home_cloud_off")
@@ -265,7 +272,10 @@ class OwnedNode:
             LASTDB_ISOLATED_COPY="1" if self.isolated_copy else "0",
             LASTDB_TTL_SWEEP="0",
         )
-        if self.local_relay_publisher:
+        relay = environment.get("LASTDB_RELAY_URL") or ""
+        if self.local_relay_publisher or relay.startswith("http://127.0.0.1:"):
+            environment["LASTDB_ENV"] = "dev"
+            environment["LASTDB_TELEMETRY"] = "off"
             environment["LASTDB_DEV_LOCAL_RELAY"] = "1"
         self.daemon_log = self.open_daemon_log()
         # Standard output goes to the same file: the node says there when it restarts in place.

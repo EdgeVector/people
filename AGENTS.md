@@ -12,11 +12,9 @@ moved out of `EdgeVector/lastdb` on 2026-11-16.
   The daemon does not run a People invitation worker. VectorPlace owns a
   foreground worker process group for its server lifetime; CLI callers run
   `people invitation process --watch`. Keep legacy consent commands for existing installs.
-- LastDB Cloud retired its private People invitation proof workflow in
-  [lastdb-infra#1231](https://github.com/EdgeVector/lastdb-infra/pull/1231)
-  at Tom's direction. Historical
-  [run 48837439832](https://github.com/EdgeVector/lastdb-infra/actions/runs/48837439832)
-  passed, but does not establish current invitation behavior. The retained
+- LastDB Cloud retired its private People invitation proof workflow. A
+  historical proof run passed, but does not establish current invitation
+  behavior. The retained
   `ci/people_invitations.py` and helpers do not imply that a private Cloud
   workflow currently runs them. No paid credential or role belongs in public
   People CI; keep `reference_relay` free of billing/cloud service code and
